@@ -7,6 +7,8 @@ const vm = require("node:vm");
 
 const ROOT = path.join(__dirname, "..");
 const HTML_PATH = path.join(ROOT, "frontend", "templates", "index.html");
+const RUNTIME_JS_PATH = path.join(ROOT, "frontend", "static", "js", "runtime_adapter.js");
+const FS_STORE_JS_PATH = path.join(ROOT, "frontend", "static", "js", "fs_workspace_store.js");
 const LOCAL_STORE_JS_PATH = path.join(ROOT, "frontend", "static", "js", "local_renders_store.js");
 const COMPOSITOR_JS_PATH = path.join(ROOT, "frontend", "static", "js", "canvas_compositor.js");
 const RENDERER_JS_PATH = path.join(ROOT, "frontend", "static", "js", "browser_renderer.js");
@@ -16,10 +18,13 @@ const MP4MUXER_PATH = path.join(ROOT, "frontend", "static", "js", "vendor", "mp4
 const LEGACY_JS_PATH = path.join(ROOT, "frontend", "static", "js", "project.js");
 
 const htmlSource = fs.readFileSync(HTML_PATH, "utf8");
+const runtimeSource = fs.readFileSync(RUNTIME_JS_PATH, "utf8");
+const fsStoreSource = fs.readFileSync(FS_STORE_JS_PATH, "utf8");
 const localStoreSource = fs.readFileSync(LOCAL_STORE_JS_PATH, "utf8");
 const compositorSource = fs.readFileSync(COMPOSITOR_JS_PATH, "utf8");
 const rendererSource = fs.readFileSync(RENDERER_JS_PATH, "utf8");
 const jsSource = fs.readFileSync(STUDIO_JS_PATH, "utf8");
+const mp4MuxerVendorSource = fs.readFileSync(MP4MUXER_PATH, "utf8");
 
 /* ---------- 1. Legacy Removal, Script Order & HTML/JS DOM 1:1 Parity ---------- */
 function testLegacyRemovalAndDomParity() {
@@ -30,10 +35,14 @@ function testLegacyRemovalAndDomParity() {
   );
   assert.equal(fs.existsSync(MP4BOX_PATH), true, "Vendored mp4box.all.min.js must exist.");
   assert.equal(fs.existsSync(MP4MUXER_PATH), true, "Vendored mp4-muxer.js must exist.");
+  assert.equal(fs.existsSync(RUNTIME_JS_PATH), true, "runtime_adapter.js must exist.");
+  assert.equal(fs.existsSync(FS_STORE_JS_PATH), true, "fs_workspace_store.js must exist.");
   assert.equal(fs.existsSync(LOCAL_STORE_JS_PATH), true, "local_renders_store.js must exist.");
   assert.match(htmlSource, /<html\s+lang="ar"\s+dir="rtl">/u, "HTML must default to Arabic RTL.");
   assert.match(htmlSource, /\/static\/js\/vendor\/mp4box\.all\.min\.js/u, "HTML must load vendored mp4box.");
   assert.match(htmlSource, /\/static\/js\/vendor\/mp4-muxer\.js/u, "HTML must load vendored mp4-muxer.");
+  assert.match(htmlSource, /\/static\/js\/runtime_adapter\.js/u, "HTML must load runtime_adapter.js.");
+  assert.match(htmlSource, /\/static\/js\/fs_workspace_store\.js/u, "HTML must load fs_workspace_store.js.");
   assert.match(htmlSource, /\/static\/js\/local_renders_store\.js/u, "HTML must load local_renders_store.js.");
   assert.match(htmlSource, /\/static\/js\/canvas_compositor\.js/u, "HTML must load canvas_compositor.js.");
   assert.match(htmlSource, /\/static\/js\/browser_renderer\.js/u, "HTML must load browser_renderer.js.");
@@ -41,16 +50,19 @@ function testLegacyRemovalAndDomParity() {
   assert.doesNotMatch(htmlSource, /project\.js/u, "HTML must not reference legacy project.js.");
   assert.doesNotMatch(htmlSource, /simple-workspace/u, "HTML must not contain legacy simple-workspace.");
 
-  // Script load order check: vendor -> local_renders_store -> compositor -> browser_renderer -> studio_flow
+  // Script load order check: vendor -> runtime -> fs_store -> local_renders_store -> compositor -> browser_renderer -> studio_flow
   const idxMp4Box = htmlSource.indexOf("vendor/mp4box.all.min.js");
   const idxMp4Mux = htmlSource.indexOf("vendor/mp4-muxer.js");
+  const idxRuntime = htmlSource.indexOf("runtime_adapter.js");
+  const idxFsStore = htmlSource.indexOf("fs_workspace_store.js");
   const idxStore = htmlSource.indexOf("local_renders_store.js");
   const idxComp = htmlSource.indexOf("canvas_compositor.js");
   const idxRend = htmlSource.indexOf("browser_renderer.js");
   const idxStudio = htmlSource.indexOf("studio_flow.js");
   assert.ok(
-    idxMp4Box < idxStore && idxMp4Mux < idxStore && idxStore < idxComp && idxComp < idxRend && idxRend < idxStudio,
-    "Frontend scripts must load in dependency order: vendor -> local_renders_store -> compositor -> browser_renderer -> studio_flow.",
+    idxMp4Box < idxRuntime && idxMp4Mux < idxRuntime && idxRuntime < idxFsStore
+      && idxFsStore < idxStore && idxStore < idxComp && idxComp < idxRend && idxRend < idxStudio,
+    "Frontend scripts must load in dependency order: vendor -> runtime_adapter -> fs_workspace_store -> local_renders_store -> compositor -> browser_renderer -> studio_flow.",
   );
 
   // Boot loader + review audio element + home hidden by default to prevent F5 flash
@@ -66,7 +78,7 @@ function testLegacyRemovalAndDomParity() {
 
   const htmlIdSet = new Set(htmlIds);
   const jsIds = new Set();
-  for (const src of [localStoreSource, compositorSource, rendererSource, jsSource]) {
+  for (const src of [runtimeSource, fsStoreSource, localStoreSource, compositorSource, rendererSource, jsSource]) {
     for (const m of src.matchAll(/\$\("([^"]+)"\)/gu)) jsIds.add(m[1]);
     for (const m of src.matchAll(/getElementById\("([^"]+)"\)/gu)) jsIds.add(m[1]);
   }
@@ -638,13 +650,428 @@ async function testOrderedApprovalsAndArchitectureGuards() {
   assert.match(jsSource, /folderOpen:\s*ico\(/u, "ICONS must define folderOpen icon.");
 }
 
+/* ---------- 6. Web/Vercel Block 1: Runtime Adapter, FS Workspace Store & Streaming Renderer ---------- */
+async function testRuntimeAdapter() {
+  // Default local-python mode with silent 404 fallback
+  const sbLocal = { window: {} };
+  vm.runInNewContext(runtimeSource, sbLocal);
+  const rt = sbLocal.window.ClipFlowRuntime;
+  assert.ok(rt, "window.ClipFlowRuntime must be exported.");
+  assert.equal(rt.getMode(), "local-python");
+  assert.equal(rt.isWeb(), false);
+  assert.equal(rt.supportsDirectoryPicker(), false);
+  assert.deepEqual({ ...rt.getFeatures() }, {
+    youtube: true,
+    server_render: true,
+    open_folder: true,
+    pin_auth: false,
+  });
+
+  const probe404 = await rt.detect({
+    force: true,
+    fetchImpl: async () => ({ ok: false, status: 404 }),
+  });
+  assert.equal(probe404.mode, "local-python");
+  assert.equal(rt.isWeb(), false);
+
+  // Switch to web-vercel via /api/runtime-info with feature flags
+  const probeWeb = await rt.detect({
+    force: true,
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        mode: "web-vercel",
+        features: { youtube: false, server_render: false, open_folder: false, pin_auth: true },
+      }),
+    }),
+  });
+  assert.equal(probeWeb.mode, "web-vercel");
+  assert.equal(rt.isWeb(), true);
+  assert.deepEqual({ ...rt.getFeatures() }, {
+    youtube: false,
+    server_render: false,
+    open_folder: false,
+    pin_auth: true,
+  });
+
+  // Switch via window.CLIPFLOW_MODE = "web-vercel" + showDirectoryPicker support
+  const sbGlobal = { window: { CLIPFLOW_MODE: "web-vercel", showDirectoryPicker: async () => ({}) } };
+  vm.runInNewContext(runtimeSource, sbGlobal);
+  assert.equal(sbGlobal.window.ClipFlowRuntime.isWeb(), true);
+  assert.equal(sbGlobal.window.ClipFlowRuntime.supportsDirectoryPicker(), true);
+  assert.equal(sbGlobal.window.ClipFlowRuntime.getFeatures().pin_auth, true);
+}
+
+function createMockFileSystem(rootName = "ClipFlow_PC") {
+  function makeFileHandle(name, initialBytes = new Uint8Array(0)) {
+    let data = initialBytes instanceof Uint8Array ? initialBytes : new TextEncoder().encode(String(initialBytes));
+    let lastModified = Date.now();
+    return {
+      kind: "file",
+      name,
+      async queryPermission() { return "granted"; },
+      async requestPermission() { return "granted"; },
+      async getFile() {
+        const snapshot = data.slice();
+        return {
+          name,
+          size: snapshot.byteLength,
+          lastModified,
+          async text() { return new TextDecoder().decode(snapshot); },
+          async arrayBuffer() { return snapshot.buffer.slice(0); },
+          slice(start = 0, end = snapshot.byteLength) {
+            const sub = snapshot.slice(start, end);
+            return {
+              size: sub.byteLength,
+              async arrayBuffer() { return sub.buffer.slice(0); },
+            };
+          },
+        };
+      },
+      async createWritable() {
+        let buf = new Uint8Array(0);
+        let closed = false;
+        return {
+          async write(chunk) {
+            if (typeof chunk === "string") {
+              buf = new TextEncoder().encode(chunk);
+              return;
+            }
+            if (chunk && typeof chunk === "object" && chunk.type === "write") {
+              const pos = Number(chunk.position) || 0;
+              const bytes = chunk.data instanceof Uint8Array ? chunk.data : new Uint8Array(chunk.data);
+              const needed = Math.max(buf.byteLength, pos + bytes.byteLength);
+              if (needed > buf.byteLength) {
+                const grown = new Uint8Array(needed);
+                grown.set(buf);
+                buf = grown;
+              }
+              buf.set(bytes, pos);
+              return;
+            }
+            const bytes = chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk);
+            const next = new Uint8Array(buf.byteLength + bytes.byteLength);
+            next.set(buf);
+            next.set(bytes, buf.byteLength);
+            buf = next;
+          },
+          async close() {
+            if (closed) return;
+            closed = true;
+            data = buf.slice();
+            lastModified = Date.now();
+          },
+          async abort() { closed = true; },
+        };
+      },
+    };
+  }
+
+  function makeDirHandle(name) {
+    const children = new Map();
+    let permState = "granted";
+    return {
+      kind: "directory",
+      name,
+      _children: children,
+      _setPermission(p) { permState = p; },
+      async queryPermission() { return permState; },
+      async requestPermission() { permState = "granted"; return permState; },
+      async getDirectoryHandle(childName, { create = false } = {}) {
+        const existing = children.get(childName);
+        if (existing) {
+          if (existing.kind !== "directory") throw new Error("TypeMismatchError");
+          return existing;
+        }
+        if (!create) throw new Error(`NotFoundError: ${childName}`);
+        const dir = makeDirHandle(childName);
+        children.set(childName, dir);
+        return dir;
+      },
+      async getFileHandle(childName, { create = false } = {}) {
+        const existing = children.get(childName);
+        if (existing) {
+          if (existing.kind !== "file") throw new Error("TypeMismatchError");
+          return existing;
+        }
+        if (!create) throw new Error(`NotFoundError: ${childName}`);
+        const fh = makeFileHandle(childName);
+        children.set(childName, fh);
+        return fh;
+      },
+      async removeEntry(childName) {
+        if (!children.has(childName)) throw new Error("NotFoundError");
+        children.delete(childName);
+      },
+      async *entries() {
+        for (const pair of children.entries()) yield pair;
+      },
+    };
+  }
+
+  return { root: makeDirHandle(rootName), makeFileHandle };
+}
+
+async function testFsWorkspaceStore() {
+  const { root, makeFileHandle } = createMockFileSystem("Cartella_Mamma");
+  const sb = {
+    window: {
+      showDirectoryPicker: async () => root,
+    },
+    Blob,
+    Uint8Array,
+    ArrayBuffer,
+    TextEncoder,
+    TextDecoder,
+  };
+  vm.runInNewContext(fsStoreSource, sb);
+  const store = sb.window.ClipFlowFSStore;
+  assert.ok(store, "window.ClipFlowFSStore must be exported.");
+  assert.equal(store.supportsDirectoryPicker(), true);
+
+  // 1. Folder & filename sanitization (Windows reserved names, forbidden chars, Arabic preserved)
+  assert.equal(store.sanitizeFolderName('Ricetta: <Oggi> / "Speciale"...'), "Ricetta Oggi Speciale");
+  assert.equal(store.sanitizeFolderName("وصفة اليوم!"), "وصفة اليوم!");
+  assert.equal(store.sanitizeFolderName(".."), "Progetto");
+  assert.equal(store.sanitizeFolderName("CON"), "CON_project");
+  assert.equal(store.sanitizeFileName("../../evil:video.mp4", ".mp4"), "evil_video.mp4");
+
+  // 2. pickWorkspaceFolder creates desktop-identical root structure
+  const picked = await store.pickWorkspaceFolder();
+  assert.equal(picked.status, "ready");
+  assert.equal(picked.folderName, "Cartella_Mamma");
+  assert.ok(root._children.has("I Miei Progetti"));
+  assert.ok(root._children.has("La Mia Musica"));
+  assert.ok(root._children.has("I Miei Font"));
+  assert.ok(root._children.has("impostazioni_utente.json"));
+
+  // 3. restoreWorkspaceHandle -> needs-permission -> requestWorkspacePermission -> ready
+  root._setPermission("prompt");
+  const restored = await store.restoreWorkspaceHandle();
+  assert.equal(restored.status, "needs-permission");
+  const granted = await store.requestWorkspacePermission();
+  assert.equal(granted.status, "ready");
+
+  // 4. createProjectFolder creates exact 4-folder layout + _dati_app subdirs
+  const proj = await store.createProjectFolder("Ricetta: <Test>.");
+  assert.equal(proj.folderName, "Ricetta Test");
+  const projectsRoot = root._children.get("I Miei Progetti");
+  const projDir = projectsRoot._children.get("Ricetta Test");
+  assert.ok(projDir._children.has("1 - Video Originale"));
+  assert.ok(projDir._children.has("2 - Video Pronti"));
+  assert.ok(projDir._children.has("3 - Testi"));
+  assert.ok(projDir._children.has("_dati_app"));
+  const metaDir = projDir._children.get("_dati_app");
+  assert.ok(metaDir._children.has("project.json"));
+  assert.ok(metaDir._children.has("transcripts"));
+  assert.ok(metaDir._children.has("audio"));
+  assert.ok(metaDir._children.has("render_manifests"));
+
+  // Duplicate folder name gets safe suffix
+  const proj2 = await store.createProjectFolder("Ricetta: <Test>.");
+  assert.equal(proj2.folderName, "Ricetta Test (2)");
+
+  // 5. attachSourceVideo with handle + copyIntoFolder=false must NOT copy bytes into 1 - Video Originale
+  const fakeMp4Bytes = new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112, 105, 115, 111, 109]);
+  const extHandle = makeFileHandle("mio_video.mp4", fakeMp4Bytes);
+  const extFile = await extHandle.getFile();
+  const attRef = await store.attachSourceVideo(proj.id, extFile, extHandle, false);
+  assert.equal(attRef.copied, false);
+  assert.equal(attRef.persistedHandle, true);
+  assert.equal(projDir._children.get("1 - Video Originale")._children.size, 0);
+
+  // attachSourceVideo with copyIntoFolder=true copies into 1 - Video Originale
+  const attCopy = await store.attachSourceVideo(proj.id, extFile, null, true);
+  assert.equal(attCopy.copied, true);
+  assert.ok(projDir._children.get("1 - Video Originale")._children.has("mio_video.mp4"));
+
+  // 6. createRenderWritableStream writes directly into 2 - Video Pronti/ and appears in listRenders
+  const renderOut = await store.createRenderWritableStream(proj.id, "2026-12-23_10-30_Short_9x16.mp4");
+  assert.ok(renderOut && renderOut.writable);
+  await renderOut.writable.write({ type: "write", position: 0, data: fakeMp4Bytes });
+  await renderOut.writable.close();
+  const renders = await store.listRenders(proj.id);
+  assert.equal(renders.length, 1);
+  assert.equal(renders[0].filename, "2026-12-23_10-30_Short_9x16.mp4");
+  assert.equal(renders[0].size_bytes, fakeMp4Bytes.byteLength);
+
+  // 7. writeTextExports writes .txt & BOM .srt into 3 - Testi/
+  await store.writeTextExports(proj.id, "Trascrizione Originale", "Ciao mondo\n", "1\n00:00:00,000 --> 00:00:01,000\nCiao mondo\n");
+  const textsDir = projDir._children.get("3 - Testi");
+  assert.ok(textsDir._children.has("Trascrizione_Originale.txt"));
+  assert.ok(textsDir._children.has("Trascrizione_Originale.srt"));
+  const srtRawBytes = new Uint8Array(await (await textsDir._children.get("Trascrizione_Originale.srt").getFile()).arrayBuffer());
+  assert.deepEqual([...srtRawBytes.slice(0, 3)], [0xef, 0xbb, 0xbf], "Exported .srt must start with UTF-8 BOM bytes (EF BB BF).");
+
+  // 8. listProjects, read/writeJson, saveMusic, saveFont, deleteProject
+  await store.writeJson(proj.id, "_dati_app/settings.json", { output_mode: "short" });
+  const loadedSettings = await store.readJson(proj.id, "_dati_app/settings.json");
+  assert.equal(loadedSettings.output_mode, "short");
+  const listed = await store.listProjects();
+  assert.equal(listed.length, 2);
+  const foundProj = listed.find((p) => p.id === proj.id);
+  assert.equal(foundProj.render_count, 1);
+  assert.equal(foundProj.last_output_mode, "short");
+  await store.deleteProject(proj2.id);
+  assert.equal((await store.listProjects()).length, 1);
+
+  // 9. Fallback browser without showDirectoryPicker
+  const sbFallback = { window: {}, Blob, Uint8Array, ArrayBuffer };
+  vm.runInNewContext(fsStoreSource, sbFallback);
+  const fbStore = sbFallback.window.ClipFlowFSStore;
+  assert.equal(fbStore.supportsDirectoryPicker(), false);
+  const fbState = fbStore.getWorkspaceState("it");
+  assert.equal(fbState.status, "fallback");
+  assert.match(fbState.fallbackNotice, /Chrome|Edge/u);
+  const fbNoticeAr = fbStore.getFallbackNotice("ar");
+  assert.match(fbNoticeAr, /Chrome|Edge/u);
+  const fbProj = await fbStore.createProjectFolder("Fallback Video");
+  assert.ok(fbProj.id);
+  assert.equal(await fbStore.createRenderWritableStream(fbProj.id, "out.mp4"), null);
+}
+
+async function testStreamingDemuxAndMuxTarget() {
+  // Load real vendored mp4-muxer.js + browser_renderer.js inside sandbox
+  class FakeEncodedVideoChunk {
+    constructor(o) { Object.assign(this, o); }
+    copyTo(buf) { buf.set([0, 0, 0, 1]); }
+  }
+
+  const appendedChunks = [];
+  let flushed = false;
+  const fakeMp4Box = {
+    createFile() {
+      const inst = {
+        onReady: null,
+        onSamples: null,
+        onError: null,
+        setExtractionOptions() {},
+        start() {},
+        getTrackById() { return { tkhd: { matrix: [0, 65536, 0, -65536, 0, 0, 0, 0, 1073741824] } }; },
+        appendBuffer(buf) {
+          appendedChunks.push({ fileStart: buf.fileStart, byteLength: buf.byteLength });
+          if (appendedChunks.length === 1 && inst.onReady) {
+            inst.onReady({
+              videoTracks: [{ id: 1, codec: "avc1.4d002a", nb_samples: 3, timescale: 90000, duration: 90000, video: { width: 1080, height: 1920 } }],
+            });
+          }
+          if (inst.onSamples) {
+            inst.onSamples(1, null, [{ cts: (appendedChunks.length - 1) * 30000, duration: 30000, is_sync: appendedChunks.length === 1, data: new Uint8Array([1, 2, 3, 4]) }]);
+          }
+          return buf.fileStart + buf.byteLength;
+        },
+        flush() { flushed = true; },
+      };
+      return inst;
+    },
+  };
+
+  const sb = {
+    window: { setTimeout },
+    self: null,
+    globalThis: null,
+    Blob,
+    Uint8Array,
+    ArrayBuffer,
+    EncodedVideoChunk: FakeEncodedVideoChunk,
+  };
+  sb.self = sb;
+  sb.globalThis = sb;
+  sb.window.Blob = Blob;
+  sb.window.Uint8Array = Uint8Array;
+  sb.window.ArrayBuffer = ArrayBuffer;
+  sb.window.EncodedVideoChunk = FakeEncodedVideoChunk;
+  vm.runInNewContext(mp4MuxerVendorSource, sb);
+  sb.window.Mp4Muxer = sb.Mp4Muxer;
+  sb.window.MP4Box = fakeMp4Box;
+  vm.runInNewContext(rendererSource, sb);
+  const br = sb.window.ClipFlowBrowserRenderer;
+
+  // 1. Chunked file.slice demuxing: must slice sequentially and NEVER call file.arrayBuffer()
+  const totalBytes = 700 * 1024; // 700 KB across 3 chunks of 256 KB
+  const sliceCalls = [];
+  const mockLargeFile = {
+    size: totalBytes,
+    arrayBuffer() {
+      throw new Error("demuxMp4FileInChunks must NEVER call file.arrayBuffer() on the whole file!");
+    },
+    slice(start, end) {
+      sliceCalls.push([start, end]);
+      const len = Math.max(0, end - start);
+      return {
+        size: len,
+        async arrayBuffer() { return new ArrayBuffer(len); },
+      };
+    },
+  };
+
+  const demuxed = await br.demuxMp4FileInChunks(mockLargeFile, { chunkSize: 256 * 1024 });
+  assert.equal(sliceCalls.length, 3, "700 KB file with 256 KB chunks must issue 3 file.slice calls.");
+  assert.deepEqual(sliceCalls, [[0, 262144], [262144, 524288], [524288, totalBytes]]);
+  assert.deepEqual(appendedChunks.map((c) => c.fileStart), [0, 262144, 524288]);
+  assert.equal(flushed, true);
+  assert.equal(demuxed.samples.length, 3);
+  assert.equal(demuxed.rotation, 90);
+
+  // 2. Output target selection: StreamTarget (fastStart: false) when writableStream is provided
+  const diskWrites = [];
+  let streamClosed = false;
+  const mockWritable = {
+    async write(cmd) { diskWrites.push({ pos: cmd.position, len: cmd.data.byteLength }); },
+    async close() { streamClosed = true; },
+    async abort() { streamClosed = true; },
+  };
+  const streamTarget = br.createMuxerTarget({ writableStream: mockWritable });
+  assert.equal(streamTarget.mode, "stream");
+  assert.equal(streamTarget.fastStart, false);
+  const streamMuxer = new sb.Mp4Muxer.Muxer({
+    target: streamTarget.target,
+    fastStart: streamTarget.fastStart,
+    firstTimestampBehavior: "offset",
+    video: { codec: "avc", width: 1080, height: 1920 },
+  });
+  streamMuxer.addVideoChunk(
+    new FakeEncodedVideoChunk({ type: "key", timestamp: 0, duration: 33333, byteLength: 4 }),
+    { decoderConfig: { codec: "avc1.4d002a", description: new Uint8Array([1, 77, 0, 42, 255, 225, 0, 4, 103, 77, 0, 42, 1, 0, 2, 104, 238]) } },
+  );
+  streamMuxer.finalize();
+  const streamOut = await streamTarget.finish();
+  assert.equal(streamClosed, true);
+  assert.equal(streamOut.streamedToDisk, true);
+  assert.equal(streamOut.blob, null);
+  assert.ok(streamOut.sizeBytes > 0 && diskWrites.length >= 1, "StreamTarget must flush MP4 bytes to writableStream.");
+
+  // 3. Fallback output target: ArrayBufferTarget (fastStart: "in-memory") when writableStream is omitted
+  const memTarget = br.createMuxerTarget({});
+  assert.equal(memTarget.mode, "memory");
+  assert.equal(memTarget.fastStart, "in-memory");
+  const memMuxer = new sb.Mp4Muxer.Muxer({
+    target: memTarget.target,
+    fastStart: memTarget.fastStart,
+    firstTimestampBehavior: "offset",
+    video: { codec: "avc", width: 1080, height: 1920 },
+  });
+  memMuxer.addVideoChunk(
+    new FakeEncodedVideoChunk({ type: "key", timestamp: 0, duration: 33333, byteLength: 4 }),
+    { decoderConfig: { codec: "avc1.4d002a", description: new Uint8Array([1, 77, 0, 42, 255, 225, 0, 4, 103, 77, 0, 42, 1, 0, 2, 104, 238]) } },
+  );
+  memMuxer.finalize();
+  const memOut = await memTarget.finish();
+  assert.equal(memOut.streamedToDisk, false);
+  assert.ok(memOut.blob instanceof Blob && memOut.sizeBytes > 0);
+}
+
 async function main() {
   testLegacyRemovalAndDomParity();
   testBilingualI18nParity();
   testCanvasCompositorParity();
   await testBrowserRendererHelpers();
   await testOrderedApprovalsAndArchitectureGuards();
-  process.stdout.write("Unified bilingual frontend, Canvas compositor & WebCodecs renderer tests passed.\n");
+  await testRuntimeAdapter();
+  await testFsWorkspaceStore();
+  await testStreamingDemuxAndMuxTarget();
+  process.stdout.write("Unified bilingual frontend, Canvas compositor, WebCodecs streaming & Web/Vercel storage tests passed.\n");
 }
 
 main().catch((error) => {

@@ -43,9 +43,11 @@ ClipFlow/
 │           ├── vendor/
 │           │   ├── mp4box.all.min.js Demuxer MP4 client-side vendored (locale, zero CDN).
 │           │   └── mp4-muxer.js      Muxer MP4 fastStart client-side vendored (locale, zero CDN).
+│           ├── runtime_adapter.js    Rilevamento modalità runtime ("local-python" default | "web-vercel" via window.CLIPFLOW_MODE o GET /api/runtime-info) + feature flags.
+│           ├── fs_workspace_store.js Storage cartella reale PC (File System Access API: solo handle in IndexedDB clipflow_fs_handles, mai MP4; fallback sicuro non-Chromium).
 │           ├── local_renders_store.js Cronologia locale MP4 esportati dal browser (OPFS clipflow_renders/ + fallback IndexedDB).
 │           ├── canvas_compositor.js  Motore condiviso 1:1 video + crop continuo + sfondo sfocato 16:9 + sottotitoli + Word Box Pill + 5 Titoli Hook.
-│           ├── browser_renderer.js   Motore additivo di rendering MP4 nel browser (WebCodecs + bitrate qualità + OfflineAudioContext ducking + fallback FFmpeg).
+│           ├── browser_renderer.js   Motore additivo di rendering MP4 nel browser (WebCodecs + input chunked file.slice + output streaming StreamTarget su disco + OfflineAudioContext ducking).
 │           └── studio_flow.js        Home, Scheda Progetto unificata, Survey 7 passi, icone SVG Lucide, audio review istantaneo e boot F5 deterministico.
 ├── fonts/                           Font locali disponibili al filtro ASS/libass.
 │   ├── Cairo-Regular.ttf
@@ -63,6 +65,11 @@ Le cartelle di progetto usano il layout pulito `I Miei Progetti/<Nome>/` (`1 - V
 Tutte le funzionalità backend, frontend e packaging portatile sono implementate e verificate automaticamente. La suite corrente ha **134 test unittest superati**, oltre a `compileall`, `node --check` su tutti e 4 i file JS (`local_renders_store.js`, `canvas_compositor.js`, `browser_renderer.js`, `studio_flow.js`), `tests/test_frontend_sync.js`, controllo DOM 1:1 (`41` ID HTML, `0` duplicati, `0` mancanti) e `pip check`.
 
 Funzionalità operative complete:
+
+- **Branch `web-vercel` — Blocco 1 (Fondamenta Web/Vercel same-origin a zero file su server e bassa RAM):**
+  - `frontend/static/js/runtime_adapter.js` (`window.ClipFlowRuntime`): default `"local-python"` (zero impatto sul desktop); rileva `"web-vercel"` da `window.CLIPFLOW_MODE` o `GET /api/runtime-info` (fallback silenzioso su 404/errore), esponendo `isWeb()`, `supportsDirectoryPicker()` e `getFeatures()` (`youtube`, `server_render`, `open_folder`, `pin_auth`).
+  - `frontend/static/js/fs_workspace_store.js` (`window.ClipFlowFSStore`): File System Access API (`showDirectoryPicker({ mode: "readwrite" })`) salvando in IndexedDB (`clipflow_fs_handles`) **solo** handle leggeri (mai file MP4); struttura identica al desktop (`I Miei Progetti/<Nome>/1 - Video Originale / 2 - Video Pronti / 3 - Testi / _dati_app`, `La Mia Musica/`, `I Miei Font/`, `impostazioni_utente.json`), stato `"needs-permission"` per riapertura 1-clic, `attachSourceVideo` handle-first senza duplicare file giganti, `createRenderWritableStream` in `2 - Video Pronti/`, `writeTextExports` in `3 - Testi/` e fallback bilingue AR/IT per browser senza `showDirectoryPicker`.
+  - `frontend/static/js/browser_renderer.js`: lettura input a chunk `file.slice` da `2–4 MB` (`demuxMp4FileInChunks`, mai `file.arrayBuffer()` sull'intero MP4) e output streaming diretto su disco con `Mp4Muxer.StreamTarget` (`fastStart: false`, `chunked: true`, `chunkSize: 4 MB`) quando viene passato `writableStream`, mantenendo `ArrayBufferTarget` (`fastStart: "in-memory"`) come fallback retrocompatibile.
 
 - **App 100% Portatile USB & UX delle Cartelle (`config.py`, `project_manager.py`, `file_manager.py`, `music_service.py`, `subtitle_service.py`, `render_service.py`, `scripts/build_portable.py`):**
   - Variabile d'ambiente opzionale `CLIPFLOW_WORKSPACE_DIR` (o rilevamento automatico da `_Sistema/app/`): cartelle utente leggibili `I Miei Progetti/`, `La Mia Musica/`, `I Miei Font/` e cartella tecnica `_Sistema/` (`dati/`, `ffmpeg/bin/`, `python/`, `app/`), con fallback di lettura trasparente sui vecchi percorsi `data/Projects/`, `data/Music/`, `fonts/`.
@@ -259,6 +266,8 @@ Eseguire dalla root `C:\Users\mekha\Documents\ClipFlow`, usando il venv già pre
 ```powershell
 .\venv\Scripts\python.exe -m unittest discover -s .\tests -v
 .\venv\Scripts\python.exe -m compileall -q .\main.py .\config.py .\backend .\scripts .\tests
+node --check .\frontend\static\js\runtime_adapter.js
+node --check .\frontend\static\js\fs_workspace_store.js
 node --check .\frontend\static\js\local_renders_store.js
 node --check .\frontend\static\js\canvas_compositor.js
 node --check .\frontend\static\js\browser_renderer.js
@@ -267,8 +276,8 @@ node .\tests\test_frontend_sync.js
 .\venv\Scripts\python.exe -m pip check
 ```
 
-Risultato di riferimento corrente: **134 unittest passati** (`Ran 134 tests in 271.764s OK`); `compileall`, sintassi JS (`local_renders_store.js`, `canvas_compositor.js`, `browser_renderer.js`, `studio_flow.js`), regressioni frontend + portabilità (`test_frontend_sync.js`), verifica DOM 1:1 (`41` ID HTML, `0` duplicati, `0` mancanti) e `pip check` passati. Non dichiarare una modifica riuscita senza aver eseguito i controlli pertinenti e riportato l'output effettivo.
+Risultato di riferimento corrente (`web-vercel`): **134 unittest passati** (`Ran 134 tests in 96.201s OK`); `node --check` su tutti i 6 file JS (`runtime_adapter.js`, `fs_workspace_store.js`, `local_renders_store.js`, `canvas_compositor.js`, `browser_renderer.js`, `studio_flow.js`), regressioni frontend + Web/Vercel Blocco 1 (`test_frontend_sync.js`) e verifica DOM 1:1 (`41` ID HTML, `38` ref JS, `0` duplicati, `0` mancanti) passati. Non dichiarare una modifica riuscita senza aver eseguito i controlli pertinenti e riportato l'output effettivo.
 
 ## Prossimi obiettivi
 
-1. **Build e collaudo reale su chiavetta USB / altra cartella Windows:** eseguire `.\venv\Scripts\python.exe scripts\build_portable.py` (con `--include-env` se si vogliono copiare le chiavi locali), testare doppio clic su `Avvia ClipFlow.exe`, creazione video in `I Miei Progetti/<Nome>/2 - Video Pronti/`, pulsante `Apri cartella`, export automatico `3 - Testi/` e chiusura pulita tramite `Chiudi ClipFlow.exe`.
+1. **Branch `web-vercel` — Blocco 2:** integrare `ClipFlowRuntime` e `ClipFlowFSStore` in `studio_flow.js` per il flusso Web/Vercel (scelta/riapertura cartella, streaming MP4 su disco, proxy API Vercel same-origin e PIN auth).

@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-23 (`web-vercel` — Blocco 1: Runtime Adapter, Storage Cartella Reale PC & Streaming MP4 a Bassa RAM)
+
+- **1. Rilevamento runtime isolato (`frontend/static/js/runtime_adapter.js`):**
+  - Creato `window.ClipFlowRuntime` con default `"local-python"` (zero impatto sull'app desktop); rileva `"web-vercel"` da `window.CLIPFLOW_MODE` o `GET /api/runtime-info` (fallback silenzioso su 404/errore) ed espone `isWeb()`, `supportsDirectoryPicker()` e `getFeatures()` (`youtube`, `server_render`, `open_folder`, `pin_auth`).
+- **2. Storage su cartella reale dell'utente (`frontend/static/js/fs_workspace_store.js`):**
+  - Creato `window.ClipFlowFSStore` su File System Access API (`showDirectoryPicker({ mode: "readwrite" })`): salva in IndexedDB (`clipflow_fs_handles`) **solo** handle leggeri (con guardia esplicita anti-Blob/ArrayBuffer), mai i video MP4.
+  - Replica 1:1 il layout cartelle desktop (`I Miei Progetti/<Nome>/1 - Video Originale / 2 - Video Pronti / 3 - Testi / _dati_app`, `La Mia Musica/`, `I Miei Font/`, `impostazioni_utente.json`), gestisce `restoreWorkspaceHandle()` (`"needs-permission"` + `requestWorkspacePermission()`), `attachSourceVideo` handle-first senza copie inutili, `createRenderWritableStream` in `2 - Video Pronti/`, `writeTextExports` in `3 - Testi/` (`.txt` + `.srt` UTF-8 BOM) e fallback bilingue AR/IT per browser senza `showDirectoryPicker`.
+- **3. Streaming Input & Output a bassa RAM (`frontend/static/js/browser_renderer.js`):**
+  - Aggiunto `demuxMp4FileInChunks()` con lettura sequenziale `file.slice(offset, offset + chunkSize)` da `2–4 MB` (`buf.fileStart = offset`, senza chiamare `file.arrayBuffer()` sull'intero MP4) e supporto diretto `sourceFile` / `audioBlob` / `musicBlob`.
+  - Aggiunto `createMuxerTarget()`: usa `Mp4Muxer.StreamTarget` (`chunked: true`, `chunkSize: 4 MB`, `fastStart: false`, verificato sul file vendored) per scrivere direttamente su `FileSystemWritableFileStream` quando fornito, mantenendo `ArrayBufferTarget` (`fastStart: "in-memory"`) come fallback retrocompatibile.
+- **4. Wiring & Verifiche (`frontend/templates/index.html`, `tests/test_frontend_sync.js`):**
+  - Caricati `runtime_adapter.js` e `fs_workspace_store.js` in `index.html` prima di `studio_flow.js`; aggiunti test unitari completi su `runtime_adapter.js`, `fs_workspace_store.js` (mock handle + fallback) e streaming `file.slice` + `StreamTarget`/`ArrayBufferTarget` in `tests/test_frontend_sync.js`.
+  - AUTO: controllo DOM 1:1 sui 6 file JS (`HTML IDs: 41 | JS refs: 38`, `Duplicate: []`, `Missing: []`), `node --check` su tutti i 6 JS, `node .\tests\test_frontend_sync.js` e **134 test unittest Python** (`Ran 134 tests in 96.201s OK`) — tutti PASS.
+
 ## 2026-12-23 (App 100% Portatile USB, UX delle Cartelle Pulita, Leggerezza PC & Launcher Nativi C#)
 
 - **1. UX delle Cartelle Pulita & Workspace Portatile (`config.py`, `project_manager.py`, `file_manager.py`, `music_service.py`, `subtitle_service.py`, `metadata_service.py`):**

@@ -153,6 +153,9 @@
     return undefined;
   }
 
+  const DEFAULT_DEMUX_CHUNK_BYTES = 4 * 1024 * 1024; // 4 MB chunks (2-4 MB window)
+  const DEFAULT_MUX_CHUNK_BYTES = 4 * 1024 * 1024;
+
   function demuxMp4Video(arrayBuffer) {
     return new Promise((resolve, reject) => {
       const mp4box = window.MP4Box.createFile();
@@ -210,6 +213,179 @@
         finish(new BrowserRenderError(err.message || "Errore parsing MP4.", { unsupported: true }));
       }
     });
+  }
+
+  /**
+   * Low-RAM chunked MP4 demuxer using File/Blob.slice(offset, offset + chunkSize).
+   * Never loads the full MP4 into RAM via file.arrayBuffer().
+   */
+  async function demuxMp4FileInChunks(fileOrBlob, {
+    chunkSize = DEFAULT_DEMUX_CHUNK_BYTES,
+    signal = null,
+    onProgress = null,
+  } = {}) {
+    if (!fileOrBlob || typeof fileOrBlob.slice !== "function" || !Number.isFinite(Number(fileOrBlob.size))) {
+      throw new BrowserRenderError("Sorgente video non valida per la lettura a blocchi.", { unsupported: true });
+    }
+    const totalSize = Number(fileOrBlob.size);
+    if (totalSize <= 0) {
+      throw new BrowserRenderError("Il file video sorgente è vuoto.", { unsupported: true });
+    }
+    const safeChunk = Math.max(256 * 1024, Math.min(4 * 1024 * 1024, Number(chunkSize) || DEFAULT_DEMUX_CHUNK_BYTES));
+    const mp4box = window.MP4Box.createFile();
+    let videoTrack = null;
+    const samples = [];
+    let mp4Error = null;
+    let complete = false;
+
+    mp4box.onError = (e) => {
+      mp4Error = mp4Error || new BrowserRenderError(
+        `File MP4 non leggibile nel browser (${e || "demux"}).`,
+        { unsupported: true },
+      );
+    };
+
+    mp4box.onReady = (info) => {
+      videoTrack = (info.videoTracks && info.videoTracks[0]) || null;
+      if (!videoTrack) {
+        mp4Error = new BrowserRenderError("Nessuna traccia video MP4 trovata.", { unsupported: true });
+        return;
+      }
+      mp4box.setExtractionOptions(videoTrack.id, null, {
+        nbSamples: Math.max(1000, videoTrack.nb_samples || 10000),
+      });
+      mp4box.start();
+    };
+
+    mp4box.onSamples = (_id, _user, batch) => {
+      for (const s of batch) samples.push(s);
+      if (videoTrack && videoTrack.nb_samples > 0 && samples.length >= videoTrack.nb_samples) {
+        complete = true;
+      }
+    };
+
+    let offset = 0;
+    let chunksRead = 0;
+    const maxReads = Math.ceil(totalSize / safeChunk) * 3 + 8;
+
+    while (offset < totalSize && !complete && !mp4Error && chunksRead < maxReads) {
+      checkAborted(signal);
+      const end = Math.min(totalSize, offset + safeChunk);
+      const slice = fileOrBlob.slice(offset, end);
+      let buf = await slice.arrayBuffer();
+      buf.fileStart = offset;
+      const nextPos = mp4box.appendBuffer(buf);
+      buf = null;
+      chunksRead += 1;
+
+      if (onProgress) onProgress(Math.min(1, end / totalSize));
+      if (mp4Error || complete) break;
+
+      if (typeof nextPos === "number" && Number.isFinite(nextPos) && nextPos >= 0 && nextPos < totalSize && nextPos !== offset) {
+        offset = nextPos;
+      } else {
+        offset = end;
+      }
+    }
+
+    checkAborted(signal);
+    if (mp4Error) throw mp4Error;
+    mp4box.flush();
+    if (mp4Error) throw mp4Error;
+    if (!videoTrack || samples.length === 0) {
+      throw new BrowserRenderError("Impossibile estrarre i frame video da questo file.", { unsupported: true });
+    }
+    const trak = typeof mp4box.getTrackById === "function" ? mp4box.getTrackById(videoTrack.id) : null;
+    return {
+      track: videoTrack,
+      samples,
+      description: extractCodecDescription(mp4box, videoTrack.id),
+      rotation: extractTrackRotation(videoTrack, trak),
+      chunksRead,
+    };
+  }
+
+  /**
+   * Selects Mp4Muxer.StreamTarget (streaming directly to FileSystemWritableFileStream with
+   * fastStart: false so RAM stays flat) when writableStream is provided and StreamTarget exists;
+   * falls back cleanly to ArrayBufferTarget (fastStart: "in-memory") otherwise.
+   */
+  function createMuxerTarget({ writableStream = null, chunkSize = DEFAULT_MUX_CHUNK_BYTES } = {}) {
+    const canStream = Boolean(
+      writableStream
+      && typeof writableStream.write === "function"
+      && typeof writableStream.close === "function"
+      && window.Mp4Muxer
+      && typeof window.Mp4Muxer.StreamTarget === "function",
+    );
+
+    if (canStream) {
+      let writeChain = Promise.resolve();
+      let streamError = null;
+      let writtenBytes = 0;
+      let closed = false;
+
+      const target = new window.Mp4Muxer.StreamTarget({
+        chunked: true,
+        chunkSize: Math.max(512 * 1024, Number(chunkSize) || DEFAULT_MUX_CHUNK_BYTES),
+        onData: (data, position) => {
+          if (streamError) return;
+          const copy = new Uint8Array(data.byteLength);
+          copy.set(data);
+          const pos = Number(position) || 0;
+          writtenBytes = Math.max(writtenBytes, pos + copy.byteLength);
+          writeChain = writeChain.then(async () => {
+            if (streamError) return;
+            try {
+              await writableStream.write({ type: "write", position: pos, data: copy });
+            } catch (err) {
+              streamError = err;
+            }
+          });
+        },
+      });
+
+      return {
+        mode: "stream",
+        target,
+        fastStart: false,
+        getStreamError: () => streamError,
+        async finish() {
+          await writeChain;
+          if (streamError) throw streamError;
+          if (!closed) {
+            closed = true;
+            await writableStream.close();
+          }
+          return { blob: null, sizeBytes: writtenBytes, streamedToDisk: true };
+        },
+        async abort() {
+          try { await writeChain; } catch { /* ignore */ }
+          if (!closed) {
+            closed = true;
+            try {
+              if (typeof writableStream.abort === "function") await writableStream.abort();
+              else await writableStream.close();
+            } catch { /* ignore */ }
+          }
+        },
+      };
+    }
+
+    const target = new window.Mp4Muxer.ArrayBufferTarget();
+    return {
+      mode: "memory",
+      target,
+      fastStart: "in-memory",
+      getStreamError: () => null,
+      async finish() {
+        const blob = new Blob([target.buffer], { type: "video/mp4" });
+        return { blob, sizeBytes: blob.size, streamedToDisk: false };
+      },
+      async abort() {
+        // Nothing to close for in-memory buffer
+      },
+    };
   }
 
   /* ---------- 3. Pixel Sanity Check & Safe VideoFrame Fallback Helpers ---------- */
@@ -479,22 +655,31 @@
     const outH = aspectRatio === "16:9" ? (isPreview ? 720 : 1080) : (isPreview ? 1280 : 1920);
     const bitrate = resolveQualityBitrate(quality);
 
-    // 1. Load source MP4 bytes (local File if available, else stream endpoint)
+    // 1 & 2. Demux MP4 video track (chunked file.slice for File/Blob to keep RAM flat; URL fallback)
     emit(2, "loading");
-    let videoBuffer;
-    if (options.localFile && typeof options.localFile.arrayBuffer === "function") {
-      videoBuffer = await options.localFile.arrayBuffer();
-      emit(10, "loading");
-    } else {
-      videoBuffer = await fetchArrayBufferWithProgress(options.videoUrl, abortSignal, (f) => {
+    const inputFile = options.sourceFile || options.localFile || null;
+    const inputUrl = options.sourceUrl || options.videoUrl || null;
+    let videoBuffer = null;
+    let demuxed = null;
+    if (inputFile && typeof inputFile.slice === "function" && Number(inputFile.size) > 0) {
+      emit(4, "demux");
+      demuxed = await demuxMp4FileInChunks(inputFile, {
+        chunkSize: options.demuxChunkSize || DEFAULT_DEMUX_CHUNK_BYTES,
+        signal: abortSignal,
+        onProgress: (f) => emit(4 + f * 9, "demux"),
+      });
+    } else if (inputUrl) {
+      videoBuffer = await fetchArrayBufferWithProgress(inputUrl, abortSignal, (f) => {
         emit(2 + f * 8, "loading");
       });
+      checkAborted(abortSignal);
+      emit(11, "demux");
+      demuxed = await demuxMp4Video(videoBuffer);
+    } else {
+      throw new BrowserRenderError("Nessun file o URL video sorgente fornito.", { unsupported: true });
     }
     checkAborted(abortSignal);
 
-    // 2. Demux MP4 video track + extract rotation matrix
-    emit(11, "demux");
-    let demuxed = await demuxMp4Video(videoBuffer);
     const track = demuxed.track;
     const rotation = demuxed.rotation || 0;
     const timescale = track.timescale || 90000;
@@ -546,25 +731,53 @@
     if (audioCfg) {
       const probeCtx = new window.OfflineAudioContext(2, 1, audioCfg.sampleRate);
       let voiceBuf = null;
-      if (options.audioUrl) {
+      if (options.audioBlob && typeof options.audioBlob.arrayBuffer === "function") {
         try {
-          const ab = await fetchArrayBufferWithProgress(options.audioUrl, abortSignal);
+          let ab = await options.audioBlob.arrayBuffer();
           voiceBuf = await decodeAudioSafe(probeCtx, ab);
+          ab = null;
         } catch (err) {
           if (err && err.aborted) throw err;
         }
       }
-      if (!voiceBuf) {
+      if (!voiceBuf && options.audioUrl) {
+        try {
+          let ab = await fetchArrayBufferWithProgress(options.audioUrl, abortSignal);
+          voiceBuf = await decodeAudioSafe(probeCtx, ab);
+          ab = null;
+        } catch (err) {
+          if (err && err.aborted) throw err;
+        }
+      }
+      if (!voiceBuf && videoBuffer) {
         voiceBuf = await decodeAudioSafe(probeCtx, videoBuffer);
+      }
+      if (!voiceBuf && inputFile && typeof inputFile.arrayBuffer === "function") {
+        try {
+          let fallbackAudioAb = await inputFile.arrayBuffer();
+          voiceBuf = await decodeAudioSafe(probeCtx, fallbackAudioAb);
+          fallbackAudioAb = null;
+        } catch { /* silent fallback if audio track unreadable */ }
       }
 
       let musicBuf = null;
-      if (options.backgroundMusic && options.backgroundMusic.enabled && options.musicUrl) {
-        try {
-          const mb = await fetchArrayBufferWithProgress(options.musicUrl, abortSignal);
-          musicBuf = await decodeAudioSafe(probeCtx, mb);
-        } catch (err) {
-          if (err && err.aborted) throw err;
+      if (options.backgroundMusic && options.backgroundMusic.enabled) {
+        if (options.musicBlob && typeof options.musicBlob.arrayBuffer === "function") {
+          try {
+            let mb = await options.musicBlob.arrayBuffer();
+            musicBuf = await decodeAudioSafe(probeCtx, mb);
+            mb = null;
+          } catch (err) {
+            if (err && err.aborted) throw err;
+          }
+        } else if (options.musicUrl) {
+          try {
+            let mb = await fetchArrayBufferWithProgress(options.musicUrl, abortSignal);
+            musicBuf = await decodeAudioSafe(probeCtx, mb);
+            mb = null;
+          } catch (err) {
+            if (err && err.aborted) throw err;
+          }
         }
       }
       checkAborted(abortSignal);
@@ -585,11 +798,14 @@
     videoBuffer = null;
     checkAborted(abortSignal);
 
-    // 4. Configure Mp4Muxer + VideoEncoder + AudioEncoder + VideoDecoder
-    const target = new window.Mp4Muxer.ArrayBufferTarget();
+    // 4. Configure Mp4Muxer (StreamTarget -> disk when writableStream provided; ArrayBufferTarget fallback)
+    const muxTarget = createMuxerTarget({
+      writableStream: options.writableStream || null,
+      chunkSize: options.muxChunkSize || DEFAULT_MUX_CHUNK_BYTES,
+    });
     const muxerConfig = {
-      target,
-      fastStart: "in-memory",
+      target: muxTarget.target,
+      fastStart: muxTarget.fastStart,
       firstTimestampBehavior: "offset",
       video: { codec: "avc", width: outW, height: outH },
     };
@@ -601,6 +817,7 @@
       };
     }
     const muxer = new window.Mp4Muxer.Muxer(muxerConfig);
+    let renderSucceeded = false;
 
     let fatalError = null;
     const videoEncoder = new window.VideoEncoder({
@@ -815,20 +1032,25 @@
       }
 
       muxer.finalize();
+      const targetErr = muxTarget.getStreamError();
+      if (targetErr) throw targetErr;
+      const outputInfo = await muxTarget.finish();
+      renderSucceeded = true;
       emit(100, "done");
 
-      const blob = new Blob([target.buffer], { type: "video/mp4" });
       const safeBase = String(options.filenameBase || "clipflow-video")
         .replace(/[^A-Za-z0-9_\-\u0600-\u06FF]+/g, "-")
         .replace(/^-+|-+$/g, "")
         .slice(0, 60) || "clipflow-video";
       return {
-        blob,
-        filename: `${safeBase}-${aspectRatio.replace(":", "x")}.mp4`,
+        blob: outputInfo.blob,
+        streamedToDisk: outputInfo.streamedToDisk,
+        outputMode: muxTarget.mode,
+        filename: options.outputFilename || `${safeBase}-${aspectRatio.replace(":", "x")}.mp4`,
         width: outW,
         height: outH,
         durationSeconds: clipDuration,
-        sizeBytes: blob.size,
+        sizeBytes: outputInfo.sizeBytes,
         framesRendered: encodedFrames,
         hardwareAccelerated: caps.hardwareAccelerated,
         drawStrategy,
@@ -838,6 +1060,9 @@
       try { if (videoDecoder.state !== "closed") videoDecoder.close(); } catch { /* ignore */ }
       try { if (videoEncoder.state !== "closed") videoEncoder.close(); } catch { /* ignore */ }
       try { if (audioEncoder && audioEncoder.state !== "closed") audioEncoder.close(); } catch { /* ignore */ }
+      if (!renderSucceeded) {
+        await muxTarget.abort();
+      }
       videoBuffer = null;
       mixedAudio = null;
       demuxed = null;
@@ -850,11 +1075,15 @@
 
   window.ClipFlowBrowserRenderer = {
     BrowserRenderError,
+    DEFAULT_DEMUX_CHUNK_BYTES,
+    DEFAULT_MUX_CHUNK_BYTES,
     QUALITY_VIDEO_BITRATES,
     resolveQualityBitrate,
     estimateRenderSizeBytes,
     canRenderInBrowser,
     extractTrackRotation,
+    demuxMp4FileInChunks,
+    createMuxerTarget,
     buildDuckingSchedule,
     renderVideoInBrowser,
   };
