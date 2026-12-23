@@ -173,10 +173,20 @@
     return undefined;
   }
 
+  function Mp4Audio() {
+    return typeof window !== "undefined" ? window.ClipFlowMp4Audio || null : null;
+  }
+
   function findAudioDecoderSpecificInfo(node) {
+    const helper = Mp4Audio();
+    if (helper && typeof helper.findAudioDecoderSpecificInfo === "function") {
+      return helper.findAudioDecoderSpecificInfo(node);
+    }
     if (!node || typeof node !== "object") return null;
     if (node.tag === 5 && node.data && node.data.byteLength > 0) {
-      return new Uint8Array(node.data);
+      return ArrayBuffer.isView(node.data)
+        ? new Uint8Array(node.data.buffer, node.data.byteOffset, node.data.byteLength).slice()
+        : new Uint8Array(node.data).slice();
     }
     if (Array.isArray(node.descs)) {
       for (const child of node.descs) {
@@ -188,6 +198,10 @@
   }
 
   function extractAudioCodecDescription(mp4boxFile, trackId) {
+    const helper = Mp4Audio();
+    if (helper && typeof helper.extractAudioCodecDescription === "function") {
+      return helper.extractAudioCodecDescription(mp4boxFile, trackId);
+    }
     if (!mp4boxFile || typeof mp4boxFile.getTrackById !== "function" || trackId == null) return undefined;
     const trak = mp4boxFile.getTrackById(trackId);
     const entries = trak?.mdia?.minf?.stbl?.stsd?.entries || [];
@@ -202,7 +216,7 @@
           const stream = new DataStreamCtor(undefined, 0, DataStreamCtor.BIG_ENDIAN);
           entry.dOps.write(stream);
           const len = Math.max(0, (stream.position || stream.byteLength || stream.buffer.byteLength) - 8);
-          if (len > 0) return new Uint8Array(stream.buffer, 8, len);
+          if (len > 0) return new Uint8Array(stream.buffer, 8, len).slice();
         }
       }
     }
@@ -210,7 +224,17 @@
   }
 
   function isAacCodec(codec) {
+    const helper = Mp4Audio();
+    if (helper && typeof helper.isAacCodec === "function") return helper.isAacCodec(codec);
     return /^mp4a\.40\./i.test(String(codec || "").trim());
+  }
+
+  function pickAudioTrackFromInfo(info, preferredTrackId = null) {
+    const helper = Mp4Audio();
+    if (helper && typeof helper.selectBestAudioTrack === "function") {
+      return helper.selectBestAudioTrack(info, { preferredTrackId }).selectedTrack;
+    }
+    return (info.audioTracks && info.audioTracks[0]) || null;
   }
 
   function canPassthroughAudioTrack({ audioTrack, audioSamples, hasMusic }) {
@@ -273,7 +297,7 @@
 
       mp4box.onReady = (info) => {
         videoTrack = (info.videoTracks && info.videoTracks[0]) || null;
-        audioTrack = (info.audioTracks && info.audioTracks[0]) || null;
+        audioTrack = pickAudioTrackFromInfo(info);
         if (!videoTrack) {
           finish(new BrowserRenderError("Nessuna traccia video MP4 trovata.", { unsupported: true }));
           return;
@@ -322,6 +346,7 @@
     chunkSize = DEFAULT_DEMUX_CHUNK_BYTES,
     signal = null,
     onProgress = null,
+    preferredAudioTrackId = null,
   } = {}) {
     if (!fileOrBlob || typeof fileOrBlob.slice !== "function" || !Number.isFinite(Number(fileOrBlob.size))) {
       throw new BrowserRenderError("Sorgente video non valida per la lettura a blocchi.", { unsupported: true });
@@ -330,6 +355,7 @@
     if (totalSize <= 0) {
       throw new BrowserRenderError("Il file video sorgente è vuoto.", { unsupported: true });
     }
+    const helper = Mp4Audio();
     const safeChunk = Math.max(256 * 1024, Math.min(4 * 1024 * 1024, Number(chunkSize) || DEFAULT_DEMUX_CHUNK_BYTES));
     const mp4box = window.MP4Box.createFile();
     let videoTrack = null;
@@ -348,7 +374,7 @@
 
     mp4box.onReady = (info) => {
       videoTrack = (info.videoTracks && info.videoTracks[0]) || null;
-      audioTrack = (info.audioTracks && info.audioTracks[0]) || null;
+      audioTrack = pickAudioTrackFromInfo(info, preferredAudioTrackId);
       if (!videoTrack) {
         mp4Error = new BrowserRenderError("Nessuna traccia video MP4 trovata.", { unsupported: true });
         return;
@@ -370,6 +396,12 @@
       } else if (audioTrack && trackId === audioTrack.id) {
         for (const s of batch) audioSamples.push(s);
       }
+      if (typeof mp4box.releaseUsedSamples === "function" && batch.length > 0) {
+        const last = batch[batch.length - 1];
+        if (last && typeof last.number === "number") {
+          try { mp4box.releaseUsedSamples(trackId, last.number); } catch { /* ignore */ }
+        }
+      }
       const vidDone = Boolean(videoTrack && videoTrack.nb_samples > 0 && samples.length >= videoTrack.nb_samples);
       const audDone = !audioTrack || !audioTrack.nb_samples || audioSamples.length >= audioTrack.nb_samples;
       if (vidDone && audDone) {
@@ -377,27 +409,44 @@
       }
     };
 
-    let offset = 0;
     let chunksRead = 0;
-    const maxReads = Math.ceil(totalSize / safeChunk) * 3 + 8;
+    const scan = helper && typeof helper.scanMp4TopLevelBoxes === "function"
+      ? await helper.scanMp4TopLevelBoxes(fileOrBlob, { signal })
+      : { moovAtEnd: false };
 
-    while (offset < totalSize && !complete && !mp4Error && chunksRead < maxReads) {
-      checkAborted(signal);
-      const end = Math.min(totalSize, offset + safeChunk);
-      const slice = fileOrBlob.slice(offset, end);
-      let buf = await slice.arrayBuffer();
-      buf.fileStart = offset;
-      const nextPos = mp4box.appendBuffer(buf);
-      buf = null;
-      chunksRead += 1;
+    if (scan.moovAtEnd && helper && typeof helper.feedMp4MoovAtEndInChunks === "function") {
+      const fed = await helper.feedMp4MoovAtEndInChunks({
+        fileOrBlob,
+        mp4box,
+        scan,
+        chunkSize: safeChunk,
+        signal,
+        onProgress,
+        shouldStop: () => Boolean(mp4Error || complete),
+      });
+      chunksRead = fed.chunksRead;
+    } else {
+      let offset = 0;
+      const maxReads = Math.ceil(totalSize / safeChunk) * 3 + 8;
 
-      if (onProgress) onProgress(Math.min(1, end / totalSize));
-      if (mp4Error || complete) break;
+      while (offset < totalSize && !complete && !mp4Error && chunksRead < maxReads) {
+        checkAborted(signal);
+        const end = Math.min(totalSize, offset + safeChunk);
+        const slice = fileOrBlob.slice(offset, end);
+        let buf = await slice.arrayBuffer();
+        buf.fileStart = offset;
+        const nextPos = mp4box.appendBuffer(buf);
+        buf = null;
+        chunksRead += 1;
 
-      if (typeof nextPos === "number" && Number.isFinite(nextPos) && nextPos >= 0 && nextPos < totalSize && nextPos !== offset) {
-        offset = nextPos;
-      } else {
-        offset = end;
+        if (onProgress) onProgress(Math.min(1, end / totalSize));
+        if (mp4Error || complete) break;
+
+        if (typeof nextPos === "number" && Number.isFinite(nextPos) && nextPos >= 0 && nextPos < totalSize && nextPos !== offset) {
+          offset = nextPos;
+        } else {
+          offset = end;
+        }
       }
     }
 
@@ -630,8 +679,10 @@
   }
 
   /**
-   * Decodes original source audio samples in [clipStart, clipEnd] directly via WebCodecs AudioDecoder
-   * into an uncompressed stereo AudioBuffer (zero Whisper 32 kbps proxy, zero whole-video arrayBuffer()).
+   * Decodes original source audio samples in [clipStart, clipEnd] into an uncompressed stereo
+   * AudioBuffer (zero Whisper 32 kbps proxy, zero whole-video arrayBuffer()):
+   *   - Level 1: Shared Premiere-hardened WebCodecs AudioDecoder prober + multi-ch downmix.
+   *   - Level 2: Pure-JS 7-byte ADTS streaming -> decodeAudioData() for AAC tracks when WebCodecs rejects.
    */
   async function decodeOriginalAudioSamplesToBuffer({
     audioTrack,
@@ -641,131 +692,165 @@
     clipEnd,
     signal,
   }) {
-    if (
-      !audioTrack
-      || !Array.isArray(audioSamples)
-      || !audioSamples.length
-      || typeof window.AudioDecoder !== "function"
-      || typeof window.EncodedAudioChunk !== "function"
-    ) {
+    if (!audioTrack || !Array.isArray(audioSamples) || !audioSamples.length) {
       return null;
     }
-    const sr = Math.max(8000, Number(audioTrack.audio?.sample_rate || audioTrack.timescale || 48000));
-    const chCount = Math.max(1, Math.min(2, Number(audioTrack.audio?.channel_count || 2)));
-    const decCfg = {
-      codec: audioTrack.codec || "mp4a.40.2",
-      sampleRate: sr,
-      numberOfChannels: Number(audioTrack.audio?.channel_count || chCount),
-      ...(audioDescription ? { description: audioDescription } : {}),
-    };
-    let sup = null;
-    try { sup = await window.AudioDecoder.isConfigSupported(decCfg); } catch { sup = null; }
-    if (!sup || !sup.supported) return null;
-
+    const helper = Mp4Audio();
+    const asc = helper && audioDescription ? helper.parseAudioSpecificConfig(audioDescription) : null;
+    const sr = Math.max(8000, Number(asc?.sampleRate || audioTrack.audio?.sample_rate || audioTrack.timescale || 48000));
     const audioTs = Math.max(1, Number(audioTrack.timescale || sr));
     const sliced = sliceAudioSamplesForClip(audioSamples, audioTs, Math.max(0, clipStart - 0.12), clipEnd + 0.12);
     if (!sliced.length) return null;
 
-    const pcmChunks = [];
-    let totalFrames = 0;
-    let decodedRate = sr;
-    let firstDecodedStartSec = null;
-    let decErr = null;
-
-    const decoder = new window.AudioDecoder({
-      output: (audioData) => {
-        try {
-          if (decErr) return;
-          const frames = audioData.numberOfFrames;
-          const srcCh = Math.max(1, audioData.numberOfChannels || 1);
-          const fmt = String(audioData.format || "f32-planar");
-          decodedRate = audioData.sampleRate || sr;
-          if (firstDecodedStartSec === null) {
-            firstDecodedStartSec = Math.max(0, (Number(audioData.timestamp) || 0) / 1e6);
-          }
-
-          const left = new Float32Array(frames);
-          const right = new Float32Array(frames);
-
-          const scale = fmt.startsWith("s16") ? 1 / 32768
-            : fmt.startsWith("s32") ? 1 / 2147483648
-              : fmt.startsWith("u8") ? 1 / 128
-                : 1;
-          const bias = fmt.startsWith("u8") ? -128 : 0;
-          const Ctor = fmt.startsWith("s16") ? Int16Array
-            : fmt.startsWith("s32") ? Int32Array
-              : fmt.startsWith("u8") ? Uint8Array
-                : Float32Array;
-
-          if (fmt.endsWith("-planar")) {
-            const tmpL = new Ctor(frames);
-            audioData.copyTo(tmpL, { planeIndex: 0 });
-            for (let i = 0; i < frames; i += 1) left[i] = (tmpL[i] + bias) * scale;
-            if (srcCh > 1) {
-              const tmpR = new Ctor(frames);
-              audioData.copyTo(tmpR, { planeIndex: 1 });
-              for (let i = 0; i < frames; i += 1) right[i] = (tmpR[i] + bias) * scale;
-            } else {
-              right.set(left);
-            }
-          } else {
-            const inter = new Ctor(frames * srcCh);
-            audioData.copyTo(inter, { planeIndex: 0 });
-            for (let i = 0; i < frames; i += 1) {
-              const base = i * srcCh;
-              left[i] = (inter[base] + bias) * scale;
-              right[i] = srcCh > 1 ? (inter[base + 1] + bias) * scale : left[i];
-            }
-          }
-          pcmChunks.push({ left, right, frames });
-          totalFrames += frames;
-        } catch (err) {
-          decErr = decErr || err;
-        } finally {
-          try { audioData.close(); } catch { /* ignore */ }
-        }
-      },
-      error: (err) => { decErr = decErr || err; },
-    });
-
-    try {
-      decoder.configure(decCfg);
-      for (let i = 0; i < sliced.length; i += 1) {
-        checkAborted(signal);
-        if (decErr) break;
-        while (decoder.decodeQueueSize > 16) {
-          checkAborted(signal);
-          await sleep(4);
-        }
-        const s = sliced[i];
-        const chunk = new window.EncodedAudioChunk({
-          type: s.is_sync === false ? "delta" : "key",
-          timestamp: Math.round(((Number(s.cts) || 0) / audioTs) * 1e6),
-          duration: Math.round(((Number(s.duration) || 0) / audioTs) * 1e6),
-          data: s.data,
+    // Level 1: WebCodecs AudioDecoder with Premiere-hardened config probing & multi-channel downmix
+    if (typeof window.AudioDecoder === "function" && typeof window.EncodedAudioChunk === "function") {
+      let decCfg = null;
+      if (helper && typeof helper.probeAudioDecoderConfig === "function") {
+        const probe = await helper.probeAudioDecoderConfig({
+          track: audioTrack,
+          description: audioDescription,
         });
-        decoder.decode(chunk);
+        if (probe.supported) decCfg = probe.config;
+      } else {
+        const chCount = Math.max(1, Number(audioTrack.audio?.channel_count || 2));
+        const fallbackCfg = {
+          codec: audioTrack.codec || "mp4a.40.2",
+          sampleRate: sr,
+          numberOfChannels: chCount,
+          ...(audioDescription ? { description: audioDescription } : {}),
+        };
+        try {
+          const sup = await window.AudioDecoder.isConfigSupported(fallbackCfg);
+          if (sup && sup.supported) decCfg = fallbackCfg;
+        } catch { decCfg = null; }
       }
-      await decoder.flush();
-    } finally {
-      try { if (decoder.state !== "closed") decoder.close(); } catch { /* ignore */ }
+
+      if (decCfg) {
+        const pcmChunks = [];
+        let totalFrames = 0;
+        let decodedRate = decCfg.sampleRate || sr;
+        let firstDecodedStartSec = null;
+        let decErr = null;
+
+        const decoder = new window.AudioDecoder({
+          output: (audioData) => {
+            try {
+              if (decErr) return;
+              decodedRate = audioData.sampleRate || decodedRate;
+              if (firstDecodedStartSec === null) {
+                firstDecodedStartSec = Math.max(0, (Number(audioData.timestamp) || 0) / 1e6);
+              }
+              if (helper && typeof helper.downmixAudioDataToStereo === "function") {
+                const { left, right, frames } = helper.downmixAudioDataToStereo(audioData);
+                pcmChunks.push({ left, right, frames });
+                totalFrames += frames;
+              } else {
+                const frames = audioData.numberOfFrames;
+                const srcCh = Math.max(1, audioData.numberOfChannels || 1);
+                const left = new Float32Array(frames);
+                const right = new Float32Array(frames);
+                audioData.copyTo(left, { planeIndex: 0 });
+                if (srcCh > 1) audioData.copyTo(right, { planeIndex: 1 });
+                else right.set(left);
+                pcmChunks.push({ left, right, frames });
+                totalFrames += frames;
+              }
+            } catch (err) {
+              decErr = decErr || err;
+            } finally {
+              try { audioData.close(); } catch { /* ignore */ }
+            }
+          },
+          error: (err) => { decErr = decErr || err; },
+        });
+
+        try {
+          decoder.configure(decCfg);
+          for (let i = 0; i < sliced.length; i += 1) {
+            checkAborted(signal);
+            if (decErr) break;
+            while (decoder.decodeQueueSize > 16) {
+              checkAborted(signal);
+              await sleep(4);
+            }
+            const s = sliced[i];
+            const chunk = new window.EncodedAudioChunk({
+              type: s.is_sync === false ? "delta" : "key",
+              timestamp: Math.round(((Number(s.cts) || 0) / audioTs) * 1e6),
+              duration: Math.round(((Number(s.duration) || 0) / audioTs) * 1e6),
+              data: s.data,
+            });
+            decoder.decode(chunk);
+          }
+          await decoder.flush();
+        } finally {
+          try { if (decoder.state !== "closed") decoder.close(); } catch { /* ignore */ }
+        }
+
+        if (!decErr && totalFrames > 0) {
+          const probeCtx = new window.OfflineAudioContext(2, totalFrames, decodedRate);
+          const outBuf = probeCtx.createBuffer(2, totalFrames, decodedRate);
+          const dstL = outBuf.getChannelData(0);
+          const dstR = outBuf.getChannelData(1);
+          let cursor = 0;
+          for (const c of pcmChunks) {
+            dstL.set(c.left, cursor);
+            dstR.set(c.right, cursor);
+            cursor += c.frames;
+          }
+          return {
+            buffer: outBuf,
+            bufferStartSec: firstDecodedStartSec ?? Math.max(0, clipStart - 0.12),
+          };
+        }
+      }
     }
 
-    if (decErr || totalFrames <= 0) return null;
-    const probeCtx = new window.OfflineAudioContext(2, totalFrames, decodedRate);
-    const outBuf = probeCtx.createBuffer(2, totalFrames, decodedRate);
-    const dstL = outBuf.getChannelData(0);
-    const dstR = outBuf.getChannelData(1);
-    let cursor = 0;
-    for (const c of pcmChunks) {
-      dstL.set(c.left, cursor);
-      dstR.set(c.right, cursor);
-      cursor += c.frames;
+    // Level 2: Pure-JS 7-byte ADTS streaming -> decodeAudioData() on ONLY the clip's AAC samples!
+    if (isAacCodec(audioTrack.codec) && helper && typeof helper.decodeAacSamplesViaAdtsStreaming === "function") {
+      const chunks = [];
+      let totalFrames = 0;
+      let decodedRate = sr;
+      const firstStartSec = Math.max(0, (Number(sliced[0]?.cts) || 0) / audioTs);
+      try {
+        await helper.decodeAacSamplesViaAdtsStreaming({
+          samples: sliced,
+          timescale: audioTs,
+          sampleRate: sr,
+          channels: (asc && asc.numberOfChannels > 0) ? asc.numberOfChannels : (audioTrack.audio?.channel_count || 2),
+          profile: asc?.audioObjectType === 5 ? 2 : (asc?.audioObjectType || 2),
+          blockDurationSeconds: 90,
+          signal,
+          onBlockDecoded: async (audioBuffer) => {
+            decodedRate = audioBuffer.sampleRate || decodedRate;
+            const frames = audioBuffer.length;
+            const ch = Math.max(1, audioBuffer.numberOfChannels || 1);
+            const left = new Float32Array(frames);
+            const right = new Float32Array(frames);
+            left.set(audioBuffer.getChannelData(0));
+            if (ch > 1) right.set(audioBuffer.getChannelData(1));
+            else right.set(left);
+            chunks.push({ left, right, frames });
+            totalFrames += frames;
+          },
+        });
+        if (totalFrames > 0) {
+          const probeCtx = new window.OfflineAudioContext(2, totalFrames, decodedRate);
+          const outBuf = probeCtx.createBuffer(2, totalFrames, decodedRate);
+          const dstL = outBuf.getChannelData(0);
+          const dstR = outBuf.getChannelData(1);
+          let cursor = 0;
+          for (const c of chunks) {
+            dstL.set(c.left, cursor);
+            dstR.set(c.right, cursor);
+            cursor += c.frames;
+          }
+          return { buffer: outBuf, bufferStartSec: firstStartSec };
+        }
+      } catch { /* fall through to null */ }
     }
-    return {
-      buffer: outBuf,
-      bufferStartSec: firstDecodedStartSec ?? Math.max(0, clipStart - 0.12),
-    };
+
+    return null;
   }
 
   async function mixAudioOffline({
@@ -1019,15 +1104,21 @@
     let audioMode = "none";
 
     if (canPassthroughAudioTrack({ audioTrack: srcAudioTrack, audioSamples: srcAudioSamples, hasMusic })) {
-      const audioTs = Math.max(1, Number(srcAudioTrack.timescale || srcAudioTrack.audio?.sample_rate || 48000));
+      const helper = Mp4Audio();
+      const asc = helper && srcAudioDescription ? helper.parseAudioSpecificConfig(srcAudioDescription) : null;
+      const audioTs = Math.max(1, Number(srcAudioTrack.timescale || asc?.sampleRate || srcAudioTrack.audio?.sample_rate || 48000));
       const slicedAud = sliceAudioSamplesForClip(srcAudioSamples, audioTs, clipStart, clipEnd);
       if (slicedAud.length > 0) {
+        const sr = Math.max(8000, Number(asc?.sampleRate || srcAudioTrack.audio?.sample_rate || audioTs));
+        const ch = Math.max(1, Number((asc && asc.numberOfChannels > 0) ? asc.numberOfChannels : (srcAudioTrack.audio?.channel_count || 2)));
+        const cleanDesc = srcAudioDescription
+          || (helper ? helper.buildAacLcAudioSpecificConfig(sr, ch, 2) : undefined);
         passthroughAudio = {
           codec: srcAudioTrack.codec || "mp4a.40.2",
-          sampleRate: Math.max(8000, Number(srcAudioTrack.audio?.sample_rate || audioTs)),
-          numberOfChannels: Math.max(1, Number(srcAudioTrack.audio?.channel_count || 2)),
+          sampleRate: sr,
+          numberOfChannels: ch,
           timescale: audioTs,
-          description: srcAudioDescription,
+          description: cleanDesc,
           samples: slicedAud,
         };
         audioMode = "passthrough";

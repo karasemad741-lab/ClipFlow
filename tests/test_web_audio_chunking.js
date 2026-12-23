@@ -8,13 +8,26 @@ const vm = require("node:vm");
 const ROOT = path.join(__dirname, "..");
 const MP4MUXER_PATH = path.join(ROOT, "frontend", "static", "js", "vendor", "mp4-muxer.js");
 const FS_STORE_PATH = path.join(ROOT, "frontend", "static", "js", "fs_workspace_store.js");
+const MP4_AUDIO_PATH = path.join(ROOT, "frontend", "static", "js", "mp4_audio_utils.js");
+const WASM_FALLBACK_PATH = path.join(ROOT, "frontend", "static", "js", "wasm_media_fallback.js");
 const AUDIO_EXT_PATH = path.join(ROOT, "frontend", "static", "js", "browser_audio_extractor.js");
 
 const mp4MuxerSource = fs.readFileSync(MP4MUXER_PATH, "utf8");
 const fsStoreSource = fs.readFileSync(FS_STORE_PATH, "utf8");
+const mp4AudioSource = fs.readFileSync(MP4_AUDIO_PATH, "utf8");
+const wasmFallbackSource = fs.readFileSync(WASM_FALLBACK_PATH, "utf8");
 const audioExtSource = fs.readFileSync(AUDIO_EXT_PATH, "utf8");
 
-function buildSandbox({ lang = "ar", packetBytes = 640, audioDecoderSupported = true, mp4boxFactory = null } = {}) {
+function buildSandbox({
+  lang = "ar",
+  packetBytes = 640,
+  audioDecoderSupported = true,
+  audioDecoderPredicate = null,
+  audioEncoderPredicate = null,
+  mp4boxFactory = null,
+  offlineAudioDecode = null,
+  includeWasm = true,
+} = {}) {
   let audioDataClosedCount = 0;
   let audioDataCreatedCount = 0;
   let decoderClosedCount = 0;
@@ -61,7 +74,10 @@ function buildSandbox({ lang = "ar", packetBytes = 640, audioDecoderSupported = 
 
   class FakeAudioEncoder {
     static async isConfigSupported(cfg) {
-      return { supported: cfg.codec === "mp4a.40.2" && cfg.numberOfChannels === 1 };
+      if (typeof audioEncoderPredicate === "function") {
+        return { supported: Boolean(audioEncoderPredicate(cfg)), config: cfg };
+      }
+      return { supported: cfg.codec === "mp4a.40.2" && cfg.numberOfChannels === 1, config: cfg };
     }
     constructor({ output, error }) {
       this._output = output;
@@ -108,8 +124,11 @@ function buildSandbox({ lang = "ar", packetBytes = 640, audioDecoderSupported = 
   }
 
   class FakeAudioDecoder {
-    static async isConfigSupported() {
-      return { supported: audioDecoderSupported };
+    static async isConfigSupported(cfg) {
+      if (typeof audioDecoderPredicate === "function") {
+        return { supported: Boolean(audioDecoderPredicate(cfg)), config: cfg };
+      }
+      return { supported: audioDecoderSupported, config: cfg };
     }
     constructor({ output, error }) {
       this._output = output;
@@ -181,15 +200,35 @@ function buildSandbox({ lang = "ar", packetBytes = 640, audioDecoderSupported = 
   sb.window.AudioEncoder = FakeAudioEncoder;
   sb.window.AudioDecoder = FakeAudioDecoder;
 
+  if (typeof offlineAudioDecode === "function") {
+    class FakeOfflineAudioContext {
+      constructor(ch, len, sr) {
+        this.numberOfChannels = ch;
+        this.length = len;
+        this.sampleRate = sr;
+      }
+      async decodeAudioData(ab) {
+        return offlineAudioDecode(ab);
+      }
+    }
+    sb.OfflineAudioContext = FakeOfflineAudioContext;
+    sb.window.OfflineAudioContext = FakeOfflineAudioContext;
+  }
+
   vm.runInNewContext(mp4MuxerSource, sb);
   sb.window.Mp4Muxer = sb.Mp4Muxer;
   if (mp4boxFactory) sb.window.MP4Box = { createFile: mp4boxFactory };
   vm.runInNewContext(fsStoreSource, sb);
+  vm.runInNewContext(mp4AudioSource, sb);
+  if (includeWasm) vm.runInNewContext(wasmFallbackSource, sb);
   vm.runInNewContext(audioExtSource, sb);
 
   return {
     ext: sb.window.ClipFlowAudioExtractor,
+    mp4Audio: sb.window.ClipFlowMp4Audio,
+    wasm: sb.window.ClipFlowWasmFallback || null,
     fsStore: sb.window.ClipFlowFSStore,
+    FakeAudioData,
     stats: () => ({
       audioDataCreatedCount,
       audioDataClosedCount,
@@ -357,8 +396,10 @@ async function testEndToEndStreamingExtractAndWorkspaceSave() {
     saveToWorkspace: { projectId: "proj-web-1", mediaId: "med-1", fsStore },
   });
 
-  assert.equal(sliceCalls.length, 3, "Must demux audio incrementally via file.slice.");
+  const demuxSlices = sliceCalls.filter(([s, e]) => (e - s) > 16);
+  assert.equal(demuxSlices.length, 3, "Must demux audio incrementally via 3 file.slice chunks (plus 16B header scan).");
   assert.equal(out.chunks.length, 1);
+  assert.equal(out.engine, "webcodecs");
   assert.ok(out.chunks[0].blob.size <= 3_500_000);
   assert.equal(out.playbackBlob, null, "extractAudioChunks must NEVER produce compressed playbackBlob.");
   assert.equal(out.whisperOnly, true, "extractAudioChunks must explicitly mark output whisperOnly: true.");
@@ -404,18 +445,20 @@ async function testUnsupportedCodecBilingualError() {
     return inst;
   };
 
-  for (const lang of ["ar", "it"]) {
-    const { ext } = buildSandbox({ lang, audioDecoderSupported: false, mp4boxFactory });
+  for (const lang of ["ar", "it", "en"]) {
+    const { ext } = buildSandbox({ lang, audioDecoderSupported: false, mp4boxFactory, includeWasm: false });
     const hugeFakeFile = {
-      size: 250 * 1024 * 1024, // 250 MB (> 120 MB safe fallback ceiling)
+      name: "premiere-ac3.mov",
+      size: 250 * 1024 * 1024,
       slice(s, e) { return { size: e - s, async arrayBuffer() { return new ArrayBuffer(Math.min(1024, e - s)); } }; },
     };
     await assert.rejects(
-      () => ext.extractAudioChunks(hugeFakeFile),
+      () => ext.extractAudioChunks(hugeFakeFile, { lang, allowWasmFallback: false }),
       (err) => {
         assert.equal(err.unsupported, true);
         assert.equal(err.codec, "ac-3");
         assert.ok(err.message.includes("ac-3"), `Error message (${lang}) must mention codec 'ac-3'.`);
+        assert.ok(err.message.includes("48000Hz") && err.message.includes("6ch"), `Error (${lang}) must include technical diagnostics.`);
         return true;
       },
     );
@@ -540,6 +583,373 @@ function testMonoResamplerRatio() {
   assert.ok(Math.abs(outA[0] - 0.5) < 1e-5 && Math.abs(outB[outB.length - 1] - 0.5) < 1e-5);
 }
 
+/* ---------- 7. Premiere Pro esds (byteOffset > 0), AudioSpecificConfig & Ordered Probing ---------- */
+async function testPremiereEsdsByteOffsetAndOrderedProbing() {
+  const { ext, mp4Audio } = buildSandbox({
+    // Simulate a browser rejecting Premiere's 5-byte esds (11 90 56 e5 00) but accepting clean 2-byte [0x11, 0x90]
+    audioDecoderPredicate: (cfg) => (
+      cfg.codec === "mp4a.40.2"
+      && cfg.sampleRate === 48000
+      && cfg.numberOfChannels === 2
+      && cfg.description
+      && cfg.description.byteLength === 2
+      && cfg.description[0] === 0x11
+      && cfg.description[1] === 0x90
+    ),
+    // Simulate Windows Media Foundation AudioEncoder rejecting 16kHz/32kbps and accepting ONLY 48kHz/96kbps
+    audioEncoderPredicate: (cfg) => cfg.codec === "mp4a.40.2" && cfg.sampleRate === 48000 && cfg.bitrate >= 96000,
+  });
+
+  // Build Premiere/MainConcept esds with 4-byte padded lengths (0x80 0x80 0x80 XX) inside a backing buffer with byteOffset = 17!
+  const backing = new Uint8Array(96);
+  backing.fill(0xee); // poison prefix/suffix to catch missing byteOffset slicing!
+  const esdsPayload = [
+    0x00, 0x00, 0x00, 0x00, // FullBox version + flags
+    0x03, 0x80, 0x80, 0x80, 0x25, // ES_Descriptor (padded 4-byte size = 37)
+    0x00, 0x02, 0x00, // ES_ID=2, flags=0
+    0x04, 0x80, 0x80, 0x80, 0x17, // DecoderConfigDescriptor (padded size = 23)
+    0x40, 0x15, 0x00, 0x00, 0x00, 0x00, 0x04, 0xe2, 0x00, 0x00, 0x02, 0xee, 0x00, // 13 fixed bytes
+    0x05, 0x80, 0x80, 0x80, 0x05, // DecoderSpecificInfo (tag=0x05, size=5)
+    0x11, 0x90, 0x56, 0xe5, 0x00, // Premiere 5-byte AAC-LC 48kHz stereo ASC with SBR extension
+    0x06, 0x80, 0x80, 0x80, 0x01, 0x02, // SLConfigDescriptor
+  ];
+  const offset = 17;
+  backing.set(esdsPayload, offset);
+  const subView = new Uint8Array(backing.buffer, offset, esdsPayload.length);
+  assert.equal(subView.byteOffset, 17);
+
+  const dsi = mp4Audio.parseEsdsBufferForDsi(subView);
+  assert.ok(dsi instanceof Uint8Array);
+  assert.equal(dsi.byteOffset, 0, "Extracted DSI must be an owned Uint8Array with byteOffset === 0.");
+  assert.deepEqual([...dsi], [0x11, 0x90, 0x56, 0xe5, 0x00]);
+
+  // Also test QuickTime MOV nested wave->esds extraction via mock MP4Box track
+  const mockMp4BoxWithWave = {
+    getTrackById() {
+      return {
+        mdia: {
+          minf: {
+            stbl: {
+              stsd: {
+                entries: [{
+                  boxes: [{
+                    type: "wave",
+                    boxes: [{ type: "esds", data: subView }],
+                  }],
+                }],
+              },
+            },
+          },
+        },
+      };
+    },
+  };
+  const fromWave = mp4Audio.extractAudioCodecDescription(mockMp4BoxWithWave, 2);
+  assert.deepEqual([...fromWave], [0x11, 0x90, 0x56, 0xe5, 0x00], "Must extract esds nested inside QuickTime MOV wave atom.");
+
+  // Parse & synthesize standard 2-byte AAC-LC AudioSpecificConfig
+  const asc = mp4Audio.parseAudioSpecificConfig(dsi);
+  assert.equal(asc.audioObjectType, 2);
+  assert.equal(asc.sampleRate, 48000);
+  assert.equal(asc.numberOfChannels, 2);
+  assert.deepEqual([...mp4Audio.buildAacLcAudioSpecificConfig(48000, 2)], [0x11, 0x90]);
+  assert.deepEqual([...mp4Audio.buildAacLcAudioSpecificConfig(44100, 2)], [0x12, 0x10]);
+  assert.deepEqual([...mp4Audio.buildAacLcAudioSpecificConfig(48000, 1)], [0x11, 0x88]);
+  assert.deepEqual([...mp4Audio.buildAacLcAudioSpecificConfig(48000, 6)], [0x11, 0xb0]);
+
+  // Ordered WebCodecs AudioDecoder probing recovers from rejected 5-byte Premiere esds using clean 2-byte ASC!
+  const probed = await mp4Audio.probeAudioDecoderConfig({
+    track: { id: 2, codec: "mp4a.40.2", audio: { sample_rate: 48000, channel_count: 2 } },
+    description: dsi,
+  });
+  assert.equal(probed.supported, true, "Prober must succeed via clean 2-byte AAC-LC fallback.");
+  assert.equal(probed.label, "aac_lc+synth2b+asc");
+  assert.deepEqual([...probed.config.description], [0x11, 0x90]);
+  assert.ok(probed.diagnostics.attempts.length >= 2);
+
+  // Windows Media Foundation AudioEncoder bitrate fallback (rejects 32kbps, accepts 96kbps @ 48kHz)
+  const encCfg = await ext.pickMonoAacEncoderConfig(16000, 32000);
+  assert.ok(encCfg && encCfg.sampleRate === 48000 && encCfg.bitrate === 96000, "Must probe up to 96 kbps @ 48 kHz for Windows Media Foundation AAC.");
+}
+
+/* ---------- 8. Track Selection Skips tmcd / Empty Tracks & Picks Best Stereo Track ---------- */
+function testAudioTrackSelectionSkipsTmcdAndEmpty() {
+  const { mp4Audio } = buildSandbox();
+  const info = {
+    audioTracks: [
+      { id: 1, codec: "tmcd", nb_samples: 5000, name: "Timecode", audio: { sample_rate: 48000, channel_count: 1 } },
+      { id: 2, codec: "mp4a.40.2", nb_samples: 0, audio: { sample_rate: 48000, channel_count: 2 } },
+      { id: 3, codec: "mp4a.40.2", nb_samples: 1200, audio: { sample_rate: 48000, channel_count: 1 } },
+      { id: 4, codec: "mp4a.40.2", nb_samples: 45000, audio: { sample_rate: 48000, channel_count: 2 } },
+    ],
+  };
+  const pick = mp4Audio.selectBestAudioTrack(info);
+  assert.equal(pick.selectedTrack.id, 4, "Must skip tmcd & 0-sample tracks and prefer main stereo track with most samples.");
+  assert.equal(pick.validTracks.length, 2);
+  assert.equal(pick.skippedTracks.length, 2);
+
+  const forced = mp4Audio.selectBestAudioTrack(info, { preferredTrackId: 3 });
+  assert.equal(forced.selectedTrack.id, 3, "preferredTrackId must allow selecting an alternate valid audio track.");
+}
+
+/* ---------- 9. Level 2: 7-Byte ADTS Header Verification & Streaming decodeAudioData Fallback (>120 MB) ---------- */
+async function testAdtsHeaderAndLevel2StreamingFallback() {
+  const { mp4Audio } = buildSandbox();
+  const framePayloadLen = 412;
+  const hdr = mp4Audio.buildAdtsHeader(framePayloadLen, { profile: 2, sampleRate: 48000, channels: 2 });
+  assert.equal(hdr.byteLength, 7, "ADTS header must be exactly 7 bytes.");
+  assert.equal(hdr[0], 0xff, "ADTS syncword high byte must be 0xFF.");
+  assert.equal(hdr[1] & 0xf0, 0xf0, "ADTS syncword low nibble must be 0xF.");
+  assert.equal((hdr[2] >> 6) & 0x03, 1, "AAC-LC profile (2) encodes as profileIndex = 1.");
+  assert.equal((hdr[2] >> 2) & 0x0f, 3, "48000 Hz encodes as samplingFrequencyIndex = 3.");
+  const chanCfg = ((hdr[2] & 0x01) << 2) | ((hdr[3] >> 6) & 0x03);
+  assert.equal(chanCfg, 2, "Stereo encodes as channelConfiguration = 2.");
+  const decodedFrameLen = ((hdr[3] & 0x03) << 11) | (hdr[4] << 3) | ((hdr[5] >> 5) & 0x07);
+  assert.equal(decodedFrameLen, framePayloadLen + 7, "13-bit ADTS frame length must equal payload + 7.");
+
+  // End-to-end Level 2 test on a 500 MB Premiere MP4 (way above old 120 MB cap!) where AudioDecoder rejects mp4a.40.2
+  const adtsBlocksReceived = [];
+  const mp4boxFactory = () => {
+    let seen = 0;
+    const inst = {
+      onReady: null,
+      onSamples: null,
+      onError: null,
+      setExtractionOptions() {},
+      start() {},
+      releaseUsedSamples() {},
+      getTrackById() { return null; },
+      appendBuffer(buf) {
+        seen += 1;
+        if (seen === 1 && inst.onReady) {
+          inst.onReady({
+            audioTracks: [{
+              id: 2,
+              codec: "mp4a.40.2",
+              nb_samples: 40,
+              timescale: 48000,
+              duration: 48000 * 2,
+              audio: { sample_rate: 48000, channel_count: 2 },
+            }],
+          });
+        }
+        if (seen === 1 && inst.onSamples) {
+          const batch = Array.from({ length: 40 }, (_, i) => ({
+            number: i,
+            cts: i * 1024,
+            duration: 1024,
+            is_sync: true,
+            data: new Uint8Array(64).fill(0x33),
+          }));
+          inst.onSamples(2, null, batch);
+        }
+        return buf.fileStart + buf.byteLength;
+      },
+      flush() {},
+    };
+    return inst;
+  };
+
+  const { ext, wasm } = buildSandbox({
+    audioDecoderSupported: false, // Force Level 1 WebCodecs AudioDecoder rejection!
+    mp4boxFactory,
+    packetBytes: 256,
+    offlineAudioDecode: (ab) => {
+      const u8 = new Uint8Array(ab);
+      adtsBlocksReceived.push(u8);
+      assert.equal(u8[0], 0xff, "Level 2 ADTS buffer must start with 0xFF syncword.");
+      assert.equal(u8[1], 0xf1, "Level 2 ADTS buffer must have 0xF1 MPEG-4 no-CRC header.");
+      const left = new Float32Array(48000).fill(0.2);
+      const right = new Float32Array(48000).fill(0.4);
+      return {
+        sampleRate: 48000,
+        numberOfChannels: 2,
+        length: 48000,
+        duration: 1.0,
+        getChannelData: (c) => (c === 0 ? left : right),
+      };
+    },
+  });
+
+  const hugePremiereFile = {
+    name: "Premiere_Export_500MB.mp4",
+    size: 500 * 1024 * 1024, // 500 MB (> old 120 MB cap!)
+    arrayBuffer() {
+      throw new Error("Level 2 ADTS streaming must NEVER call whole-file file.arrayBuffer()!");
+    },
+    slice(start, end) {
+      const len = Math.max(0, Math.min(1024, end - start));
+      return { size: end - start, async arrayBuffer() { return new ArrayBuffer(len); } };
+    },
+  };
+
+  const out = await ext.extractAudioChunks(hugePremiereFile, { maxChunkBytes: 3_500_000, overlapSeconds: 1.5 });
+  assert.equal(out.engine, "adts-webaudio", "Must resolve via Level 2 ADTS -> decodeAudioData on multi-GB Premiere MP4.");
+  assert.equal(adtsBlocksReceived.length, 1);
+  assert.equal(out.chunks.length, 1);
+  assert.ok(out.chunks[0].blob.size <= 3_500_000);
+  assert.equal(out.playbackBlob, null);
+  assert.equal(out.whisperOnly, true);
+  assert.equal(wasm.getLoadCount(), 0, "Level 3 WASM must NEVER be loaded when Level 2 ADTS succeeds!");
+}
+
+/* ---------- 10. Top-Level MP4 Box Scanner: moov at End of 3 GB File Without Reading mdat ---------- */
+async function testMp4BoxScannerMoovAtEnd3Gb() {
+  const { mp4Audio } = buildSandbox();
+  const ftypSize = 32;
+  const mdatSize = 2_999_990_000; // ~3 GB 64-bit largesize mdat!
+  const moovSize = 9968;
+  const totalSize = ftypSize + mdatSize + moovSize;
+  const moovOffset = ftypSize + mdatSize;
+
+  const headerMap = new Map();
+  // ftyp header (32-bit size)
+  const ftypHdr = new Uint8Array(16);
+  new DataView(ftypHdr.buffer).setUint32(0, ftypSize, false);
+  ftypHdr.set([0x66, 0x74, 0x79, 0x70], 4); // "ftyp"
+  headerMap.set(0, ftypHdr);
+
+  // mdat header (64-bit largesize: size=1, type="mdat", largesize=mdatSize)
+  const mdatHdr = new Uint8Array(16);
+  const mdatView = new DataView(mdatHdr.buffer);
+  mdatView.setUint32(0, 1, false);
+  mdatHdr.set([0x6d, 0x64, 0x61, 0x74], 4); // "mdat"
+  mdatView.setUint32(8, Math.floor(mdatSize / 4294967296), false);
+  mdatView.setUint32(12, mdatSize >>> 0, false);
+  headerMap.set(ftypSize, mdatHdr);
+
+  // moov header at end
+  const moovHdr = new Uint8Array(16);
+  new DataView(moovHdr.buffer).setUint32(0, moovSize, false);
+  moovHdr.set([0x6d, 0x6f, 0x6f, 0x76], 4); // "moov"
+  headerMap.set(moovOffset, moovHdr);
+
+  const slicesRead = [];
+  const virtual3GbFile = {
+    name: "Premiere_NoFastStart_3GB.mp4",
+    size: totalSize,
+    slice(start, end) {
+      slicesRead.push([start, end]);
+      const data = headerMap.get(start);
+      assert.ok(data, `Scanner should ONLY read top-level box headers, unexpected slice @ ${start}`);
+      const len = Math.min(end - start, data.byteLength);
+      return { size: len, async arrayBuffer() { return data.slice(0, len).buffer; } };
+    },
+  };
+
+  const scan = await mp4Audio.scanMp4TopLevelBoxes(virtual3GbFile);
+  assert.equal(scan.isMp4, true);
+  assert.equal(scan.moovAtEnd, true);
+  assert.equal(scan.boxes.length, 3);
+  assert.equal(scan.moov.offset, moovOffset);
+  assert.equal(scan.moov.size, moovSize);
+  assert.equal(scan.mdatBoxes[0].headerSize, 16);
+  assert.ok(scan.bytesScanned <= 48, `Expected <= 48 bytes scanned on 3 GB file, got ${scan.bytesScanned}`);
+  assert.equal(slicesRead.length, 3);
+}
+
+/* ---------- 11. Level 3 Lazy ffmpeg.wasm (WORKERFS): Triggers on .mkv/.avi/AC-3, Zero Load on Standard MP4 ---------- */
+async function testWasmFallbackRoutingAndWorkerFs() {
+  const { ext, wasm } = buildSandbox();
+  assert.equal(wasm.isLoaded(), false);
+  assert.equal(wasm.getLoadCount(), 0);
+
+  // Extension & codec classification
+  for (const nativeName of ["clip.mp4", "premiere.MOV", "export.m4v"]) {
+    const cls = wasm.classifyVideoFile({ name: nativeName });
+    assert.equal(cls.isMp4Like, true, `${nativeName} must be classified as MP4-like.`);
+    assert.equal(cls.needsWasmContainer, false, `${nativeName} must NOT eagerly trigger WASM.`);
+  }
+  for (const nonMp4 of ["a.mkv", "b.avi", "c.webm", "d.wmv", "e.flv", "f.mts", "g.m2ts", "h.ts", "i.mxf", "j.3gp"]) {
+    const cls = wasm.classifyVideoFile({ name: nonMp4 });
+    assert.equal(cls.needsWasmContainer, true, `${nonMp4} must route to lazy WASM fallback.`);
+    assert.equal(cls.isSupportedVideo, true);
+  }
+  for (const exotic of ["ac-3", "ec-3", "dts", "pcm", "sowt", "alac", "wma", "vorbis"]) {
+    assert.equal(wasm.isCodecRequiringWasm(exotic), true, `Codec ${exotic} must require WASM fallback.`);
+  }
+  assert.equal(wasm.isCodecRequiringWasm("mp4a.40.2"), false);
+
+  // Mock ffmpeg.wasm instance verifying WORKERFS mount/unmount, Whisper chunking & fast remux + transcode fallback
+  const calls = [];
+  const fakeFfmpegFactory = async () => ({
+    on() {},
+    off() {},
+    async createDir(d) { calls.push(["createDir", d]); },
+    async deleteDir(d) { calls.push(["deleteDir", d]); },
+    async mount(type, opts, dir) { calls.push(["mount", type, opts.files[0].name, dir]); },
+    async unmount(dir) { calls.push(["unmount", dir]); },
+    async listDir() { return []; },
+    async deleteFile(p) { calls.push(["deleteFile", p]); },
+    async exec(args) {
+      calls.push(["exec", args]);
+      // Simulate remux failing on .avi so transcode fallback triggers!
+      if (args.includes("-c:v") && args.includes("copy") && args.some((a) => a.includes("old.avi"))) {
+        return 1;
+      }
+      return 0;
+    },
+    async readFile() {
+      const out = new Uint8Array(2048);
+      out.set([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70], 0); // ftyp header
+      return out;
+    },
+  });
+
+  // 1. .mkv -> Whisper extraction triggers lazy WASM with WORKERFS
+  const mkvFile = { name: "camera.mkv", size: 500_000_000 };
+  const mkvOut = await ext.extractAudioChunks(mkvFile, {
+    wasmOptions: { durationSeconds: 60, ffmpegFactory: fakeFfmpegFactory },
+  });
+  assert.equal(mkvOut.engine, "ffmpeg-wasm");
+  assert.equal(mkvOut.chunks.length, 1);
+  assert.equal(mkvOut.playbackBlob, null);
+  assert.equal(mkvOut.whisperOnly, true);
+  assert.equal(wasm.getLoadCount(), 1, "Lazy WASM must load exactly once on first non-MP4 file.");
+  assert.ok(calls.some((c) => c[0] === "mount" && c[1] === "WORKERFS" && c[2] === "camera.mkv"), "Must mount File via WORKERFS.");
+  assert.ok(calls.some((c) => c[0] === "unmount"), "Must cleanly unmount WORKERFS in finally.");
+
+  // 2. preparePlayableMp4WithWasm: fast remux (-c:v copy -c:a aac -b:a 256k) on .mkv
+  const remuxed = await wasm.preparePlayableMp4WithWasm(mkvFile, { ffmpegFactory: fakeFfmpegFactory });
+  assert.equal(remuxed.mode, "remux");
+  assert.equal(remuxed.filename, "camera_compat.mp4");
+
+  // 3. preparePlayableMp4WithWasm: transcode fallback (-c:v libx264) when stream copy fails on .avi
+  const phases = [];
+  const transcoded = await wasm.preparePlayableMp4WithWasm(
+    { name: "old.avi", size: 100_000_000 },
+    {
+      ffmpegFactory: fakeFfmpegFactory,
+      onProgress: (p) => phases.push(p.phase),
+    },
+  );
+  assert.equal(transcoded.mode, "transcode");
+  assert.ok(phases.includes("transcoding_video"), "Must report transcoding_video phase with user warning.");
+}
+
+/* ---------- 12. Multi-Channel (5.1 Premiere Export) Downmix to Mono & Stereo ---------- */
+function testMultiChannel51Downmix() {
+  const { mp4Audio, FakeAudioData } = buildSandbox();
+  const frames = 16;
+  const pcm = new Float32Array(frames * 6);
+  for (let i = 0; i < frames; i += 1) {
+    pcm[0 * frames + i] = 0.6;  // FL
+    pcm[1 * frames + i] = 0.2;  // FR
+    pcm[2 * frames + i] = 0.4;  // C
+    pcm[3 * frames + i] = 0.9;  // LFE
+    pcm[4 * frames + i] = 0.1;  // BL
+    pcm[5 * frames + i] = 0.1;  // BR
+  }
+  const ad = new FakeAudioData({ format: "f32-planar", sampleRate: 48000, numberOfFrames: frames, numberOfChannels: 6, data: pcm });
+  const mono = mp4Audio.downmixAudioDataToMono(ad);
+  const stereo = mp4Audio.downmixAudioDataToStereo(ad);
+  assert.equal(mono.length, frames);
+  assert.equal(stereo.left.length, frames);
+  assert.equal(stereo.right.length, frames);
+  assert.ok(mono[0] > 0 && mono[0] <= 1, `5.1 mono downmix must stay normalized, got ${mono[0]}`);
+  assert.ok(stereo.left[0] > stereo.right[0], "5.1 stereo downmix must preserve L/R balance.");
+}
+
 async function main() {
   testChunkBoundaryPlanner();
   await testStreamingChunkerByteLimitAndOverlap();
@@ -547,7 +957,13 @@ async function main() {
   await testUnsupportedCodecBilingualError();
   testMergeChunkTranscriptsOverlapDedup();
   testMonoResamplerRatio();
-  process.stdout.write("Web audio extractor, <=3.5MB chunking, 1.5s overlap & transcript merge tests passed.\n");
+  await testPremiereEsdsByteOffsetAndOrderedProbing();
+  testAudioTrackSelectionSkipsTmcdAndEmpty();
+  await testAdtsHeaderAndLevel2StreamingFallback();
+  await testMp4BoxScannerMoovAtEnd3Gb();
+  await testWasmFallbackRoutingAndWorkerFs();
+  testMultiChannel51Downmix();
+  process.stdout.write("Web audio extractor, Premiere esds/ADTS/moov scanner, lazy WASM WORKERFS & transcript merge tests passed.\n");
 }
 
 main().catch((err) => {

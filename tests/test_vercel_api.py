@@ -771,6 +771,8 @@ class VercelBuildAndConfigTests(unittest.TestCase):
                 "static/css/style.css",
                 "static/js/runtime_adapter.js",
                 "static/js/fs_workspace_store.js",
+                "static/js/mp4_audio_utils.js",
+                "static/js/wasm_media_fallback.js",
                 "static/js/browser_audio_extractor.js",
                 "static/js/canvas_compositor.js",
                 "static/js/browser_renderer.js",

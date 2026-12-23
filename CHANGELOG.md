@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-12-23 (`web-vercel` — Fix Audio Adobe Premiere Pro `mp4a.40.2`, Scanner `moov`-at-end, Fallback ADTS Streaming & Supporto Multi-Formato Lazy `ffmpeg.wasm` WORKERFS)
+
+- **1. Diagnostica reale & Helper condiviso Livello 1 (`frontend/static/js/mp4_audio_utils.js`, `browser_audio_extractor.js`, `browser_renderer.js`):**
+  - Risolte tutte le cause reali dell'errore `"Il codec audio (mp4a.40.2) non è decodificabile in streaming e il video è troppo grande per il fallback in memoria"` su export Adobe Premiere Pro:
+    - **Probing `AudioEncoder` compatibile Windows Media Foundation:** esteso `pickMonoAacEncoderConfig` a `[32k, 48k, 64k, 96k, 128k]` × `[16k, 24k, 32k, 44.1k, 48k]` (mono + stereo) + fallback `createStreamingWavChunker` (`<= 3.5 MB`, overlap `1.5 s`), impedendo che un rifiuto dell'encoder AAC su Windows venisse scambiato per errore di decodifica.
+    - **Parsing `esds`/`wave` sicuro & `AudioSpecificConfig`:** slicing sicuro `new Uint8Array(buf, byteOffset, byteLength).slice()`, supporto lunghezze padded a 4 byte (`0x80 0x80 0x80 XX`) e atomi QuickTime `wave->esds`; probing ordinato `AudioDecoder.isConfigSupported` (codec esatto + `esds` → `mp4a.40.2` con ASC 2 byte sintetizzato `[0x11, 0x90]` → senza `description` → `mp4a.40.5` HE-AAC → multicanale con downmix ITU-R 5.1/7.1 a mono/stereo).
+    - **Selezione intelligente traccia audio:** scarto automatico di tracce `tmcd` (timecode), sottotitoli e tracce a 0 sample con preferenza alla traccia stereo principale con più sample (e supporto `preferredTrackId`).
+    - **Scanner top-level MP4 per `moov` in fondo (non-Fast-Start):** `scanMp4TopLevelBoxes` legge solo 8–16 byte per box (supporto `largesize` 64-bit per file > 4 GB), alimenta `moov` subito a `MP4Box` e poi streamma `mdat` a blocchi da 4 MB senza mai terminare prematuramente prima di leggere `mdat`.
+    - **Log & diagnostica tecnica trilingue (`AR | IT | EN`):** inclusi `trackId`, `codec`, `sampleRate`, `channels`, lunghezza/hex `esds` ed eventuale `AudioDecoder.onerror`.
+- **2. Livello 2 — Fallback streaming audio-only ADTS 7 byte -> `decodeAudioData` a 0 KB extra (`mp4_audio_utils.js`, `browser_audio_extractor.js`, `browser_renderer.js`):**
+  - Rimosso il limite rigido di `120 MB` del vecchio fallback in memoria sull'intero file video.
+  - Quando WebCodecs `AudioDecoder` rifiuta un AAC (`mp4a.*`), i soli sample audio demuxati vengono incapsulati in blocchi da `90 s` con header **ADTS 7 byte** puro JS (`buildAdtsHeader`), decodificati blocco-per-blocco con `decodeAudioData()` e subito liberati, funzionando sia in estrazione Whisper sia nel mix audio di `browser_renderer.js` su export Premiere multi-GB.
+- **3. Livello 3 — Supporto Universale Multi-Estensione con `ffmpeg.wasm` lazy + `WORKERFS` (`frontend/static/js/wasm_media_fallback.js`, `frontend/templates/index.html`, `studio_flow.js`):**
+  - Caricamento 100% lazy (0 KB WASM su MP4/MOV standard) in modalità **single-thread** (`@ffmpeg/ffmpeg@0.12.10` + `@ffmpeg/core@0.12.6`, mirror jsDelivr/unpkg + override opzionale `window.CLIPFLOW_FFMPEG_WASM_BASE`, **zero header COOP/COEP** aggiunti a `vercel.json`).
+  - Montaggio del `File` locale tramite **`WORKERFS`** senza copiare GB nella RAM WASM; supporto estensioni `.mp4,.mov,.m4v,.mkv,.webm,.avi,.wmv,.flv,.mts,.m2ts,.ts,.mxf,.mpg,.mpeg,.3gp` e codec `AC-3`/`E-AC-3`/`DTS`/`PCM`/`ALAC`/`WMA`.
+  - Per Whisper produce chunk `.m4a` `<= 3.5 MB` (`16 kHz` mono `32 kbps`, overlap `1.5 s`, `playbackBlob: null`); per file non riproducibili nativamente esegue remux rapido `-c:v copy -c:a aac -b:a 256k` (o transcode H.264 solo se indispensabile con avviso e progresso trilingue) persistito in `1 - Video Originale/`.
+- **4. Test & Verifiche (`tests/test_web_audio_chunking.js`, `tests/test_frontend_sync.js`, `tests/test_vercel_api.py`):**
+  - Aggiunti 6 nuovi test completi: `esds` con `byteOffset > 0` + `wave` + probing Premiere 5B→2B + encoder Windows Media Foundation; filtro tracce `tmcd`/vuote; header ADTS 7 byte bit-a-bit + Level 2 streaming su MP4 `500 MB`; scanner `moov`-at-end su MP4 virtuale `3 GB` (`<= 48 B` letti); trigger/zero-load lazy `ffmpeg.wasm` (`WORKERFS`, remux + transcode); downmix 5.1.
+  - AUTO: branch `web-vercel`, `node --check` su tutti i 9 JS, DOM 1:1 (`HTML_IDs=43 Ref_IDs=41 Duplicate=[] Missing=[]`), `node .\tests\test_frontend_sync.js`, `node .\tests\test_web_audio_chunking.js`, `compileall`, dry-run `scripts\build_vercel_public.py` (`13 static files, 12 font files`) e **155 test unittest Python** (`Ran 155 tests in 59.503s OK`) — tutti PASS.
+
 ## 2026-12-23 (`web-vercel` — Login Username+Password 30gg, Fix Critico Audio Non Compresso + Video Live in Revisione, Export Sempre Max Qualità, Preview Player AI Shorts, 12 Font OFL Lazy & Dark Mode Edit Text)
 
 - **1. Login con Username e Password personalizzati (`api/_auth.py`, `api/auth.py`, `api/runtime_info.py`, `runtime_adapter.js`, `studio_flow.js`, `style.css`):**

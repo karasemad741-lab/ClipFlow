@@ -42,11 +42,19 @@
   const LocalRenders = () => window.ClipFlowLocalRenders;
   const Runtime = () => window.ClipFlowRuntime;
   const FSStore = () => window.ClipFlowFSStore;
+  const Mp4Audio = () => window.ClipFlowMp4Audio;
+  const WasmFallback = () => window.ClipFlowWasmFallback;
   const AudioExtractor = () => window.ClipFlowAudioExtractor;
   const isWebMode = () => Boolean(Runtime() && typeof Runtime().isWeb === "function" && Runtime().isWeb());
   const runtimeFeatures = () => (Runtime() && typeof Runtime().getFeatures === "function"
     ? Runtime().getFeatures()
-    : { youtube: true, server_render: true, open_folder: true, pin_auth: false });
+    : { youtube: true, server_render: true, open_folder: true, login_auth: false });
+
+  const WEB_VIDEO_ACCEPT = ".mp4,.mov,.m4v,.mkv,.webm,.avi,.wmv,.flv,.mts,.m2ts,.ts,.mxf,.mpg,.mpeg,.3gp,video/*";
+  const WEB_VIDEO_EXT_RE = /\.(mp4|mov|m4v|mkv|webm|avi|wmv|flv|mts|m2ts|ts|mxf|mpg|mpeg|3gp)$/i;
+  const WEB_VIDEO_PICKER_EXTS = [
+    ".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi", ".wmv", ".flv", ".mts", ".m2ts", ".ts", ".mxf", ".mpg", ".mpeg", ".3gp",
+  ];
 
   /* =====================================================================
      1. Bilingual i18n Dictionary (Arabic RTL default + Italian LTR)
@@ -115,6 +123,7 @@
       toast_pick_short_first: "اختر مقطعاً قصيراً أو اضغط «ابحث عن شورت جديد».",
       toast_trim_invalid: "تأكد من وقت البداية والنهاية.",
       toast_only_mp4_mov: "يمكنك رفع ملفات فيديو MP4 أو MOV فقط.",
+      toast_unsupported_video_format: "صيغة الفيديو غير مدعومة. الصيغ المدعومة: MP4, MOV, M4V, MKV, WebM, AVI, WMV, FLV, MTS, TS, MXF, MPG, 3GP.",
       toast_paste_manual: "الصق الرابط داخل الخانة بالضغط بالزر الأيمن ثم لصق.",
       toast_paste_link_first: "الصق رابط يوتيوب أولاً.",
       toast_pc_download_started: "بدأ التحميل على جهازك!",
@@ -180,6 +189,7 @@
       s1_name_hint: "اكتب اسم المشروع أولاً ليتم فتح مكان رفع الفيديو.",
       s1_drop_title: "اختر الفيديو من جهازك",
       s1_drop_sub: "أو اسحب ملف الفيديو (MP4 أو MOV) وضعه هنا",
+      s1_drop_sub_web: "MP4, MOV, M4V, MKV, WebM, AVI, MXF, MTS… — اسحب الفيديو وضعه هنا",
       s1_change_video: "تغيير الفيديو",
       s1_other_videos: "فيديوهات أخرى في هذا المشروع",
       s1_duration: (d) => `المدة: ${d}`,
@@ -448,6 +458,10 @@
       web_render_dl_ready: "الفيديو جاهز وتم بدء التحميل على جهازك!",
       web_short_analyzing: "جاري تحليل النصوص لاختيار أفضل لقطة…",
       web_no_browser_export: "متصفحك الحالي لا يدعم تصدير الفيديو المباشر (WebCodecs). استخدم Chrome أو Edge على الكمبيوتر.",
+      web_wasm_preparing: (p) => `تجهيز صيغة الفيديو للمتصفح (${p}%)…`,
+      web_wasm_transcode_notice: "هذا الملف يحتاج تحويل فيديو H.264 محلياً داخل المتصفح (قد يستغرق بضع دقائق)…",
+      web_wasm_ready_remux: "تم تحويل الصيغة إلى MP4 متوافق بسرعة بدون فقدان الجودة!",
+      web_wasm_ready_transcode: "تم تجهيز ملف MP4 متوافق بنجاح!",
     },
     it: {
       dir: "ltr",
@@ -503,6 +517,7 @@
       toast_pick_short_first: "Scegli uno Short o clicca «Trova uno Short nuovo».",
       toast_trim_invalid: "Controlla i secondi di inizio e fine.",
       toast_only_mp4_mov: "Puoi caricare solo file video MP4 o MOV.",
+      toast_unsupported_video_format: "Formato video non supportato. Formati ammessi: MP4, MOV, M4V, MKV, WebM, AVI, WMV, FLV, MTS, TS, MXF, MPG, 3GP.",
       toast_paste_manual: "Incolla il link con tasto destro → Incolla.",
       toast_paste_link_first: "Incolla prima un link YouTube.",
       toast_pc_download_started: "Download sul PC avviato!",
@@ -568,6 +583,7 @@
       s1_name_hint: "Scrivi prima il nome del progetto per attivare il caricamento del video.",
       s1_drop_title: "Scegli un video dal computer",
       s1_drop_sub: "Oppure trascina qui il file MP4 o MOV",
+      s1_drop_sub_web: "MP4, MOV, M4V, MKV, WebM, AVI, MXF, MTS… — trascina qui il video",
       s1_change_video: "Cambia video",
       s1_other_videos: "Altri video in questo progetto",
       s1_duration: (d) => `Durata: ${d}`,
@@ -836,6 +852,10 @@
       web_render_dl_ready: "Video pronto: download avviato sul tuo PC!",
       web_short_analyzing: "Analisi AI del momento migliore…",
       web_no_browser_export: "Il browser attuale non supporta l'export video diretto (WebCodecs). Usa Chrome o Edge desktop.",
+      web_wasm_preparing: (p) => `Conversione compatibile del video (${p}%)…`,
+      web_wasm_transcode_notice: "Questo formato richiede ricodifica H.264 nel browser (può richiedere qualche minuto)…",
+      web_wasm_ready_remux: "Video convertito rapidamente in MP4 compatibile senza perdita di qualità!",
+      web_wasm_ready_transcode: "Video convertito in MP4 compatibile!",
     },
     en: {
       dir: "ltr",
@@ -891,6 +911,7 @@
       toast_pick_short_first: "Pick a Short or click \"Find a new Short\".",
       toast_trim_invalid: "Check your start and end times.",
       toast_only_mp4_mov: "Only MP4 or MOV video files are supported.",
+      toast_unsupported_video_format: "Unsupported video format. Supported: MP4, MOV, M4V, MKV, WebM, AVI, WMV, FLV, MTS, TS, MXF, MPG, 3GP.",
       toast_paste_manual: "Paste the link manually using right-click → Paste.",
       toast_paste_link_first: "Paste a YouTube link first.",
       toast_pc_download_started: "Download started on your PC!",
@@ -956,6 +977,7 @@
       s1_name_hint: "Enter a project name first to unlock video selection.",
       s1_drop_title: "Choose a video from your computer",
       s1_drop_sub: "Or drag and drop an MP4 or MOV file here",
+      s1_drop_sub_web: "MP4, MOV, M4V, MKV, WebM, AVI, MXF, MTS… — drag and drop here",
       s1_change_video: "Change video",
       s1_other_videos: "Other videos in this project",
       s1_duration: (d) => `Duration: ${d}`,
@@ -1224,6 +1246,10 @@
       web_render_dl_ready: "Video ready — download started on your computer!",
       web_short_analyzing: "AI analyzing the best moment…",
       web_no_browser_export: "Your browser doesn't support WebCodecs video export. Please use Chrome or Edge on desktop.",
+      web_wasm_preparing: (p) => `Preparing compatible MP4 (${p}%)…`,
+      web_wasm_transcode_notice: "This format requires local H.264 video transcoding in the browser (may take a few minutes)…",
+      web_wasm_ready_remux: "Fast lossless remux into compatible MP4 completed!",
+      web_wasm_ready_transcode: "Compatible MP4 ready!",
     },
   };
 
@@ -2453,6 +2479,7 @@
       onProgress: (p) => {
         entry.trPhase = "extracting_audio";
         entry.trPct = Math.max(3, Math.round((p.pct || 0) * 0.35));
+        if (p.message) entry.trEta = p.message;
         updateBgUi();
       },
     });
@@ -4782,7 +4809,7 @@
       mediaBlock = `<div class="flow-drop${canUpload ? "" : " is-disabled"}" data-dropzone data-action="choose-file" tabindex="${canUpload ? "0" : "-1"}" aria-disabled="${String(!canUpload)}">
         ${ART.upload}
         <strong>${esc(T("s1_drop_title"))}</strong>
-        <small>${esc(T("s1_drop_sub"))}</small>
+        <small>${esc(isWebMode() ? T("s1_drop_sub_web") : T("s1_drop_sub"))}</small>
       </div>`;
     }
 
@@ -4800,7 +4827,7 @@
         <p class="flow-hint-warn" data-name-hint ${canUpload ? "hidden" : ""}>${esc(T("s1_name_hint"))}</p>
       </div>
       ${mediaBlock}
-      <input type="file" data-file-video accept=".mp4,.mov,video/mp4,video/quicktime" hidden>
+      <input type="file" data-file-video accept="${isWebMode() ? WEB_VIDEO_ACCEPT : ".mp4,.mov,video/mp4,video/quicktime"}" hidden>
       <div class="flow-job" data-upload-box hidden>
         <div class="flow-job-top"><span data-upload-label></span><b data-upload-pct>0%</b></div>
         <div class="flow-progress"><i data-upload-bar></i></div>
@@ -4856,20 +4883,70 @@
   async function handleVideoFile(file, fileHandle = null) {
     if (!file || S.busy) return;
     if (!S.project && !S.draftName.trim()) { toast(T("toast_write_name_first")); return; }
-    if (!/\.(mp4|mov)$/i.test(file.name)) { toast(T("toast_only_mp4_mov")); return; }
+    if (isWebMode()) {
+      const wasmCls = WasmFallback() && typeof WasmFallback().classifyVideoFile === "function"
+        ? WasmFallback().classifyVideoFile(file)
+        : { isSupportedVideo: WEB_VIDEO_EXT_RE.test(file.name), needsWasmContainer: false };
+      if (!wasmCls.isSupportedVideo && !WEB_VIDEO_EXT_RE.test(file.name)) {
+        toast(T("toast_unsupported_video_format"));
+        return;
+      }
+    } else if (!/\.(mp4|mov)$/i.test(file.name)) {
+      toast(T("toast_only_mp4_mov"));
+      return;
+    }
     S.busy = "upload"; updateNextButtonState();
     try {
       if (!S.settings) S.settings = await loadLastSettings();
-      const thumbPromise = extractLocalFrame(file);
+      let workingFile = file;
+      let workingHandle = fileHandle;
       if (!S.projectId) {
         await createProject(S.draftName.trim());
         saveSettings();
       }
       if (isWebMode() && FSStore()) {
-        S.uploadUi = { pct: 25, label: T("s1_checking") };
+        S.uploadUi = { pct: 15, label: T("s1_checking") };
         refreshUploadUi();
-        const meta = await probeLocalVideoMetadata(file);
-        const attached = await FSStore().attachSourceVideo(S.projectId, file, fileHandle, false);
+        let meta = await probeLocalVideoMetadata(workingFile);
+        const wasm = WasmFallback();
+        const cls = wasm && typeof wasm.classifyVideoFile === "function"
+          ? wasm.classifyVideoFile(workingFile)
+          : { isMp4Like: true, needsWasmContainer: false };
+
+        // Lazy Level 3 ffmpeg.wasm remux/convert ONLY for non-MP4 containers (.mkv/.avi/.mxf/...)
+        // or MP4/MOV files that <video> cannot natively decode (e.g. AC-3/DTS/PCM/ProRes).
+        // Standard MP4/MOV exports (including Adobe Premiere Pro) NEVER trigger WASM here!
+        const videoUnplayable = meta.width <= 0 && meta.duration_seconds <= 0;
+        let alreadyPersisted = false;
+        if ((cls.needsWasmContainer || videoUnplayable) && wasm && typeof wasm.preparePlayableMp4WithWasm === "function") {
+          let warnedTranscode = false;
+          const prepared = await wasm.preparePlayableMp4WithWasm(workingFile, {
+            projectId: S.projectId,
+            fsStore: FSStore(),
+            lang: S.lang,
+            onProgress: (p) => {
+              S.uploadUi = {
+                pct: Math.max(5, Math.min(99, Number(p.pct) || 10)),
+                label: p.message || T("web_wasm_preparing", p.pct || 0),
+              };
+              refreshUploadUi();
+              if (p.phase === "transcoding_video" && !warnedTranscode) {
+                warnedTranscode = true;
+                toast(T("web_wasm_transcode_notice"));
+              }
+            },
+          });
+          workingFile = prepared.file;
+          workingHandle = null;
+          alreadyPersisted = Boolean(prepared.persistedToWorkspace);
+          meta = await probeLocalVideoMetadata(workingFile);
+          toast(prepared.mode === "transcode" ? T("web_wasm_ready_transcode") : T("web_wasm_ready_remux"), true);
+        }
+
+        const thumbPromise = extractLocalFrame(workingFile);
+        const attached = alreadyPersisted
+          ? { media: ((await FSStore().readJson(S.projectId, "_dati_app/project.json"))?.source_media || []).slice(-1)[0] || (await FSStore().attachSourceVideo(S.projectId, workingFile, null, false)).media }
+          : await FSStore().attachSourceVideo(S.projectId, workingFile, workingHandle, false);
         const media = {
           ...attached.media,
           duration_seconds: meta.duration_seconds || 0,
@@ -4886,7 +4963,7 @@
         projectDoc.updated_at = new Date().toISOString();
         await FSStore().writeJson(S.projectId, "_dati_app/project.json", projectDoc);
         S.project = projectDoc;
-        selectMedia(media, file);
+        selectMedia(media, workingFile);
         S.localThumb = await thumbPromise;
         S.uploadUi = null; S.busy = null;
         startBackgroundTranscription(S.projectId, S.mediaId).catch(() => {});
@@ -4895,6 +4972,7 @@
         return;
       }
 
+      const thumbPromise = extractLocalFrame(file);
       const fd = new FormData();
       fd.append("file", file);
       S.uploadUi = { pct: 0, label: T("s1_checking") };
@@ -6331,10 +6409,28 @@
         } catch (err) {
           if (err && err.aborted) throw err;
           if (err && err.unsupported) {
-            if (isWebMode()) throw err;
-            toast(T("toast_browser_fallback"));
-            S.renderEngine = "server";
-            await runServerFfmpegRender();
+            if (isWebMode()) {
+              const wasm = WasmFallback();
+              if (wasm && typeof wasm.preparePlayableMp4WithWasm === "function" && S.localFile && !S.localFile._clipflowCompat) {
+                const prepared = await wasm.preparePlayableMp4WithWasm(S.localFile, {
+                  projectId: S.projectId,
+                  fsStore: FSStore(),
+                  lang: S.lang,
+                  abortSignal: S.browserAbort ? S.browserAbort.signal : null,
+                  onProgress: (p) => setJob("render", { pct: Math.min(25, Math.round((p.pct || 0) * 0.25)), label: p.message || T("web_wasm_preparing", p.pct || 0), meta: "" }),
+                });
+                prepared.file._clipflowCompat = true;
+                S.localFile = prepared.file;
+                stageSrc = "";
+                await runBrowserWebCodecsRender();
+              } else {
+                throw err;
+              }
+            } else {
+              toast(T("toast_browser_fallback"));
+              S.renderEngine = "server";
+              await runServerFfmpegRender();
+            }
           } else {
             throw err;
           }
@@ -6657,7 +6753,7 @@
         if (typeof window.showOpenFilePicker === "function") {
           const [fh] = await window.showOpenFilePicker({
             multiple: false,
-            types: [{ description: "Video MP4/MOV", accept: { "video/mp4": [".mp4"], "video/quicktime": [".mov"] } }],
+            types: [{ description: "Video", accept: { "video/*": WEB_VIDEO_PICKER_EXTS } }],
           });
           if (!fh) return;
           const file = await fh.getFile();
@@ -6672,7 +6768,7 @@
       }
       const inp = document.createElement("input");
       inp.type = "file";
-      inp.accept = ".mp4,.mov,video/mp4,video/quicktime";
+      inp.accept = WEB_VIDEO_ACCEPT;
       inp.onchange = () => {
         if (inp.files && inp.files[0]) {
           S.localFile = inp.files[0];
@@ -6695,7 +6791,7 @@
         try {
           const [fh] = await window.showOpenFilePicker({
             multiple: false,
-            types: [{ description: "Video MP4/MOV", accept: { "video/mp4": [".mp4"], "video/quicktime": [".mov"] } }],
+            types: [{ description: "Video", accept: { "video/*": WEB_VIDEO_PICKER_EXTS } }],
           });
           if (fh) {
             const f = await fh.getFile();

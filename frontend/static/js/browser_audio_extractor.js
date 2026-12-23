@@ -1,14 +1,13 @@
-/* ClipFlow — Client-Side Low-RAM Audio Extractor & Chunker (WebCodecs + MP4Box + Mp4Muxer)
-   Extracts voice audio directly in the browser without FFmpeg and without loading full
-   long videos into RAM:
-     1. Streams input MP4 via 4 MB file.slice() into MP4Box (audio track only).
-     2. Incrementally decodes audio via WebCodecs AudioDecoder -> mono 16 kHz resampler ->
-        WebCodecs AudioEncoder (AAC mono 32 kbps) -> .m4a chunks strictly <= 3.5 MB / <= 9 min
-        with 1.5 s overlap on original audio so no word is cut at chunk boundaries.
-     3. Simultaneously muxes a continuous lightweight mono playback .m4a (saved to
-        _dati_app/audio/ via ClipFlowFSStore.saveAudioBlob) for instant Text Review playback.
-     4. Controlled OfflineAudioContext fallback only for short/medium clips when needed,
-        plus mergeChunkTranscripts() with exact offset shifting and overlap deduplication. */
+/* ClipFlow — Client-Side Low-RAM Audio Extractor & Chunker (3-Level Universal Pipeline)
+   Extracts voice audio directly in the browser without uploading full videos to Vercel:
+     - Level 1: Fast MP4 box scanner (moov-at-end) + 4 MB file.slice() MP4Box audio demux +
+       robust esds/AudioSpecificConfig WebCodecs AudioDecoder probing (Premiere Pro MP4/MOV,
+       >2 ch downmix, tmcd track skipping) -> mono resampler -> AAC/WAV chunks <= 3.5 MB
+       with 1.5 s overlap (strictly whisperOnly: true, playbackBlob: null).
+     - Level 2 (0 KB extra): Streaming audio-only 7-byte ADTS framing -> decodeAudioData()
+       in 90 s blocks for AAC (mp4a.*) on multi-GB files with zero 120 MB memory cap.
+     - Level 3 (lazy): On-demand single-thread ffmpeg.wasm (WORKERFS) for non-MP4 containers
+       (.mkv, .avi, .webm, .mxf, .wmv, .mts, .ts, ...) and exotic codecs (AC-3, DTS, PCM, ALAC). */
 (() => {
   "use strict";
 
@@ -18,54 +17,60 @@
   const DEFAULT_MAX_CHUNK_SECONDS = 9 * 60; // 9 minutes max per chunk
   const DEFAULT_OVERLAP_SECONDS = 1.5;
   const DEFAULT_TARGET_SAMPLE_RATE = 16000;
-  const DEFAULT_TARGET_BITRATE = 32000; // 32 kbps mono AAC (~0.24 MB/min)
+  const DEFAULT_TARGET_BITRATE = 32000; // 32 kbps mono AAC preferred (~0.24 MB/min)
   const DEMUX_CHUNK_BYTES = 4 * 1024 * 1024; // 4 MB streaming slices (matches browser_renderer.js)
   const MUXER_OVERHEAD_MARGIN_BYTES = 64 * 1024; // safety margin for ftyp + moov boxes
-  const FALLBACK_MAX_FILE_BYTES = 120 * 1024 * 1024; // 120 MB safe cap for OfflineAudioContext fallback
-  const FALLBACK_MAX_DURATION_SECONDS = 12 * 60; // 12 min safe cap for fallback
+  const FALLBACK_MAX_FILE_BYTES = 120 * 1024 * 1024; // legacy exported constant
+  const FALLBACK_MAX_DURATION_SECONDS = 12 * 60; // legacy exported constant
   const PCM_FEED_FRAME_SIZE = 4096;
 
-  function activeLang() {
+  function Mp4Audio() {
+    return typeof window !== "undefined" ? window.ClipFlowMp4Audio || null : null;
+  }
+
+  function WasmFallback() {
+    return typeof window !== "undefined" ? window.ClipFlowWasmFallback || null : null;
+  }
+
+  function activeLang(override) {
+    if (override === "ar" || override === "it" || override === "en") return override;
     const l = typeof document !== "undefined" && document.documentElement ? document.documentElement.lang : "ar";
     if (l === "it" || l === "en") return l;
     return "ar";
   }
 
-  function msg(key, arg) {
-    const lang = activeLang();
+  function msg(key, arg, diagSummary = "", langOverride = null) {
+    const lang = activeLang(langOverride);
     const isIt = lang === "it";
     const isEn = lang === "en";
+    const suffix = diagSummary ? ` (${diagSummary})` : "";
     const dict = {
       aborted: isIt ? "Estrazione audio annullata." : isEn ? "Audio extraction cancelled." : "تم إلغاء استخراج الصوت.",
       empty: isIt ? "Il file video è vuoto o non leggibile." : isEn ? "The video file is empty or unreadable." : "ملف الفيديو فارغ أو غير قابل للقراءة.",
       no_audio: isIt ? "Questo video non contiene una traccia audio." : isEn ? "This video does not contain an audio track." : "هذا الفيديو لا يحتوي على مسار صوتي.",
       unsupported_codec: isIt
-        ? `Il codec audio di questo video (${arg || "sconosciuto"}) non è supportato dal browser. Converti il file in MP4 (AAC) oppure usa Chrome/Edge desktop.`
+        ? `Il codec audio (${arg || "sconosciuto"}) non è stato decodificato dal browser né dai fallback disponibili.${suffix}`
         : isEn
-          ? `The audio codec in this video (${arg || "unknown"}) is not supported by your browser. Convert to MP4 (AAC) or use Chrome/Edge desktop.`
-          : `صيغة الصوت في هذا الفيديو (${arg || "غير معروفة"}) غير مدعومة في المتصفح. جرّب ملف MP4 بصوت AAC أو استخدم متصفح Chrome/Edge على الكمبيوتر.`,
-      too_large_fallback: isIt
-        ? `Il codec audio (${arg || "sconosciuto"}) non è decodificabile in streaming e il video è troppo grande per il fallback in memoria.`
-        : isEn
-          ? `The audio codec (${arg || "unknown"}) cannot be decoded in streaming mode and the video is too large for memory fallback.`
-          : `صيغة الصوت (${arg || "غير معروفة"}) غير مدعومة للبث المباشر والفيديو كبير جداً للوضع البديل.`,
+          ? `The audio codec (${arg || "unknown"}) could not be decoded by the browser or available fallbacks.${suffix}`
+          : `تعذر فك ترميز الصوت (${arg || "غير معروف"}) في المتصفح أو عبر المحرك البديل.${suffix}`,
       demux_failed: isIt
-        ? `Impossibile leggere la traccia audio del video (${arg || "demux"}).`
+        ? `Impossibile leggere la traccia audio del video (${arg || "demux"}).${suffix}`
         : isEn
-          ? `Could not read the audio track from the video (${arg || "demux"}).`
-          : `تعذر قراءة الصوت من ملف الفيديو (${arg || "demux"}).`,
+          ? `Could not read the audio track from the video (${arg || "demux"}).${suffix}`
+          : `تعذر قراءة الصوت من ملف الفيديو (${arg || "demux"}).${suffix}`,
     };
     return dict[key] || String(key);
   }
 
   class AudioExtractError extends Error {
-    constructor(message, { code = "extract_error", codec = null, aborted = false, unsupported = false } = {}) {
+    constructor(message, { code = "extract_error", codec = null, aborted = false, unsupported = false, diagnostics = null } = {}) {
       super(message);
       this.name = "AudioExtractError";
       this.code = code;
       this.codec = codec;
       this.aborted = Boolean(aborted);
       this.unsupported = Boolean(unsupported);
+      this.diagnostics = diagnostics || null;
     }
   }
 
@@ -75,15 +80,17 @@
     }
   }
 
-  /* ---------- 1. Streaming Audio-Track Demuxer (4 MB file.slice + MP4Box) ---------- */
-  function findDecoderSpecificInfo(node) {
+  /* ---------- 1. Streaming Audio-Track Demuxer (moov-at-end scanner + 4 MB file.slice + MP4Box) ---------- */
+  function findDecoderSpecificInfoFallback(node) {
     if (!node || typeof node !== "object") return null;
     if (node.tag === 5 && node.data && node.data.byteLength > 0) {
-      return new Uint8Array(node.data);
+      return ArrayBuffer.isView(node.data)
+        ? new Uint8Array(node.data.buffer, node.data.byteOffset, node.data.byteLength).slice()
+        : new Uint8Array(node.data).slice();
     }
     if (Array.isArray(node.descs)) {
       for (const child of node.descs) {
-        const found = findDecoderSpecificInfo(child);
+        const found = findDecoderSpecificInfoFallback(child);
         if (found) return found;
       }
     }
@@ -91,22 +98,17 @@
   }
 
   function extractAudioCodecDescription(mp4boxFile, trackId) {
+    const helper = Mp4Audio();
+    if (helper && typeof helper.extractAudioCodecDescription === "function") {
+      return helper.extractAudioCodecDescription(mp4boxFile, trackId);
+    }
     if (!mp4boxFile || typeof mp4boxFile.getTrackById !== "function") return undefined;
     const trak = mp4boxFile.getTrackById(trackId);
     const entries = trak?.mdia?.minf?.stbl?.stsd?.entries || [];
     for (const entry of entries) {
       if (entry.esds && entry.esds.esd) {
-        const dsi = findDecoderSpecificInfo(entry.esds.esd);
+        const dsi = findDecoderSpecificInfoFallback(entry.esds.esd);
         if (dsi && dsi.byteLength > 0) return dsi;
-      }
-      if (entry.dOps && typeof entry.dOps.write === "function") {
-        const DataStreamCtor = window.DataStream || (window.MP4Box && window.MP4Box.DataStream);
-        if (DataStreamCtor) {
-          const stream = new DataStreamCtor(undefined, 0, DataStreamCtor.BIG_ENDIAN);
-          entry.dOps.write(stream);
-          const len = Math.max(0, (stream.position || stream.byteLength || stream.buffer.byteLength) - 8);
-          if (len > 0) return new Uint8Array(stream.buffer, 8, len);
-        }
       }
     }
     return undefined;
@@ -116,6 +118,7 @@
     chunkSize = DEMUX_CHUNK_BYTES,
     signal = null,
     onProgress = null,
+    preferredTrackId = null,
   } = {}) {
     if (!fileOrBlob || typeof fileOrBlob.slice !== "function" || !Number.isFinite(Number(fileOrBlob.size))) {
       throw new AudioExtractError(msg("empty"), { code: "invalid_input" });
@@ -128,9 +131,12 @@
       throw new AudioExtractError(msg("demux_failed", "MP4Box"), { code: "missing_mp4box", unsupported: true });
     }
 
+    const helper = Mp4Audio();
     const safeChunk = Math.max(256 * 1024, Math.min(4 * 1024 * 1024, Number(chunkSize) || DEMUX_CHUNK_BYTES));
     const mp4box = window.MP4Box.createFile();
     let audioTrack = null;
+    let availableAudioTracks = [];
+    let skippedTracks = [];
     const samples = [];
     let demuxErr = null;
     let complete = false;
@@ -140,7 +146,15 @@
     };
 
     mp4box.onReady = (info) => {
-      audioTrack = (info.audioTracks && info.audioTracks[0]) || null;
+      if (helper && typeof helper.selectBestAudioTrack === "function") {
+        const pick = helper.selectBestAudioTrack(info, { preferredTrackId });
+        audioTrack = pick.selectedTrack;
+        availableAudioTracks = pick.validTracks || [];
+        skippedTracks = pick.skippedTracks || [];
+      } else {
+        availableAudioTracks = Array.isArray(info.audioTracks) ? info.audioTracks : [];
+        audioTrack = availableAudioTracks[0] || null;
+      }
       if (!audioTrack) {
         demuxErr = new AudioExtractError(msg("no_audio"), { code: "no_audio" });
         return;
@@ -152,6 +166,7 @@
     };
 
     mp4box.onSamples = (id, _user, batch) => {
+      if (audioTrack && id !== audioTrack.id) return;
       for (const s of batch) samples.push(s);
       if (typeof mp4box.releaseUsedSamples === "function" && batch.length > 0) {
         const last = batch[batch.length - 1];
@@ -164,26 +179,51 @@
       }
     };
 
-    let offset = 0;
+    // Fast top-level box scan (reads only ~64 bytes) to locate moov-at-end on Premiere exports
     let chunksRead = 0;
-    const maxReads = Math.ceil(totalSize / safeChunk) * 3 + 8;
+    const scan = helper && typeof helper.scanMp4TopLevelBoxes === "function"
+      ? await helper.scanMp4TopLevelBoxes(fileOrBlob, { signal })
+      : { moovAtEnd: false };
 
-    while (offset < totalSize && !complete && !demuxErr && chunksRead < maxReads) {
-      checkAborted(signal);
-      const end = Math.min(totalSize, offset + safeChunk);
-      let buf = await fileOrBlob.slice(offset, end).arrayBuffer();
-      buf.fileStart = offset;
-      const nextPos = mp4box.appendBuffer(buf);
-      buf = null;
-      chunksRead += 1;
+    if (scan.moovAtEnd && helper && typeof helper.feedMp4MoovAtEndInChunks === "function") {
+      if (typeof console !== "undefined" && typeof console.debug === "function") {
+        console.debug("[ClipFlowAudioExtractor] Non-Fast-Start MP4 detected (moov at end); loading moov first:", {
+          moovOffset: scan.moov.offset,
+          moovSize: scan.moov.size,
+          bytesScanned: scan.bytesScanned,
+        });
+      }
+      const fed = await helper.feedMp4MoovAtEndInChunks({
+        fileOrBlob,
+        mp4box,
+        scan,
+        chunkSize: safeChunk,
+        signal,
+        onProgress,
+        shouldStop: () => Boolean(demuxErr || complete),
+      });
+      chunksRead = fed.chunksRead;
+    } else {
+      let offset = 0;
+      const maxReads = Math.ceil(totalSize / safeChunk) * 3 + 8;
 
-      if (onProgress) onProgress(Math.min(1, end / totalSize));
-      if (demuxErr || complete) break;
+      while (offset < totalSize && !complete && !demuxErr && chunksRead < maxReads) {
+        checkAborted(signal);
+        const end = Math.min(totalSize, offset + safeChunk);
+        let buf = await fileOrBlob.slice(offset, end).arrayBuffer();
+        buf.fileStart = offset;
+        const nextPos = mp4box.appendBuffer(buf);
+        buf = null;
+        chunksRead += 1;
 
-      if (typeof nextPos === "number" && Number.isFinite(nextPos) && nextPos >= 0 && nextPos < totalSize && nextPos !== offset) {
-        offset = nextPos;
-      } else {
-        offset = end;
+        if (onProgress) onProgress(Math.min(1, end / totalSize));
+        if (demuxErr || complete) break;
+
+        if (typeof nextPos === "number" && Number.isFinite(nextPos) && nextPos >= 0 && nextPos < totalSize && nextPos !== offset) {
+          offset = nextPos;
+        } else {
+          offset = end;
+        }
       }
     }
 
@@ -195,56 +235,47 @@
       throw new AudioExtractError(msg("no_audio"), { code: "no_audio" });
     }
 
-    const timescale = audioTrack.timescale || audioTrack.audio?.sample_rate || 48000;
+    const description = extractAudioCodecDescription(mp4box, audioTrack.id);
+    const asc = helper && description ? helper.parseAudioSpecificConfig(description) : null;
+    const timescale = audioTrack.timescale || audioTrack.audio?.sample_rate || asc?.sampleRate || 48000;
     const durationSeconds = audioTrack.duration
       ? audioTrack.duration / timescale
       : (samples.reduce((acc, s) => acc + (s.duration || 0), 0) / timescale);
 
     return {
       track: audioTrack,
+      availableAudioTracks: availableAudioTracks.map((t) => ({
+        id: t.id,
+        codec: t.codec,
+        sampleRate: t.audio?.sample_rate || t.timescale || 0,
+        channels: t.audio?.channel_count || 0,
+        nbSamples: t.nb_samples || 0,
+        name: t.name || "",
+      })),
+      skippedTracks,
       samples,
       timescale,
       durationSeconds: Math.max(0, durationSeconds),
-      sampleRate: audioTrack.audio?.sample_rate || timescale,
-      numberOfChannels: audioTrack.audio?.channel_count || 1,
+      sampleRate: asc?.sampleRate || audioTrack.audio?.sample_rate || timescale,
+      numberOfChannels: (asc && asc.numberOfChannels > 0) ? asc.numberOfChannels : (audioTrack.audio?.channel_count || 1),
       codec: audioTrack.codec || "mp4a.40.2",
-      description: extractAudioCodecDescription(mp4box, audioTrack.id),
+      description,
+      asc,
       chunksRead,
+      moovAtEnd: Boolean(scan.moovAtEnd),
     };
   }
 
   /* ---------- 2. Lightweight Block Mono Converter & Linear Resampler (Zero Full-Video Buffers) ---------- */
   function audioDataToMonoFloat32(audioData) {
+    const helper = Mp4Audio();
+    if (helper && typeof helper.downmixAudioDataToMono === "function") {
+      return helper.downmixAudioDataToMono(audioData);
+    }
     const frames = audioData.numberOfFrames;
     const channels = Math.max(1, audioData.numberOfChannels || 1);
     const fmt = String(audioData.format || "f32-planar");
     const mono = new Float32Array(frames);
-
-    if (fmt.endsWith("-planar")) {
-      const Ctor = fmt.startsWith("s16") ? Int16Array
-        : fmt.startsWith("s32") ? Int32Array
-          : fmt.startsWith("u8") ? Uint8Array
-            : Float32Array;
-      const scale = fmt.startsWith("s16") ? 1 / 32768
-        : fmt.startsWith("s32") ? 1 / 2147483648
-          : fmt.startsWith("u8") ? 1 / 128
-            : 1;
-      const bias = fmt.startsWith("u8") ? -128 : 0;
-      const chBuf = new Ctor(frames);
-      for (let ch = 0; ch < channels; ch += 1) {
-        audioData.copyTo(chBuf, { planeIndex: ch });
-        for (let i = 0; i < frames; i += 1) {
-          mono[i] += (chBuf[i] + bias) * scale;
-        }
-      }
-      if (channels > 1) {
-        const inv = 1 / channels;
-        for (let i = 0; i < frames; i += 1) mono[i] *= inv;
-      }
-      return mono;
-    }
-
-    // Interleaved layout
     const Ctor = fmt.startsWith("s16") ? Int16Array
       : fmt.startsWith("s32") ? Int32Array
         : fmt.startsWith("u8") ? Uint8Array
@@ -254,15 +285,27 @@
         : fmt.startsWith("u8") ? 1 / 128
           : 1;
     const bias = fmt.startsWith("u8") ? -128 : 0;
+
+    if (fmt.endsWith("-planar")) {
+      const chBuf = new Ctor(frames);
+      for (let ch = 0; ch < channels; ch += 1) {
+        audioData.copyTo(chBuf, { planeIndex: ch });
+        for (let i = 0; i < frames; i += 1) mono[i] += (chBuf[i] + bias) * scale;
+      }
+      if (channels > 1) {
+        const inv = 1 / channels;
+        for (let i = 0; i < frames; i += 1) mono[i] *= inv;
+      }
+      return mono;
+    }
+
     const interleaved = new Ctor(frames * channels);
     audioData.copyTo(interleaved, { planeIndex: 0 });
     const inv = 1 / channels;
     for (let i = 0; i < frames; i += 1) {
       let sum = 0;
       const base = i * channels;
-      for (let ch = 0; ch < channels; ch += 1) {
-        sum += (interleaved[base + ch] + bias) * scale;
-      }
+      for (let ch = 0; ch < channels; ch += 1) sum += (interleaved[base + ch] + bias) * scale;
       mono[i] = sum * inv;
     }
     return mono;
@@ -331,21 +374,32 @@
     };
   }
 
-  /* ---------- 3. Chunk Planner & AAC M4A Streaming Chunk Builder ---------- */
+  /* ---------- 3. Chunk Planner & AAC / WAV Streaming Chunk Builders ---------- */
+  /**
+   * Probes WebCodecs AudioEncoder across bitrates & sample rates so Windows Media Foundation
+   * (which rejects 16 kHz / 32 kbps AAC and requires 44.1/48 kHz + 96/128 kbps) succeeds cleanly
+   * instead of failing with a false "codec not decodable" error!
+   */
   async function pickMonoAacEncoderConfig(preferredSampleRate = DEFAULT_TARGET_SAMPLE_RATE, bitrate = DEFAULT_TARGET_BITRATE) {
     if (typeof window.AudioEncoder !== "function") return null;
-    const candidates = [...new Set([preferredSampleRate, 16000, 24000, 32000, 44100, 48000])];
-    for (const sampleRate of candidates) {
-      const cfg = {
-        codec: "mp4a.40.2",
-        sampleRate,
-        numberOfChannels: 1,
-        bitrate,
-      };
-      try {
-        const res = await window.AudioEncoder.isConfigSupported(cfg);
-        if (res && res.supported) return cfg;
-      } catch { /* try next sample rate */ }
+    const sampleRates = [...new Set([preferredSampleRate, 16000, 24000, 32000, 44100, 48000])];
+    const bitrates = [...new Set([bitrate, 32000, 48000, 64000, 96000, 128000])];
+    // Try mono lowest bitrate first (smallest Whisper chunks -> fewest requests), then stereo fallback
+    for (const numberOfChannels of [1, 2]) {
+      for (const bps of bitrates) {
+        for (const sampleRate of sampleRates) {
+          const cfg = {
+            codec: "mp4a.40.2",
+            sampleRate,
+            numberOfChannels,
+            bitrate: bps,
+          };
+          try {
+            const res = await window.AudioEncoder.isConfigSupported(cfg);
+            if (res && res.supported) return res.config || cfg;
+          } catch { /* try next combo */ }
+        }
+      }
     }
     return null;
   }
@@ -390,7 +444,7 @@
     return plans;
   }
 
-  function createM4aMuxer(sampleRate) {
+  function createM4aMuxer(sampleRate, numberOfChannels = 1) {
     const target = new window.Mp4Muxer.ArrayBufferTarget();
     const muxer = new window.Mp4Muxer.Muxer({
       target,
@@ -398,7 +452,7 @@
       firstTimestampBehavior: "offset",
       audio: {
         codec: "aac",
-        numberOfChannels: 1,
+        numberOfChannels: Math.max(1, Number(numberOfChannels) || 1),
         sampleRate,
       },
     });
@@ -411,10 +465,9 @@
 
   /**
    * Stateful incremental M4A chunker: accepts decoded mono Float32 PCM blocks at `sampleRate`,
-   * encodes with WebCodecs AudioEncoder (AAC mono 32 kbps), rotates chunks strictly before
-   * exceeding `maxChunkBytes` (3.5 MB) OR `maxChunkSeconds` (9 min), seeds each next chunk
-   * with the trailing `overlapSeconds` (1.5 s) of mono PCM (only ~96 KB in RAM!), and
-   * simultaneously feeds a single continuous playback M4A muxer without duplicating overlap.
+   * encodes with WebCodecs AudioEncoder (AAC mono or stereo fallback), rotates chunks strictly
+   * before exceeding `maxChunkBytes` (3.5 MB) OR `maxChunkSeconds` (9 min), and seeds each next
+   * chunk with the trailing `overlapSeconds` (1.5 s) of mono PCM (~96 KB in RAM!).
    */
   function createStreamingAudioChunker({
     encoderConfig,
@@ -424,6 +477,7 @@
     signal = null,
   }) {
     const sampleRate = encoderConfig.sampleRate;
+    const numChannels = Math.max(1, Number(encoderConfig.numberOfChannels) || 1);
     const safeMaxBytes = Math.max(128 * 1024, Number(maxChunkBytes) || DEFAULT_MAX_CHUNK_BYTES);
     const byteRotateThreshold = Math.max(64 * 1024, safeMaxBytes - MUXER_OVERHEAD_MARGIN_BYTES);
     const safeMaxSec = Math.max(5, Number(maxChunkSeconds) || DEFAULT_MAX_CHUNK_SECONDS);
@@ -467,7 +521,7 @@
     const completedChunks = [];
     let totalInputSamples = 0;
 
-    let chunkMux = createM4aMuxer(sampleRate);
+    let chunkMux = createM4aMuxer(sampleRate, numChannels);
     let chunkStartOffsetSec = 0;
     let chunkEncodedSamples = 0;
     let fatalError = null;
@@ -477,7 +531,7 @@
       const enc = new window.AudioEncoder({
         output: (encodedChunk, meta) => {
           try {
-            // Whisper-only 32 kbps mono chunks — NEVER reused for preview playback or MP4 export
+            // Whisper-only compressed chunks — NEVER reused for preview playback or MP4 export
             chunkMux.muxer.addAudioChunk(encodedChunk, meta);
             chunkMux.packetCount += 1;
             chunkMux.encodedBytes += encodedChunk.byteLength || 0;
@@ -510,13 +564,18 @@
         }
         const sliceLen = Math.min(PCM_FEED_FRAME_SIZE, pcm.length - off);
         const sub = pcm.subarray(off, off + sliceLen);
+        let dataBuf = sub;
+        if (numChannels > 1) {
+          dataBuf = new Float32Array(sliceLen * numChannels);
+          for (let c = 0; c < numChannels; c += 1) dataBuf.set(sub, c * sliceLen);
+        }
         const audioData = new window.AudioData({
           format: "f32-planar",
           sampleRate,
           numberOfFrames: sliceLen,
-          numberOfChannels: 1,
+          numberOfChannels: numChannels,
           timestamp: Math.round((chunkEncodedSamples / sampleRate) * 1e6),
-          data: sub,
+          data: dataBuf,
         });
         try {
           activeEncoder.encode(audioData);
@@ -555,7 +614,7 @@
       const currentEndSec = totalInputSamples / sampleRate;
       chunkStartOffsetSec = Math.max(0, currentEndSec - overlapActualSec);
       chunkEncodedSamples = 0;
-      chunkMux = createM4aMuxer(sampleRate);
+      chunkMux = createM4aMuxer(sampleRate, numChannels);
       activeEncoder = openEncoder();
 
       if (overlapPcm.length > 0) {
@@ -668,146 +727,150 @@
     return new Blob([buffer], { type: "audio/wav" });
   }
 
-  async function extractWithControlledOfflineFallback(fileOrBlob, {
-    codecName,
-    maxChunkBytes,
-    maxChunkSeconds,
-    overlapSeconds,
-    targetSampleRate,
-    targetBitrate,
-    onProgress,
-    abortSignal,
+  /**
+   * Streaming mono 16 kHz 16-bit PCM WAV chunker (used automatically if WebCodecs AudioEncoder
+   * is completely unavailable on the browser): strictly <= maxChunkBytes (3.5 MB = ~100s/chunk)
+   * with 1.5 s overlap ring buffer and zero full-video RAM retention.
+   */
+  function createStreamingWavChunker({
+    sampleRate = DEFAULT_TARGET_SAMPLE_RATE,
+    maxChunkBytes = DEFAULT_MAX_CHUNK_BYTES,
+    maxChunkSeconds = DEFAULT_MAX_CHUNK_SECONDS,
+    overlapSeconds = DEFAULT_OVERLAP_SECONDS,
+    signal = null,
   }) {
-    if (
-      typeof window.OfflineAudioContext !== "function"
-      || Number(fileOrBlob.size || 0) > FALLBACK_MAX_FILE_BYTES
-    ) {
-      throw new AudioExtractError(
-        Number(fileOrBlob.size || 0) > FALLBACK_MAX_FILE_BYTES
-          ? msg("too_large_fallback", codecName)
-          : msg("unsupported_codec", codecName),
-        { code: "unsupported_codec", codec: codecName, unsupported: true },
-      );
-    }
+    const sr = Math.max(8000, Number(sampleRate) || DEFAULT_TARGET_SAMPLE_RATE);
+    const maxSamplesByBytes = Math.max(sr * 5, Math.floor((Math.max(128 * 1024, maxChunkBytes) - 4096) / 2));
+    const maxSamplesPerChunk = Math.min(maxSamplesByBytes, Math.round(Math.max(10, maxChunkSeconds) * sr));
+    const overlapSampleCap = Math.round(Math.max(0, Math.min(maxSamplesPerChunk / 3 / sr, overlapSeconds)) * sr);
 
-    checkAborted(abortSignal);
-    if (onProgress) onProgress({ pct: 12, phase: "fallback_decode" });
+    const completedChunks = [];
+    let totalInputSamples = 0;
+    let chunkStartOffsetSec = 0;
+    let buf = new Float32Array(maxSamplesPerChunk);
+    let filled = 0;
 
-    let rawBuf = await fileOrBlob.arrayBuffer();
-    let decoded = null;
-    try {
-      const probeCtx = new window.OfflineAudioContext(1, 1, targetSampleRate);
-      decoded = await probeCtx.decodeAudioData(rawBuf);
-    } catch {
-      rawBuf = null;
-      throw new AudioExtractError(msg("unsupported_codec", codecName), {
-        code: "unsupported_codec",
-        codec: codecName,
-        unsupported: true,
-      });
-    }
-    rawBuf = null;
-
-    if (!decoded || decoded.duration <= 0) {
-      throw new AudioExtractError(msg("no_audio"), { code: "no_audio" });
-    }
-    if (decoded.duration > FALLBACK_MAX_DURATION_SECONDS) {
-      decoded = null;
-      throw new AudioExtractError(msg("too_large_fallback", codecName), {
-        code: "too_large_fallback",
-        codec: codecName,
-        unsupported: true,
-      });
-    }
-
-    // Mix to mono in bounded blocks + resample to targetSampleRate
-    const srcRate = decoded.sampleRate;
-    const chCount = Math.max(1, decoded.numberOfChannels);
-    const totalSrcFrames = decoded.length;
-    const channels = Array.from({ length: chCount }, (_, i) => decoded.getChannelData(i));
-    const encCfg = await pickMonoAacEncoderConfig(targetSampleRate, targetBitrate);
-    const outRate = encCfg ? encCfg.sampleRate : targetSampleRate;
-    const resampler = createMonoResampler(srcRate, outRate);
-
-    if (encCfg && window.Mp4Muxer && window.Mp4Muxer.Muxer && window.Mp4Muxer.ArrayBufferTarget) {
-      const chunker = createStreamingAudioChunker({
-        encoderConfig: encCfg,
-        maxChunkBytes,
-        maxChunkSeconds,
-        overlapSeconds,
-        signal: abortSignal,
-      });
-      try {
-        const stepFrames = Math.max(4096, srcRate * 2); // 2-second processing blocks
-        const monoBlock = new Float32Array(stepFrames);
-        for (let pos = 0; pos < totalSrcFrames; pos += stepFrames) {
-          checkAborted(abortSignal);
-          const count = Math.min(stepFrames, totalSrcFrames - pos);
-          const inv = 1 / chCount;
-          for (let i = 0; i < count; i += 1) {
-            let sum = 0;
-            for (let c = 0; c < chCount; c += 1) sum += channels[c][pos + i];
-            monoBlock[i] = sum * inv;
-          }
-          const resampled = resampler.push(count === stepFrames ? monoBlock : monoBlock.subarray(0, count));
-          await chunker.pushPcm(resampled);
-          if (onProgress) onProgress({ pct: 15 + Math.round((pos / totalSrcFrames) * 80), phase: "encoding" });
-        }
-        const out = await chunker.finalize();
-        if (onProgress) onProgress({ pct: 100, phase: "done" });
-        return out;
-      } finally {
-        chunker.close();
-        decoded = null;
-      }
-    }
-
-    // Last-resort mono 16 kHz WAV chunking (strictly <= maxChunkBytes with 1.5s overlap)
-    const wavBytesPerSec = outRate * 2;
-    const wavMaxSec = Math.max(10, Math.floor(((maxChunkBytes - 4096) / wavBytesPerSec) * 0.95));
-    const plans = planChunkBoundaries(decoded.duration, {
-      maxChunkBytes,
-      maxChunkSeconds: Math.min(maxChunkSeconds, wavMaxSec),
-      overlapSeconds,
-      targetBitrate: wavBytesPerSec * 8,
-      overheadBytes: 4096,
-    });
-    const chunks = [];
-    for (let idx = 0; idx < plans.length; idx += 1) {
-      checkAborted(abortSignal);
-      const p = plans[idx];
-      const s0 = Math.max(0, Math.floor(p.startOffset * srcRate));
-      const s1 = Math.min(totalSrcFrames, Math.ceil(p.endOffset * srcRate));
-      const len = Math.max(0, s1 - s0);
-      const mono = new Float32Array(len);
-      const inv = 1 / chCount;
-      for (let i = 0; i < len; i += 1) {
-        let sum = 0;
-        for (let c = 0; c < chCount; c += 1) sum += channels[c][s0 + i];
-        mono[i] = sum * inv;
-      }
-      const localResampler = createMonoResampler(srcRate, outRate);
-      const pcm = localResampler.push(mono);
-      const blob = encodeMonoWavBlob(pcm, outRate);
-      chunks.push({
+    function flushChunk(seedOverlap) {
+      if (filled <= 0) return;
+      const pcm = buf.subarray(0, filled);
+      const blob = encodeMonoWavBlob(pcm, sr);
+      const endOffsetSec = Number((totalInputSamples / sr).toFixed(3));
+      const idx = completedChunks.length;
+      completedChunks.push({
         index: idx,
-        startOffset: p.startOffset,
-        endOffset: p.endOffset,
-        duration: p.duration,
+        startOffset: Number(chunkStartOffsetSec.toFixed(3)),
+        endOffset: endOffsetSec,
+        duration: Number(Math.max(0, endOffsetSec - chunkStartOffsetSec).toFixed(3)),
         blob,
         sizeBytes: blob.size,
         mimeType: "audio/wav",
         filename: `chunk-${padChunkIndex(idx)}.wav`,
       });
-      if (onProgress) onProgress({ pct: 20 + Math.round(((idx + 1) / plans.length) * 75), phase: "encoding" });
+      if (seedOverlap && overlapSampleCap > 0) {
+        const take = Math.min(filled, overlapSampleCap);
+        const tail = buf.slice(filled - take, filled);
+        buf = new Float32Array(maxSamplesPerChunk);
+        buf.set(tail, 0);
+        filled = take;
+        chunkStartOffsetSec = Math.max(0, (totalInputSamples / sr) - (take / sr));
+      } else {
+        filled = 0;
+      }
     }
-    const dur = Number(decoded.duration.toFixed(3));
-    decoded = null;
-    if (onProgress) onProgress({ pct: 100, phase: "done" });
-    return { chunks, playbackBlob: null, whisperOnly: true, durationSeconds: dur, sampleRate: outRate };
+
+    return {
+      async pushPcm(pcm) {
+        if (!pcm || pcm.length === 0) return;
+        let cursor = 0;
+        while (cursor < pcm.length) {
+          checkAborted(signal);
+          const space = maxSamplesPerChunk - filled;
+          if (space <= 0) {
+            flushChunk(true);
+            continue;
+          }
+          const take = Math.min(space, pcm.length - cursor);
+          buf.set(pcm.subarray(cursor, cursor + take), filled);
+          filled += take;
+          totalInputSamples += take;
+          cursor += take;
+        }
+      },
+      async finalize() {
+        checkAborted(signal);
+        flushChunk(false);
+        return {
+          chunks: completedChunks,
+          playbackBlob: null,
+          whisperOnly: true,
+          durationSeconds: Number((totalInputSamples / sr).toFixed(3)),
+          sampleRate: sr,
+        };
+      },
+      close() {
+        buf = new Float32Array(0);
+        filled = 0;
+      },
+    };
   }
 
-  /* ---------- 5. Main Entry Point: extractAudioChunks ---------- */
+  async function openBestWhisperChunker({
+    targetSampleRate,
+    targetBitrate,
+    maxChunkBytes,
+    maxChunkSeconds,
+    overlapSeconds,
+    signal,
+  }) {
+    const canMuxAac = Boolean(
+      typeof window.AudioEncoder === "function"
+      && typeof window.AudioData === "function"
+      && window.Mp4Muxer
+      && window.Mp4Muxer.Muxer
+      && window.Mp4Muxer.ArrayBufferTarget,
+    );
+    const encCfg = canMuxAac ? await pickMonoAacEncoderConfig(targetSampleRate, targetBitrate) : null;
+    if (encCfg) {
+      return {
+        sampleRate: encCfg.sampleRate,
+        chunker: createStreamingAudioChunker({
+          encoderConfig: encCfg,
+          maxChunkBytes,
+          maxChunkSeconds,
+          overlapSeconds,
+          signal,
+        }),
+      };
+    }
+    return {
+      sampleRate: DEFAULT_TARGET_SAMPLE_RATE,
+      chunker: createStreamingWavChunker({
+        sampleRate: DEFAULT_TARGET_SAMPLE_RATE,
+        maxChunkBytes,
+        maxChunkSeconds,
+        overlapSeconds,
+        signal,
+      }),
+    };
+  }
+
+  function downmixAudioBufferBlockToMono(audioBuffer, startFrame, count, outMono) {
+    const chCount = Math.max(1, audioBuffer.numberOfChannels || 1);
+    if (chCount === 1) {
+      outMono.set(audioBuffer.getChannelData(0).subarray(startFrame, startFrame + count), 0);
+      return;
+    }
+    const channels = Array.from({ length: chCount }, (_, i) => audioBuffer.getChannelData(i));
+    const inv = 1 / chCount;
+    for (let i = 0; i < count; i += 1) {
+      let sum = 0;
+      const idx = startFrame + i;
+      for (let c = 0; c < chCount; c += 1) sum += channels[c][idx];
+      outMono[i] = sum * inv;
+    }
+  }
+
+  /* ---------- 5. Main Entry Point: extractAudioChunks (Level 1 -> Level 2 ADTS -> Level 3 WASM) ---------- */
   async function extractAudioChunks(fileOrBlob, options = {}) {
     const {
       maxChunkBytes = DEFAULT_MAX_CHUNK_BYTES,
@@ -818,19 +881,41 @@
       onProgress = null,
       abortSignal = null,
       demuxChunkSize = DEMUX_CHUNK_BYTES,
-      saveToWorkspace = null, // optional { projectId, mediaId, filename?, fsStore? }
+      preferredTrackId = null,
+      lang = null,
+      allowWasmFallback = true,
+      wasmOptions = null,
     } = options || {};
 
     checkAborted(abortSignal);
     if (!fileOrBlob || Number(fileOrBlob.size || 0) <= 0) {
-      throw new AudioExtractError(msg("empty"), { code: "empty_file" });
+      throw new AudioExtractError(msg("empty", "", "", lang), { code: "empty_file" });
     }
 
+    const helper = Mp4Audio();
+    const wasm = WasmFallback();
     const emit = (pct, phase, extra = {}) => {
       if (typeof onProgress === "function") {
         onProgress({ pct: Math.max(0, Math.min(100, Math.round(pct))), phase, ...extra });
       }
     };
+
+    // Pre-check: non-MP4 containers (.mkv, .avi, .webm, .wmv, .flv, .mts, .m2ts, .ts, .mxf, .3gp)
+    // route directly to Level 3 lazy ffmpeg.wasm (WORKERFS) without wasting time on MP4Box.
+    if (allowWasmFallback && wasm && typeof wasm.classifyVideoFile === "function") {
+      const cls = wasm.classifyVideoFile(fileOrBlob);
+      if (cls.needsWasmContainer) {
+        return wasm.extractWhisperChunksWithWasm(fileOrBlob, {
+          maxChunkBytes,
+          maxChunkSeconds,
+          overlapSeconds,
+          onProgress,
+          abortSignal,
+          lang,
+          ...(wasmOptions || {}),
+        });
+      }
+    }
 
     emit(2, "demux");
     let demuxed = null;
@@ -838,162 +923,312 @@
       demuxed = await demuxAudioTrackInChunks(fileOrBlob, {
         chunkSize: demuxChunkSize,
         signal: abortSignal,
+        preferredTrackId,
         onProgress: (f) => emit(2 + f * 18, "demux"),
       });
     } catch (err) {
       if (err && (err.aborted || err.code === "no_audio")) throw err;
-      // Non-MP4 container (e.g. WebM/WAV/MP3 audio file) -> controlled OfflineAudioContext fallback
-      const fallbackOut = await extractWithControlledOfflineFallback(fileOrBlob, {
-        codecName: fileOrBlob.type || "audio",
-        maxChunkBytes,
-        maxChunkSeconds,
-        overlapSeconds,
-        targetSampleRate,
-        targetBitrate,
-        onProgress,
-        abortSignal,
-      });
-      return fallbackOut;
+      // Non-MP4 or MP4Box-unreadable container -> Level 3 lazy ffmpeg.wasm (WORKERFS)
+      if (allowWasmFallback && wasm && typeof wasm.extractWhisperChunksWithWasm === "function") {
+        try {
+          return await wasm.extractWhisperChunksWithWasm(fileOrBlob, {
+            maxChunkBytes,
+            maxChunkSeconds,
+            overlapSeconds,
+            onProgress,
+            abortSignal,
+            lang,
+            ...(wasmOptions || {}),
+          });
+        } catch (wasmErr) {
+          if (wasmErr && wasmErr.aborted) throw wasmErr;
+          throw new AudioExtractError(
+            msg("demux_failed", `${err?.message || "container"} | WASM: ${wasmErr?.message || "failed"}`, "", lang),
+            { code: "demux_failed", unsupported: true },
+          );
+        }
+      }
+      throw err;
     }
 
     checkAborted(abortSignal);
-    const hasWebCodecsAudio = (
-      typeof window.AudioDecoder === "function"
-      && typeof window.AudioEncoder === "function"
-      && typeof window.EncodedAudioChunk === "function"
-      && typeof window.AudioData === "function"
-      && Boolean(window.Mp4Muxer && window.Mp4Muxer.Muxer && window.Mp4Muxer.ArrayBufferTarget)
-    );
+    const codecLabel = demuxed.codec || "mp4a.40.2";
+    const isAac = helper ? helper.isAacCodec(codecLabel) : /^mp4a\.40/i.test(codecLabel);
 
-    const decoderConfig = {
-      codec: demuxed.codec,
-      sampleRate: demuxed.sampleRate,
-      numberOfChannels: demuxed.numberOfChannels,
-      ...(demuxed.description ? { description: demuxed.description } : {}),
-    };
-
-    let decSupported = false;
-    if (hasWebCodecsAudio) {
-      try {
-        const res = await window.AudioDecoder.isConfigSupported(decoderConfig);
-        decSupported = Boolean(res && res.supported);
-      } catch {
-        decSupported = false;
+    // Build Level 1 WebCodecs AudioDecoder config via shared Premiere-hardened prober
+    let probe = null;
+    if (typeof window.AudioDecoder === "function" && typeof window.EncodedAudioChunk === "function") {
+      if (helper && typeof helper.probeAudioDecoderConfig === "function") {
+        probe = await helper.probeAudioDecoderConfig({
+          track: demuxed.track,
+          description: demuxed.description,
+        });
+      } else {
+        const cfg = {
+          codec: codecLabel,
+          sampleRate: demuxed.sampleRate,
+          numberOfChannels: demuxed.numberOfChannels,
+          ...(demuxed.description ? { description: demuxed.description } : {}),
+        };
+        let ok = false;
+        try {
+          const r = await window.AudioDecoder.isConfigSupported(cfg);
+          ok = Boolean(r && r.supported);
+        } catch { ok = false; }
+        probe = {
+          supported: ok,
+          config: ok ? cfg : null,
+          label: "direct",
+          asc: demuxed.asc || null,
+          diagnostics: {
+            trackId: demuxed.track?.id ?? null,
+            rawCodec: codecLabel,
+            headerSampleRate: demuxed.sampleRate,
+            headerChannels: demuxed.numberOfChannels,
+            hasDescription: Boolean(demuxed.description),
+            descriptionLength: demuxed.description ? demuxed.description.byteLength : 0,
+            descriptionHex: helper ? helper.bytesToHex(demuxed.description) : "n/a",
+            decoderError: null,
+          },
+        };
       }
     }
 
-    const encoderConfig = decSupported
-      ? await pickMonoAacEncoderConfig(targetSampleRate, targetBitrate)
-      : null;
-
-    if (!decSupported || !encoderConfig) {
-      const codecLabel = demuxed.codec;
-      demuxed.samples = [];
-      demuxed = null;
-      const fallbackOut = await extractWithControlledOfflineFallback(fileOrBlob, {
-        codecName: codecLabel,
+    // ---------- LEVEL 1: Native WebCodecs AudioDecoder (Premiere Pro MP4/MOV/M4V) ----------
+    if (probe && probe.supported && probe.config) {
+      const { sampleRate: outRate, chunker } = await openBestWhisperChunker({
+        targetSampleRate,
+        targetBitrate,
         maxChunkBytes,
         maxChunkSeconds,
         overlapSeconds,
-        targetSampleRate,
-        targetBitrate,
-        onProgress,
-        abortSignal,
+        signal: abortSignal,
       });
-      return fallbackOut;
-    }
 
-    // Streaming WebCodecs pipeline: AudioDecoder -> Mono Resampler -> AudioEncoder -> M4A chunks
-    const resampler = createMonoResampler(demuxed.sampleRate, encoderConfig.sampleRate);
-    const chunker = createStreamingAudioChunker({
-      encoderConfig,
-      maxChunkBytes,
-      maxChunkSeconds,
-      overlapSeconds,
-      signal: abortSignal,
-    });
+      let resampler = null;
+      let fatalError = null;
+      let decodeChain = Promise.resolve();
+      let pendingDecoded = 0;
+      let decodedFrames = 0;
 
-    let fatalError = null;
-    let decodeChain = Promise.resolve();
-    let pendingDecoded = 0;
-
-    const decoder = new window.AudioDecoder({
-      output: (audioData) => {
-        if (fatalError || (abortSignal && abortSignal.aborted)) {
-          try { audioData.close(); } catch { /* ignore */ }
-          return;
-        }
-        pendingDecoded += 1;
-        decodeChain = decodeChain.then(async () => {
-          try {
-            if (fatalError || (abortSignal && abortSignal.aborted)) return;
-            const mono = audioDataToMonoFloat32(audioData);
-            const resampled = resampler.push(mono);
-            await chunker.pushPcm(resampled);
-          } catch (err) {
-            fatalError = fatalError || err;
-          } finally {
-            pendingDecoded = Math.max(0, pendingDecoded - 1);
+      const decoder = new window.AudioDecoder({
+        output: (audioData) => {
+          if (fatalError || (abortSignal && abortSignal.aborted)) {
             try { audioData.close(); } catch { /* ignore */ }
+            return;
           }
-        });
-      },
-      error: (err) => {
-        fatalError = fatalError || new AudioExtractError(
-          msg("unsupported_codec", demuxed?.codec || err?.message),
-          { code: "decoder_error", codec: demuxed?.codec || null, unsupported: true },
-        );
-      },
-    });
+          pendingDecoded += 1;
+          decodeChain = decodeChain.then(async () => {
+            try {
+              if (fatalError || (abortSignal && abortSignal.aborted)) return;
+              const actualRate = audioData.sampleRate || probe.config.sampleRate || demuxed.sampleRate;
+              if (!resampler) resampler = createMonoResampler(actualRate, outRate);
+              const mono = audioDataToMonoFloat32(audioData);
+              const resampled = resampler.push(mono);
+              await chunker.pushPcm(resampled);
+              decodedFrames += audioData.numberOfFrames || 0;
+            } catch (err) {
+              fatalError = fatalError || err;
+            } finally {
+              pendingDecoded = Math.max(0, pendingDecoded - 1);
+              try { audioData.close(); } catch { /* ignore */ }
+            }
+          });
+        },
+        error: (err) => {
+          const errStr = String(err?.message || err || "AudioDecoder error");
+          if (probe.diagnostics) probe.diagnostics.decoderError = errStr;
+          fatalError = fatalError || new AudioExtractError(errStr, {
+            code: "decoder_error",
+            codec: codecLabel,
+            unsupported: true,
+            diagnostics: probe.diagnostics,
+          });
+        },
+      });
 
-    try {
-      decoder.configure(decoderConfig);
-      const samples = demuxed.samples;
-      const timescale = demuxed.timescale;
-      const totalSamples = samples.length;
+      let level1Succeeded = false;
+      try {
+        decoder.configure(probe.config);
+        const samples = demuxed.samples;
+        const timescale = demuxed.timescale;
+        const totalSamples = samples.length;
 
-      emit(22, "transcoding", { totalSamples });
-      for (let i = 0; i < totalSamples; i += 1) {
-        checkAborted(abortSignal);
-        if (fatalError) throw fatalError;
-        while (decoder.decodeQueueSize > 16 || pendingDecoded > 16) {
+        emit(22, "transcoding", { totalSamples, engine: "webcodecs" });
+        for (let i = 0; i < totalSamples; i += 1) {
           checkAborted(abortSignal);
           if (fatalError) throw fatalError;
-          await sleep(4);
+          while (decoder.decodeQueueSize > 16 || pendingDecoded > 16) {
+            checkAborted(abortSignal);
+            if (fatalError) throw fatalError;
+            await sleep(4);
+          }
+          const s = samples[i];
+          const encChunk = new window.EncodedAudioChunk({
+            type: s.is_sync === false ? "delta" : "key",
+            timestamp: Math.round(((s.cts || 0) / timescale) * 1e6),
+            duration: Math.round(((s.duration || 0) / timescale) * 1e6),
+            data: s.data,
+          });
+          decoder.decode(encChunk);
+          // Only release earlier packets once WebCodecs actually starts outputting frames,
+          // so a frame-0 runtime AudioDecoder.onerror can still fall through cleanly to Level 2 ADTS!
+          if (decodedFrames > 0) samples[i] = null;
+
+          if (i === 0 || i % 120 === 0 || i + 1 === totalSamples) {
+            emit(22 + ((i + 1) / totalSamples) * 70, "transcoding");
+          }
         }
-        const s = samples[i];
-        const encChunk = new window.EncodedAudioChunk({
-          type: s.is_sync === false ? "delta" : "key",
-          timestamp: Math.round(((s.cts || 0) / timescale) * 1e6),
-          duration: Math.round(((s.duration || 0) / timescale) * 1e6),
-          data: s.data,
-        });
-        decoder.decode(encChunk);
-        samples[i] = null; // release compressed audio packet immediately as it is fed!
 
-        if (i === 0 || i % 120 === 0 || i + 1 === totalSamples) {
-          emit(22 + ((i + 1) / totalSamples) * 70, "transcoding");
+        await decoder.flush();
+        await decodeChain;
+        checkAborted(abortSignal);
+        if (fatalError) throw fatalError;
+        if (decodedFrames <= 0) {
+          throw new AudioExtractError("AudioDecoder produced 0 frames", {
+            code: "zero_frames",
+            codec: codecLabel,
+            unsupported: true,
+          });
         }
-      }
 
-      await decoder.flush();
-      await decodeChain;
-      checkAborted(abortSignal);
-      if (fatalError) throw fatalError;
-
-      emit(94, "finalizing");
-      const result = await chunker.finalize();
-      emit(100, "done");
-      return result;
-    } finally {
-      try { await decodeChain; } catch { /* ignore */ }
-      try { if (decoder.state !== "closed") decoder.close(); } catch { /* ignore */ }
-      chunker.close();
-      if (demuxed) {
-        demuxed.samples = [];
-        demuxed = null;
+        emit(94, "finalizing");
+        const result = await chunker.finalize();
+        result.engine = "webcodecs";
+        result.availableAudioTracks = demuxed.availableAudioTracks;
+        level1Succeeded = true;
+        emit(100, "done");
+        return result;
+      } catch (err) {
+        if (err && err.aborted) throw err;
+        if (typeof console !== "undefined" && typeof console.warn === "function") {
+          console.warn("[ClipFlowAudioExtractor] Level 1 WebCodecs failed, trying Level 2 ADTS / Level 3 WASM:", err?.message || err, probe.diagnostics);
+        }
+        if (probe.diagnostics && !probe.diagnostics.decoderError) {
+          probe.diagnostics.decoderError = String(err?.message || err);
+        }
+      } finally {
+        try { await decodeChain; } catch { /* ignore */ }
+        try { if (decoder.state !== "closed") decoder.close(); } catch { /* ignore */ }
+        chunker.close();
+        if (level1Succeeded && demuxed) {
+          demuxed.samples = [];
+          demuxed = null;
+        }
       }
     }
+
+    // ---------- LEVEL 2: Streaming Audio-Only 7-Byte ADTS -> decodeAudioData (0 KB extra, NO 120 MB cap!) ----------
+    const hasAdtsSamples = Boolean(
+      demuxed
+      && Array.isArray(demuxed.samples)
+      && demuxed.samples.length > 0
+      && demuxed.samples.every((s) => s && s.data),
+    );
+    const hasWebAudioDecode = typeof window.OfflineAudioContext === "function"
+      || typeof window.AudioContext === "function"
+      || typeof window.webkitOfflineAudioContext === "function";
+
+    if (isAac && hasAdtsSamples && hasWebAudioDecode && helper && typeof helper.decodeAacSamplesViaAdtsStreaming === "function") {
+      if (typeof console !== "undefined" && typeof console.info === "function") {
+        console.info("[ClipFlowAudioExtractor] Falling back to Level 2 streaming ADTS -> decodeAudioData()");
+      }
+      const { sampleRate: outRate, chunker } = await openBestWhisperChunker({
+        targetSampleRate,
+        targetBitrate,
+        maxChunkBytes,
+        maxChunkSeconds,
+        overlapSeconds,
+        signal: abortSignal,
+      });
+      let resampler = null;
+      let level2Ok = false;
+      try {
+        emit(22, "adts_fallback", { engine: "adts-webaudio" });
+        await helper.decodeAacSamplesViaAdtsStreaming({
+          samples: demuxed.samples,
+          timescale: demuxed.timescale,
+          sampleRate: demuxed.asc?.sampleRate || demuxed.sampleRate,
+          channels: demuxed.asc?.numberOfChannels || demuxed.numberOfChannels,
+          profile: demuxed.asc?.audioObjectType === 5 ? 2 : (demuxed.asc?.audioObjectType || 2),
+          blockDurationSeconds: 90,
+          signal: abortSignal,
+          onProgress: (f) => emit(22 + f * 70, "adts_fallback"),
+          onBlockDecoded: async (audioBuffer) => {
+            if (!resampler) resampler = createMonoResampler(audioBuffer.sampleRate, outRate);
+            const stepFrames = Math.max(4096, audioBuffer.sampleRate * 2);
+            const monoBlock = new Float32Array(stepFrames);
+            for (let pos = 0; pos < audioBuffer.length; pos += stepFrames) {
+              checkAborted(abortSignal);
+              const count = Math.min(stepFrames, audioBuffer.length - pos);
+              downmixAudioBufferBlockToMono(audioBuffer, pos, count, monoBlock);
+              const resampled = resampler.push(count === stepFrames ? monoBlock : monoBlock.subarray(0, count));
+              await chunker.pushPcm(resampled);
+            }
+          },
+        });
+        emit(94, "finalizing");
+        const result = await chunker.finalize();
+        result.engine = "adts-webaudio";
+        result.availableAudioTracks = demuxed.availableAudioTracks;
+        level2Ok = true;
+        emit(100, "done");
+        return result;
+      } catch (adtsErr) {
+        if (adtsErr && adtsErr.aborted) throw adtsErr;
+        if (typeof console !== "undefined" && typeof console.warn === "function") {
+          console.warn("[ClipFlowAudioExtractor] Level 2 ADTS fallback failed:", adtsErr?.message || adtsErr);
+        }
+        if (probe?.diagnostics) {
+          probe.diagnostics.adtsError = String(adtsErr?.message || adtsErr);
+        }
+      } finally {
+        chunker.close();
+        if (level2Ok && demuxed) {
+          demuxed.samples = [];
+          demuxed = null;
+        }
+      }
+    }
+
+    // Free demuxed sample arrays before Level 3 WASM or error throw
+    const savedDuration = demuxed?.durationSeconds || 0;
+    if (demuxed) {
+      demuxed.samples = [];
+      demuxed = null;
+    }
+
+    // ---------- LEVEL 3: Lazy Single-Thread ffmpeg.wasm (WORKERFS) ----------
+    if (allowWasmFallback && wasm && typeof wasm.extractWhisperChunksWithWasm === "function") {
+      try {
+        return await wasm.extractWhisperChunksWithWasm(fileOrBlob, {
+          maxChunkBytes,
+          maxChunkSeconds,
+          overlapSeconds,
+          durationSeconds: savedDuration,
+          onProgress,
+          abortSignal,
+          lang,
+          ...(wasmOptions || {}),
+        });
+      } catch (wasmErr) {
+        if (wasmErr && wasmErr.aborted) throw wasmErr;
+        if (probe?.diagnostics) probe.diagnostics.wasmError = String(wasmErr?.message || wasmErr);
+      }
+    }
+
+    const diagSummary = helper && probe?.diagnostics
+      ? helper.formatAudioDiagnosticSummary(probe.diagnostics, activeLang(lang))
+      : "";
+    throw new AudioExtractError(
+      msg("unsupported_codec", codecLabel, diagSummary, lang),
+      {
+        code: "unsupported_codec",
+        codec: codecLabel,
+        unsupported: true,
+        diagnostics: probe?.diagnostics || null,
+      },
+    );
   }
 
   /* ---------- 6. ClipFlowFSStore Local Review-Audio Helpers ---------- */
@@ -1286,9 +1521,11 @@
     FALLBACK_MAX_FILE_BYTES,
     FALLBACK_MAX_DURATION_SECONDS,
     demuxAudioTrackInChunks,
+    pickMonoAacEncoderConfig,
     createMonoResampler,
     planChunkBoundaries,
     createStreamingAudioChunker,
+    createStreamingWavChunker,
     extractAudioChunks,
     savePlaybackAudioToWorkspace,
     readPlaybackAudioFromWorkspace,

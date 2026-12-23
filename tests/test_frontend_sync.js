@@ -10,6 +10,8 @@ const HTML_PATH = path.join(ROOT, "frontend", "templates", "index.html");
 const CSS_PATH = path.join(ROOT, "frontend", "static", "css", "style.css");
 const RUNTIME_JS_PATH = path.join(ROOT, "frontend", "static", "js", "runtime_adapter.js");
 const FS_STORE_JS_PATH = path.join(ROOT, "frontend", "static", "js", "fs_workspace_store.js");
+const MP4_AUDIO_JS_PATH = path.join(ROOT, "frontend", "static", "js", "mp4_audio_utils.js");
+const WASM_FALLBACK_JS_PATH = path.join(ROOT, "frontend", "static", "js", "wasm_media_fallback.js");
 const AUDIO_EXT_JS_PATH = path.join(ROOT, "frontend", "static", "js", "browser_audio_extractor.js");
 const LOCAL_STORE_JS_PATH = path.join(ROOT, "frontend", "static", "js", "local_renders_store.js");
 const COMPOSITOR_JS_PATH = path.join(ROOT, "frontend", "static", "js", "canvas_compositor.js");
@@ -23,6 +25,8 @@ const htmlSource = fs.readFileSync(HTML_PATH, "utf8");
 const cssSource = fs.readFileSync(CSS_PATH, "utf8");
 const runtimeSource = fs.readFileSync(RUNTIME_JS_PATH, "utf8");
 const fsStoreSource = fs.readFileSync(FS_STORE_JS_PATH, "utf8");
+const mp4AudioSource = fs.readFileSync(MP4_AUDIO_JS_PATH, "utf8");
+const wasmFallbackSource = fs.readFileSync(WASM_FALLBACK_JS_PATH, "utf8");
 const audioExtSource = fs.readFileSync(AUDIO_EXT_JS_PATH, "utf8");
 const localStoreSource = fs.readFileSync(LOCAL_STORE_JS_PATH, "utf8");
 const compositorSource = fs.readFileSync(COMPOSITOR_JS_PATH, "utf8");
@@ -41,6 +45,8 @@ function testLegacyRemovalAndDomParity() {
   assert.equal(fs.existsSync(MP4MUXER_PATH), true, "Vendored mp4-muxer.js must exist.");
   assert.equal(fs.existsSync(RUNTIME_JS_PATH), true, "runtime_adapter.js must exist.");
   assert.equal(fs.existsSync(FS_STORE_JS_PATH), true, "fs_workspace_store.js must exist.");
+  assert.equal(fs.existsSync(MP4_AUDIO_JS_PATH), true, "mp4_audio_utils.js must exist.");
+  assert.equal(fs.existsSync(WASM_FALLBACK_JS_PATH), true, "wasm_media_fallback.js must exist.");
   assert.equal(fs.existsSync(AUDIO_EXT_JS_PATH), true, "browser_audio_extractor.js must exist.");
   assert.equal(fs.existsSync(LOCAL_STORE_JS_PATH), true, "local_renders_store.js must exist.");
   assert.match(htmlSource, /<html\s+lang="ar"\s+dir="rtl">/u, "HTML must default to Arabic RTL.");
@@ -48,6 +54,8 @@ function testLegacyRemovalAndDomParity() {
   assert.match(htmlSource, /\/static\/js\/vendor\/mp4-muxer\.js/u, "HTML must load vendored mp4-muxer.");
   assert.match(htmlSource, /\/static\/js\/runtime_adapter\.js/u, "HTML must load runtime_adapter.js.");
   assert.match(htmlSource, /\/static\/js\/fs_workspace_store\.js/u, "HTML must load fs_workspace_store.js.");
+  assert.match(htmlSource, /\/static\/js\/mp4_audio_utils\.js/u, "HTML must load mp4_audio_utils.js.");
+  assert.match(htmlSource, /\/static\/js\/wasm_media_fallback\.js/u, "HTML must load wasm_media_fallback.js.");
   assert.match(htmlSource, /\/static\/js\/browser_audio_extractor\.js/u, "HTML must load browser_audio_extractor.js.");
   assert.match(htmlSource, /\/static\/js\/local_renders_store\.js/u, "HTML must load local_renders_store.js.");
   assert.match(htmlSource, /\/static\/js\/canvas_compositor\.js/u, "HTML must load canvas_compositor.js.");
@@ -56,11 +64,13 @@ function testLegacyRemovalAndDomParity() {
   assert.doesNotMatch(htmlSource, /project\.js/u, "HTML must not reference legacy project.js.");
   assert.doesNotMatch(htmlSource, /simple-workspace/u, "HTML must not contain legacy simple-workspace.");
 
-  // Script load order check: vendor -> runtime -> fs_store -> browser_audio_extractor -> local_renders_store -> compositor -> browser_renderer -> studio_flow
+  // Script load order check: vendor -> runtime -> fs_store -> mp4_audio_utils -> wasm_media_fallback -> browser_audio_extractor -> local_renders_store -> compositor -> browser_renderer -> studio_flow
   const idxMp4Box = htmlSource.indexOf("vendor/mp4box.all.min.js");
   const idxMp4Mux = htmlSource.indexOf("vendor/mp4-muxer.js");
   const idxRuntime = htmlSource.indexOf("runtime_adapter.js");
   const idxFsStore = htmlSource.indexOf("fs_workspace_store.js");
+  const idxMp4Audio = htmlSource.indexOf("mp4_audio_utils.js");
+  const idxWasm = htmlSource.indexOf("wasm_media_fallback.js");
   const idxAudioExt = htmlSource.indexOf("browser_audio_extractor.js");
   const idxStore = htmlSource.indexOf("local_renders_store.js");
   const idxComp = htmlSource.indexOf("canvas_compositor.js");
@@ -68,9 +78,9 @@ function testLegacyRemovalAndDomParity() {
   const idxStudio = htmlSource.indexOf("studio_flow.js");
   assert.ok(
     idxMp4Box < idxRuntime && idxMp4Mux < idxRuntime && idxRuntime < idxFsStore
-      && idxFsStore < idxAudioExt && idxAudioExt < idxStore
-      && idxStore < idxComp && idxComp < idxRend && idxRend < idxStudio,
-    "Frontend scripts must load in dependency order: vendor -> runtime_adapter -> fs_workspace_store -> browser_audio_extractor -> local_renders_store -> compositor -> browser_renderer -> studio_flow.",
+      && idxFsStore < idxMp4Audio && idxMp4Audio < idxWasm && idxWasm < idxAudioExt
+      && idxAudioExt < idxStore && idxStore < idxComp && idxComp < idxRend && idxRend < idxStudio,
+    "Frontend scripts must load in dependency order: vendor -> runtime_adapter -> fs_workspace_store -> mp4_audio_utils -> wasm_media_fallback -> browser_audio_extractor -> local_renders_store -> compositor -> browser_renderer -> studio_flow.",
   );
 
   // Boot loader + review audio element + home hidden by default to prevent F5 flash
@@ -86,7 +96,7 @@ function testLegacyRemovalAndDomParity() {
 
   const htmlIdSet = new Set(htmlIds);
   const jsIds = new Set();
-  for (const src of [runtimeSource, fsStoreSource, audioExtSource, localStoreSource, compositorSource, rendererSource, jsSource]) {
+  for (const src of [runtimeSource, fsStoreSource, mp4AudioSource, wasmFallbackSource, audioExtSource, localStoreSource, compositorSource, rendererSource, jsSource]) {
     for (const m of src.matchAll(/\$\("([^"]+)"\)/gu)) jsIds.add(m[1]);
     for (const m of src.matchAll(/getElementById\("([^"]+)"\)/gu)) jsIds.add(m[1]);
   }
@@ -764,7 +774,7 @@ async function testOrderedApprovalsAndArchitectureGuards() {
   // Additive WebCodecs Browser Rendering + Server FFmpeg fallback
   assert.match(jsSource, /window\.ClipFlowBrowserRenderer/u, "studio_flow.js must connect to ClipFlowBrowserRenderer.");
   assert.match(jsSource, /renderVideoInBrowser\(/u, "Step 7 must invoke browser WebCodecs renderer.");
-  assert.match(jsSource, /if \(err && err\.unsupported\)[\s\S]{0,240}runServerFfmpegRender\(/u, "Unsupported browser render must auto-fallback to Server FFmpeg.");
+  assert.match(jsSource, /if \(err && err\.unsupported\)[\s\S]{0,1500}runServerFfmpegRender\(/u, "Unsupported browser render must auto-fallback to Server FFmpeg.");
   assert.match(rendererSource, /frame\.close\(\)/u, "Browser renderer must close every decoded VideoFrame.");
   assert.match(rendererSource, /encodeQueueSize/u, "Browser renderer must apply queue backpressure.");
   assert.match(rendererSource, /isCanvasFrameAllBlack/u, "Browser renderer must run black-frame pixel sanity check.");
@@ -1249,6 +1259,15 @@ function testWebVercelStudioFlowGuards() {
   assert.match(jsSource, /youtube_shorts/u, "Preview must support YouTube Shorts overlay.");
   assert.match(jsSource, /tiktok/u, "Preview must support TikTok overlay.");
   assert.match(jsSource, /flow-preview-ov/u, "Preview overlays must render inside preview-only DOM container.");
+
+  // Universal video format support & lazy ffmpeg.wasm fallback wiring
+  assert.match(jsSource, /window\.ClipFlowWasmFallback/u, "studio_flow.js must integrate window.ClipFlowWasmFallback.");
+  assert.match(jsSource, /preparePlayableMp4WithWasm\(/u, "studio_flow.js must support lazy WASM remux/convert for non-MP4 files.");
+  assert.match(jsSource, /\.mkv,\.webm,\.avi/u, "Web file picker must accept universal video extensions (.mkv, .webm, .avi, .mxf, ...).");
+  assert.match(rendererSource, /window\.ClipFlowMp4Audio/u, "browser_renderer.js must share ClipFlowMp4Audio for Premiere MP4/MOV decoding.");
+  assert.match(rendererSource, /decodeAacSamplesViaAdtsStreaming/u, "browser_renderer.js must include Level 2 ADTS streaming audio fallback.");
+  const vercelRaw = fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8");
+  assert.doesNotMatch(vercelRaw, /Cross-Origin-Embedder-Policy/i, "Single-thread ffmpeg.wasm must NOT require global COEP header on vercel.json.");
 
   // Item 7: Trilingual (AR|IT|EN) + Dark/Light Mode with anti-flash inline script
   assert.match(htmlSource, /id="flow-lang-en"/u, "Topbar must include EN language button.");
