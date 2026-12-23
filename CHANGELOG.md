@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-23 (`web-vercel` — Fix Critico `EncodedAudioChunk` / `releaseUsedSamples`, Fallback Lettura Diretta `File`, Diagnostica `L1|L2|L3` & Blob Worker `ffmpeg.wasm`)
+
+- **1. Causa radice risolta (`mp4box.releaseUsedSamples` in-place mutation):**
+  - `ISOFile.prototype.releaseSample` in `mp4box.all.min.js` imposta `e.data = null` **in-place** sui riferimenti dei sample passati in `onSamples`, causando `Failed to construct 'EncodedAudioChunk': The provided value is not of type 'ArrayBuffer or ArrayBufferView'` su file Premiere perfettamente validi (`mp4a.40.2`, `48000Hz`, `2ch`, `esds=1190`) e saltando anche Livello 2 (ADTS).
+  - Risolto in [mp4_audio_utils.js](file:///c:/Users/mekha/Documents/ClipFlow/frontend/static/js/mp4_audio_utils.js), [browser_audio_extractor.js](file:///c:/Users/mekha/Documents/ClipFlow/frontend/static/js/browser_audio_extractor.js) e [browser_renderer.js](file:///c:/Users/mekha/Documents/ClipFlow/frontend/static/js/browser_renderer.js) tramite `detachMp4Sample(s)` + `toValidByteView(raw)` prima di invocare `mp4box.releaseUsedSamples(id, last.number + 1)` (sia su audio sia su video).
+- **2. Fallback lettura diretta da `File` & Diagnostica separata `L1 | L2 | L3`:**
+  - Aggiunto `resolveSampleBytesRange(fileOrBlob, samples, start, count)`: se `sample.data` manca ma `offset`/`size` sono validi, raggruppa e legge i byte direttamente dal `File` originale (`file.slice` `<= 4 MB`, gap merge `<= 64 KB`) sia per Livello 1 (`EncodedAudioChunk`/`EncodedVideoChunk`) sia per Livello 2 (ADTS `decodeAudioData`).
+  - Aggiunta validazione rigorosa `data instanceof Uint8Array && data.byteLength > 0` prima di ogni `new EncodedAudioChunk` / `new EncodedVideoChunk` con `describeInvalidSample` (`typeof`, `offset`, `size`, `number`, `keys`) e report diagnostico separato **`L1=... | L2=... | L3=...`**.
+- **3. Fix Cross-Origin Worker per Livello 3 (`wasm_media_fallback.js`):**
+  - Scarica `814.ffmpeg.js` in same-origin `Blob` URL passandolo come `classWorkerURL` a `ffmpeg.load({ classWorkerURL, coreURL, wasmURL })` per evitare `SecurityError` cross-origin Worker su CDN/Vercel senza aggiungere COOP/COEP globali.
+- **4. Test & Verifiche (`tests/test_web_audio_chunking.js`, `tests/test_frontend_sync.js`):**
+  - Aggiunti test per `sample.data === undefined` con hydration da `File` (Livello 1 + Livello 2 ADTS), `byteOffset > 0`, dati invalidi (`null`, plain object, `Uint8Array(0)`) con diagnostica `L1|L2|L3`, e parità bit-esatta con `mdat` su MP4 reale non-Fast-Start (`moov`-at-end) con `MP4Box` + `releaseUsedSamples`.
+
 ## 2026-12-23 (`web-vercel` — Fix Audio Adobe Premiere Pro `mp4a.40.2`, Scanner `moov`-at-end, Fallback ADTS Streaming & Supporto Multi-Formato Lazy `ffmpeg.wasm` WORKERFS)
 
 - **1. Diagnostica reale & Helper condiviso Livello 1 (`frontend/static/js/mp4_audio_utils.js`, `browser_audio_extractor.js`, `browser_renderer.js`):**

@@ -25,11 +25,13 @@
     {
       name: "jsdelivr",
       ffmpegScript: `https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@${FFMPEG_VERSION}/dist/umd/ffmpeg.js`,
+      ffmpegWorker: `https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@${FFMPEG_VERSION}/dist/umd/814.ffmpeg.js`,
       coreBase: `https://cdn.jsdelivr.net/npm/@ffmpeg/core@${CORE_VERSION}/dist/umd`,
     },
     {
       name: "unpkg",
       ffmpegScript: `https://unpkg.com/@ffmpeg/ffmpeg@${FFMPEG_VERSION}/dist/umd/ffmpeg.js`,
+      ffmpegWorker: `https://unpkg.com/@ffmpeg/ffmpeg@${FFMPEG_VERSION}/dist/umd/814.ffmpeg.js`,
       coreBase: `https://unpkg.com/@ffmpeg/core@${CORE_VERSION}/dist/umd`,
     },
   ];
@@ -165,6 +167,7 @@
         {
           name: "local-vendor",
           ffmpegScript: `${customBase}/ffmpeg.js`,
+          ffmpegWorker: `${customBase}/814.ffmpeg.js`,
           coreBase: customBase,
         },
         ...CDN_MIRRORS,
@@ -196,6 +199,7 @@
       const mirrors = getConfiguredMirrors();
       let lastErr = null;
       for (const mirror of mirrors) {
+        let workerUrl = null;
         let coreUrl = null;
         let wasmUrl = null;
         try {
@@ -206,15 +210,28 @@
           if (typeof FFmpegCtor !== "function") {
             throw new Error("FFmpegWASM.FFmpeg constructor missing after script load.");
           }
+          // Convert worker, core, and wasm into same-origin Blob URLs so cross-origin CDN
+          // Workers are NEVER blocked by browser Same-Origin Policy (zero COOP/COEP needed!).
+          if (mirror.ffmpegWorker) {
+            workerUrl = await fetchAsBlobUrl(mirror.ffmpegWorker, "text/javascript");
+          }
           coreUrl = await fetchAsBlobUrl(`${mirror.coreBase}/ffmpeg-core.js`, "text/javascript");
           wasmUrl = await fetchAsBlobUrl(`${mirror.coreBase}/ffmpeg-core.wasm`, "application/wasm");
 
           const ffmpeg = new FFmpegCtor();
-          await ffmpeg.load({ coreURL: coreUrl, wasmURL: wasmUrl });
+          await ffmpeg.load({
+            ...(workerUrl ? { classWorkerURL: workerUrl } : {}),
+            coreURL: coreUrl,
+            wasmURL: wasmUrl,
+          });
           loadedFfmpeg = ffmpeg;
           return ffmpeg;
         } catch (err) {
           lastErr = err;
+          if (typeof console !== "undefined" && typeof console.warn === "function") {
+            console.warn(`[ClipFlowWasmFallback] Mirror '${mirror.name}' failed:`, err?.message || err);
+          }
+          if (workerUrl) { try { URL.revokeObjectURL(workerUrl); } catch { /* ignore */ } }
           if (coreUrl) { try { URL.revokeObjectURL(coreUrl); } catch { /* ignore */ } }
           if (wasmUrl) { try { URL.revokeObjectURL(wasmUrl); } catch { /* ignore */ } }
         }

@@ -24,3 +24,5 @@ public/
 Thumbs.db
 .vercel
 .env*
+
+.env.local

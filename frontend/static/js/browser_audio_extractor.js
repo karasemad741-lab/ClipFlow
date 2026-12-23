@@ -167,11 +167,27 @@
 
     mp4box.onSamples = (id, _user, batch) => {
       if (audioTrack && id !== audioTrack.id) return;
-      for (const s of batch) samples.push(s);
+      for (const s of batch) {
+        // CRITICAL: Detach sample into an owned copy BEFORE releaseUsedSamples mutates s.data = null!
+        const detached = helper && typeof helper.detachMp4Sample === "function"
+          ? helper.detachMp4Sample(s)
+          : {
+              number: s.number,
+              cts: s.cts,
+              duration: s.duration,
+              is_sync: s.is_sync,
+              offset: s.offset,
+              size: s.size,
+              data: s.data && ArrayBuffer.isView(s.data) && s.data.byteLength > 0
+                ? new Uint8Array(s.data.buffer, s.data.byteOffset, s.data.byteLength).slice()
+                : (s.data instanceof ArrayBuffer && s.data.byteLength > 0 ? new Uint8Array(s.data).slice() : null),
+            };
+        if (detached) samples.push(detached);
+      }
       if (typeof mp4box.releaseUsedSamples === "function" && batch.length > 0) {
         const last = batch[batch.length - 1];
         if (last && typeof last.number === "number") {
-          try { mp4box.releaseUsedSamples(id, last.number); } catch { /* ignore */ }
+          try { mp4box.releaseUsedSamples(id, last.number + 1); } catch { /* ignore */ }
         }
       }
       if (audioTrack && audioTrack.nb_samples > 0 && samples.length >= audioTrack.nb_samples) {
@@ -994,6 +1010,22 @@
       }
     }
 
+    const diagnostics = (probe && probe.diagnostics) || {
+      trackId: demuxed.track?.id ?? null,
+      rawCodec: codecLabel,
+      headerSampleRate: demuxed.sampleRate,
+      headerChannels: demuxed.numberOfChannels,
+      hasDescription: Boolean(demuxed.description),
+      descriptionLength: demuxed.description ? demuxed.description.byteLength : 0,
+      descriptionHex: helper ? helper.bytesToHex(demuxed.description) : "n/a",
+    };
+
+    if (!probe || !probe.supported || !probe.config) {
+      diagnostics.l1Error = typeof window.AudioDecoder !== "function"
+        ? "WebCodecs AudioDecoder unavailable"
+        : `isConfigSupported=false (${codecLabel})`;
+    }
+
     // ---------- LEVEL 1: Native WebCodecs AudioDecoder (Premiere Pro MP4/MOV/M4V) ----------
     if (probe && probe.supported && probe.config) {
       const { sampleRate: outRate, chunker } = await openBestWhisperChunker({
@@ -1037,12 +1069,13 @@
         },
         error: (err) => {
           const errStr = String(err?.message || err || "AudioDecoder error");
-          if (probe.diagnostics) probe.diagnostics.decoderError = errStr;
+          diagnostics.decoderError = errStr;
+          diagnostics.l1Error = errStr;
           fatalError = fatalError || new AudioExtractError(errStr, {
             code: "decoder_error",
             codec: codecLabel,
             unsupported: true,
-            diagnostics: probe.diagnostics,
+            diagnostics,
           });
         },
       });
@@ -1053,30 +1086,57 @@
         const samples = demuxed.samples;
         const timescale = demuxed.timescale;
         const totalSamples = samples.length;
+        const BATCH_WINDOW = 256;
 
         emit(22, "transcoding", { totalSamples, engine: "webcodecs" });
-        for (let i = 0; i < totalSamples; i += 1) {
+        for (let start = 0; start < totalSamples; start += BATCH_WINDOW) {
           checkAborted(abortSignal);
           if (fatalError) throw fatalError;
-          while (decoder.decodeQueueSize > 16 || pendingDecoded > 16) {
+          const count = Math.min(BATCH_WINDOW, totalSamples - start);
+          const resolvedBytes = helper && typeof helper.resolveSampleBytesRange === "function"
+            ? await helper.resolveSampleBytesRange(fileOrBlob, samples, start, count, { signal: abortSignal })
+            : samples.slice(start, start + count).map((s) => (
+                s && s.data && ArrayBuffer.isView(s.data) && s.data.byteLength > 0
+                  ? new Uint8Array(s.data.buffer, s.data.byteOffset, s.data.byteLength).slice()
+                  : null
+              ));
+
+          for (let j = 0; j < count; j += 1) {
+            const i = start + j;
             checkAborted(abortSignal);
             if (fatalError) throw fatalError;
-            await sleep(4);
-          }
-          const s = samples[i];
-          const encChunk = new window.EncodedAudioChunk({
-            type: s.is_sync === false ? "delta" : "key",
-            timestamp: Math.round(((s.cts || 0) / timescale) * 1e6),
-            duration: Math.round(((s.duration || 0) / timescale) * 1e6),
-            data: s.data,
-          });
-          decoder.decode(encChunk);
-          // Only release earlier packets once WebCodecs actually starts outputting frames,
-          // so a frame-0 runtime AudioDecoder.onerror can still fall through cleanly to Level 2 ADTS!
-          if (decodedFrames > 0) samples[i] = null;
+            while (decoder.decodeQueueSize > 16 || pendingDecoded > 16) {
+              checkAborted(abortSignal);
+              if (fatalError) throw fatalError;
+              await sleep(4);
+            }
+            const s = samples[i];
+            const chunkData = resolvedBytes[j];
+            resolvedBytes[j] = null;
+            if (!(chunkData instanceof Uint8Array) || chunkData.byteLength <= 0) {
+              const info = helper && typeof helper.describeInvalidSample === "function"
+                ? helper.describeInvalidSample(s, i)
+                : `sample[${i}] invalid data (typeof=${typeof s?.data}, offset=${s?.offset}, size=${s?.size}, number=${s?.number})`;
+              throw new AudioExtractError(info, {
+                code: "invalid_sample_data",
+                codec: codecLabel,
+                unsupported: true,
+                diagnostics,
+              });
+            }
+            const encChunk = new window.EncodedAudioChunk({
+              type: s.is_sync === false ? "delta" : "key",
+              timestamp: Math.round(((s.cts || 0) / timescale) * 1e6),
+              duration: Math.round(((s.duration || 0) / timescale) * 1e6),
+              data: chunkData,
+            });
+            decoder.decode(encChunk);
+            // Release compressed bytes once WebCodecs is actively outputting frames, keeping offset/size intact for L2!
+            if (decodedFrames > 0 && s) s.data = null;
 
-          if (i === 0 || i % 120 === 0 || i + 1 === totalSamples) {
-            emit(22 + ((i + 1) / totalSamples) * 70, "transcoding");
+            if (i === 0 || i % 120 === 0 || i + 1 === totalSamples) {
+              emit(22 + ((i + 1) / totalSamples) * 70, "transcoding");
+            }
           }
         }
 
@@ -1101,11 +1161,10 @@
         return result;
       } catch (err) {
         if (err && err.aborted) throw err;
+        diagnostics.l1Error = String(err?.message || err);
+        if (!diagnostics.decoderError) diagnostics.decoderError = diagnostics.l1Error;
         if (typeof console !== "undefined" && typeof console.warn === "function") {
-          console.warn("[ClipFlowAudioExtractor] Level 1 WebCodecs failed, trying Level 2 ADTS / Level 3 WASM:", err?.message || err, probe.diagnostics);
-        }
-        if (probe.diagnostics && !probe.diagnostics.decoderError) {
-          probe.diagnostics.decoderError = String(err?.message || err);
+          console.warn("[ClipFlowAudioExtractor] Level 1 WebCodecs failed, trying Level 2 ADTS / Level 3 WASM:", diagnostics.l1Error, diagnostics);
         }
       } finally {
         try { await decodeChain; } catch { /* ignore */ }
@@ -1119,17 +1178,26 @@
     }
 
     // ---------- LEVEL 2: Streaming Audio-Only 7-Byte ADTS -> decodeAudioData (0 KB extra, NO 120 MB cap!) ----------
-    const hasAdtsSamples = Boolean(
+    const hasReadableAdtsSamples = Boolean(
       demuxed
       && Array.isArray(demuxed.samples)
       && demuxed.samples.length > 0
-      && demuxed.samples.every((s) => s && s.data),
+      && demuxed.samples.some((s) => (
+        (helper && helper.toValidByteView(s?.data))
+        || (helper && helper.canHydrateSampleFromFile(s, fileOrBlob))
+      )),
     );
     const hasWebAudioDecode = typeof window.OfflineAudioContext === "function"
       || typeof window.AudioContext === "function"
       || typeof window.webkitOfflineAudioContext === "function";
 
-    if (isAac && hasAdtsSamples && hasWebAudioDecode && helper && typeof helper.decodeAacSamplesViaAdtsStreaming === "function") {
+    if (!isAac) {
+      diagnostics.l2Error = `skipped (non-AAC: ${codecLabel})`;
+    } else if (!hasReadableAdtsSamples) {
+      diagnostics.l2Error = `no readable AAC sample bytes (${helper ? helper.describeInvalidSample(demuxed?.samples?.[0], 0) : "empty"})`;
+    } else if (!hasWebAudioDecode) {
+      diagnostics.l2Error = "Web Audio decodeAudioData unavailable";
+    } else if (helper && typeof helper.decodeAacSamplesViaAdtsStreaming === "function") {
       if (typeof console !== "undefined" && typeof console.info === "function") {
         console.info("[ClipFlowAudioExtractor] Falling back to Level 2 streaming ADTS -> decodeAudioData()");
       }
@@ -1147,6 +1215,7 @@
         emit(22, "adts_fallback", { engine: "adts-webaudio" });
         await helper.decodeAacSamplesViaAdtsStreaming({
           samples: demuxed.samples,
+          fileOrBlob,
           timescale: demuxed.timescale,
           sampleRate: demuxed.asc?.sampleRate || demuxed.sampleRate,
           channels: demuxed.asc?.numberOfChannels || demuxed.numberOfChannels,
@@ -1176,11 +1245,10 @@
         return result;
       } catch (adtsErr) {
         if (adtsErr && adtsErr.aborted) throw adtsErr;
+        diagnostics.l2Error = String(adtsErr?.message || adtsErr);
+        diagnostics.adtsError = diagnostics.l2Error;
         if (typeof console !== "undefined" && typeof console.warn === "function") {
-          console.warn("[ClipFlowAudioExtractor] Level 2 ADTS fallback failed:", adtsErr?.message || adtsErr);
-        }
-        if (probe?.diagnostics) {
-          probe.diagnostics.adtsError = String(adtsErr?.message || adtsErr);
+          console.warn("[ClipFlowAudioExtractor] Level 2 ADTS fallback failed:", diagnostics.l2Error);
         }
       } finally {
         chunker.close();
@@ -1199,7 +1267,11 @@
     }
 
     // ---------- LEVEL 3: Lazy Single-Thread ffmpeg.wasm (WORKERFS) ----------
-    if (allowWasmFallback && wasm && typeof wasm.extractWhisperChunksWithWasm === "function") {
+    if (!allowWasmFallback) {
+      diagnostics.l3Error = "disabled";
+    } else if (!wasm || typeof wasm.extractWhisperChunksWithWasm !== "function") {
+      diagnostics.l3Error = "wasm module unavailable";
+    } else {
       try {
         return await wasm.extractWhisperChunksWithWasm(fileOrBlob, {
           maxChunkBytes,
@@ -1213,20 +1285,24 @@
         });
       } catch (wasmErr) {
         if (wasmErr && wasmErr.aborted) throw wasmErr;
-        if (probe?.diagnostics) probe.diagnostics.wasmError = String(wasmErr?.message || wasmErr);
+        diagnostics.l3Error = String(wasmErr?.message || wasmErr);
+        diagnostics.wasmError = diagnostics.l3Error;
+        if (typeof console !== "undefined" && typeof console.warn === "function") {
+          console.warn("[ClipFlowAudioExtractor] Level 3 ffmpeg.wasm fallback failed:", diagnostics.l3Error);
+        }
       }
     }
 
-    const diagSummary = helper && probe?.diagnostics
-      ? helper.formatAudioDiagnosticSummary(probe.diagnostics, activeLang(lang))
-      : "";
+    const diagSummary = helper
+      ? helper.formatAudioDiagnosticSummary(diagnostics, activeLang(lang))
+      : `L1=${diagnostics.l1Error || "?"} | L2=${diagnostics.l2Error || "?"} | L3=${diagnostics.l3Error || "?"}`;
     throw new AudioExtractError(
       msg("unsupported_codec", codecLabel, diagSummary, lang),
       {
         code: "unsupported_codec",
         codec: codecLabel,
         unsupported: true,
-        diagnostics: probe?.diagnostics || null,
+        diagnostics,
       },
     );
   }

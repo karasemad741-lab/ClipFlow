@@ -25,21 +25,152 @@
     "moof", "mfra", "sidx", "styp", "pdin", "prft", "emsg", "junk", "pict",
   ]);
 
-  /* ---------- 1. Safe Binary Copy & Hex Helpers ---------- */
+  /* ---------- 1. Safe Binary Copy, Sample Validation & Batched File Fallback ---------- */
+  /**
+   * Accepts ONLY a non-empty ArrayBuffer or ArrayBufferView (rejecting undefined, null,
+   * plain objects, detached buffers, or 0-byte views) and returns an owned Uint8Array
+   * honoring byteOffset/byteLength. Returns null otherwise.
+   */
+  function toValidByteView(raw) {
+    if (!raw) return null;
+    try {
+      if (ArrayBuffer.isView(raw)) {
+        if (!raw.buffer || raw.byteLength <= 0) return null;
+        if (raw.buffer.byteLength < raw.byteOffset + raw.byteLength) return null;
+        return new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength).slice();
+      }
+      if (raw instanceof ArrayBuffer) {
+        if (raw.byteLength <= 0) return null;
+        return new Uint8Array(raw).slice();
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  }
+
   function toOwnedUint8Array(bufOrView) {
-    if (!bufOrView) return null;
-    if (ArrayBuffer.isView(bufOrView)) {
-      if (bufOrView.byteLength <= 0) return null;
-      return new Uint8Array(bufOrView.buffer, bufOrView.byteOffset, bufOrView.byteLength).slice();
-    }
-    if (bufOrView instanceof ArrayBuffer) {
-      if (bufOrView.byteLength <= 0) return null;
-      return new Uint8Array(bufOrView).slice();
-    }
+    const valid = toValidByteView(bufOrView);
+    if (valid) return valid;
     if (Array.isArray(bufOrView) && bufOrView.length > 0) {
       return new Uint8Array(bufOrView);
     }
     return null;
+  }
+
+  /**
+   * Detaches an MP4Box sample object onto a fresh plain object with an owned Uint8Array `data`
+   * BEFORE mp4box.releaseUsedSamples() mutates the internal sample's `.data = null`!
+   */
+  function detachMp4Sample(sample) {
+    if (!sample || typeof sample !== "object") return null;
+    return {
+      number: sample.number,
+      cts: sample.cts,
+      dts: sample.dts,
+      duration: sample.duration,
+      is_sync: sample.is_sync,
+      offset: sample.offset,
+      size: sample.size,
+      data: toValidByteView(sample.data),
+    };
+  }
+
+  function describeInvalidSample(sample, index = -1) {
+    const type = sample && typeof sample === "object" ? typeof sample.data : typeof sample;
+    const keys = sample && typeof sample === "object" ? Object.keys(sample).join(",") : "";
+    return `sample[${index}] invalid data (typeof=${type}, offset=${sample?.offset}, size=${sample?.size}, number=${sample?.number}, keys=[${keys}])`;
+  }
+
+  function canHydrateSampleFromFile(sample, fileOrBlob) {
+    return Boolean(
+      fileOrBlob
+      && typeof fileOrBlob.slice === "function"
+      && sample
+      && Number.isFinite(Number(sample.offset))
+      && Number(sample.offset) >= 0
+      && Number.isFinite(Number(sample.size))
+      && Number(sample.size) > 0,
+    );
+  }
+
+  /**
+   * Resolves valid Uint8Array bytes for `samples[startIdx .. startIdx + count - 1]`.
+   * Uses `toValidByteView(sample.data)` when present; for any sample whose `data` is missing
+   * but `offset`/`size` are valid, merges contiguous/nearby byte ranges (<= 64 KB gap,
+   * <= 4 MB per slice) and reads them directly from the original File/Blob with flat RAM.
+   */
+  async function resolveSampleBytesRange(fileOrBlob, samples, startIdx, count, {
+    maxReadChunkBytes = 4 * 1024 * 1024,
+    mergeGapBytes = 64 * 1024,
+    signal = null,
+  } = {}) {
+    const total = Math.max(0, Math.min(count, samples.length - startIdx));
+    const result = new Array(total).fill(null);
+    const missing = [];
+
+    for (let i = 0; i < total; i += 1) {
+      const s = samples[startIdx + i];
+      const existing = toValidByteView(s?.data);
+      if (existing) {
+        result[i] = existing;
+      } else if (canHydrateSampleFromFile(s, fileOrBlob)) {
+        missing.push({
+          localIdx: i,
+          offset: Number(s.offset),
+          size: Number(s.size),
+        });
+      }
+    }
+
+    if (missing.length === 0) return result;
+
+    // Sort by file offset and coalesce nearby samples into bounded <= 4 MB File.slice() reads
+    missing.sort((a, b) => a.offset - b.offset);
+    const maxChunk = Math.max(256 * 1024, Number(maxReadChunkBytes) || 4 * 1024 * 1024);
+    const gapCap = Math.max(0, Number(mergeGapBytes) || 64 * 1024);
+    const fileSize = Number(fileOrBlob.size || Infinity);
+
+    let cursor = 0;
+    while (cursor < missing.length) {
+      if (signal && signal.aborted) {
+        const abortErr = new Error("Aborted");
+        abortErr.aborted = true;
+        throw abortErr;
+      }
+      const runStart = missing[cursor].offset;
+      let runEnd = missing[cursor].offset + missing[cursor].size;
+      const runItems = [missing[cursor]];
+      cursor += 1;
+
+      while (cursor < missing.length) {
+        const next = missing[cursor];
+        const nextEnd = next.offset + next.size;
+        const proposedEnd = Math.max(runEnd, nextEnd);
+        if (next.offset - runEnd <= gapCap && proposedEnd - runStart <= maxChunk) {
+          runEnd = proposedEnd;
+          runItems.push(next);
+          cursor += 1;
+        } else {
+          break;
+        }
+      }
+
+      const clampedEnd = Math.min(fileSize, runEnd);
+      if (clampedEnd <= runStart) continue;
+      const ab = await fileOrBlob.slice(runStart, clampedEnd).arrayBuffer();
+      const bufView = new Uint8Array(ab);
+
+      for (const item of runItems) {
+        const relStart = item.offset - runStart;
+        const relEnd = relStart + item.size;
+        if (relStart >= 0 && relEnd <= bufView.byteLength && item.size > 0) {
+          result[item.localIdx] = bufView.slice(relStart, relEnd);
+        }
+      }
+    }
+
+    return result;
   }
 
   function bytesToHex(bytes, maxLen = 16) {
@@ -564,8 +695,20 @@
     const sr = diag.ascSampleRate || diag.headerSampleRate || "?";
     const ch = diag.ascChannels || diag.headerChannels || "?";
     const descState = diag.hasDescription ? `${diag.descriptionLength}B (${diag.descriptionHex})` : "none";
-    const errPart = diag.decoderError ? ` | err=${diag.decoderError}` : "";
-    const detail = `track=#${diag.trackId ?? "?"}, codec=${diag.rawCodec || "?"}, ${sr}Hz, ${ch}ch, esds=${descState}${errPart}`;
+    const parts = [
+      `track=#${diag.trackId ?? "?"}`,
+      `codec=${diag.rawCodec || "?"}`,
+      `${sr}Hz`,
+      `${ch}ch`,
+      `esds=${descState}`,
+    ];
+    const l1 = diag.l1Error || diag.decoderError;
+    const l2 = diag.l2Error || diag.adtsError;
+    const l3 = diag.l3Error || diag.wasmError;
+    if (l1) parts.push(`L1=${l1}`);
+    if (l2) parts.push(`L2=${l2}`);
+    if (l3) parts.push(`L3=${l3}`);
+    const detail = parts.join(" | ");
     if (lang === "ar") return `تفاصيل تقنية: ${detail}`;
     if (lang === "en") return `Technical details: ${detail}`;
     return `Dettagli tecnici: ${detail}`;
@@ -766,7 +909,7 @@
 
       while (cursor < samples.length) {
         const s = samples[cursor];
-        const raw = s && s.data ? toOwnedUint8Array(s.data) : null;
+        const raw = toValidByteView(s?.data);
         const durSec = Math.max(0, (Number(s?.duration) || 1024) / ts);
         if (raw && raw.byteLength > 0) {
           const alreadyAdts = hasAdtsSyncword(raw);
@@ -784,8 +927,7 @@
       let count = 0;
       for (let i = blockStartIdx; i < cursor; i += 1) {
         const s = samples[i];
-        if (!s || !s.data) continue;
-        const raw = toOwnedUint8Array(s.data);
+        const raw = toValidByteView(s?.data);
         if (!raw || raw.byteLength <= 0) continue;
         if (!hasAdtsSyncword(raw)) {
           const hdr = buildAdtsHeader(raw.byteLength, { profile, sampleRate, channels });
@@ -811,9 +953,12 @@
   /**
    * Streams raw AAC samples through 7-byte ADTS blocks -> `OfflineAudioContext.decodeAudioData()`,
    * invoking `onBlockDecoded(audioBuffer, meta)` and immediately freeing each block from memory.
+   * When `sample.data` is absent but `sample.offset`/`sample.size` are valid, transparently reads
+   * sample bytes in bounded chunks directly from `fileOrBlob`!
    */
   async function decodeAacSamplesViaAdtsStreaming({
     samples,
+    fileOrBlob = null,
     timescale = 48000,
     sampleRate = 48000,
     channels = 2,
@@ -828,43 +973,87 @@
     if (!OfflineCtx && !AudioCtx) {
       throw new Error("Web Audio API decodeAudioData non disponibile nel browser.");
     }
-    const blocks = wrapAacSamplesToAdtsBlocks(samples, {
-      timescale,
-      sampleRate,
-      channels,
-      profile,
-      blockDurationSeconds,
-    });
-    if (blocks.length === 0) {
+    if (!Array.isArray(samples) || samples.length === 0) {
       throw new Error("Nessun sample AAC valido da incapsulare in ADTS.");
+    }
+
+    // Partition sample indices into bounded ~90 s time windows (flat RAM even when reading from File)
+    const ts = Math.max(1, Number(timescale) || Number(sampleRate) || 48000);
+    const maxBlockDur = Math.max(10, Number(blockDurationSeconds) || 90);
+    const windows = [];
+    let cursor = 0;
+    while (cursor < samples.length) {
+      const startIdx = cursor;
+      let durSec = 0;
+      let estBytes = 0;
+      const startSec = (Number(samples[cursor]?.cts) || 0) / ts;
+      let endSec = startSec;
+      while (cursor < samples.length) {
+        const s = samples[cursor];
+        const d = Math.max(0, (Number(s?.duration) || 1024) / ts);
+        const sz = Number(s?.data?.byteLength || s?.size || 0);
+        durSec += d;
+        estBytes += sz + 7;
+        endSec = ((Number(s?.cts) || 0) / ts) + d;
+        cursor += 1;
+        if (durSec >= maxBlockDur || estBytes >= 3 * 1024 * 1024) break;
+      }
+      windows.push({ startIdx, count: cursor - startIdx, startSec, endSec });
     }
 
     const decodeCtx = OfflineCtx
       ? new OfflineCtx(Math.max(1, Math.min(2, Number(channels) || 2)), 1, Math.max(8000, Number(sampleRate) || 48000))
       : new AudioCtx();
 
+    let decodedBlocks = 0;
     try {
-      for (let i = 0; i < blocks.length; i += 1) {
+      for (let i = 0; i < windows.length; i += 1) {
         if (signal && signal.aborted) {
           const abortErr = new Error("Aborted");
           abortErr.aborted = true;
           throw abortErr;
         }
-        const blk = blocks[i];
-        const adtsBuf = blk.bytes.buffer.slice(blk.bytes.byteOffset, blk.bytes.byteOffset + blk.bytes.byteLength);
-        blk.bytes = null; // free ADTS Uint8Array copy immediately
+        const win = windows[i];
+        const resolvedBytes = await resolveSampleBytesRange(fileOrBlob, samples, win.startIdx, win.count, { signal });
+        let totalAdtsBytes = 0;
+        for (let j = 0; j < resolvedBytes.length; j += 1) {
+          const raw = resolvedBytes[j];
+          if (!raw || raw.byteLength <= 0) continue;
+          totalAdtsBytes += hasAdtsSyncword(raw) ? raw.byteLength : (raw.byteLength + 7);
+        }
+        if (totalAdtsBytes <= 0) continue;
+
+        const out = new Uint8Array(totalAdtsBytes);
+        let writeOff = 0;
+        for (let j = 0; j < resolvedBytes.length; j += 1) {
+          const raw = resolvedBytes[j];
+          if (!raw || raw.byteLength <= 0) continue;
+          if (!hasAdtsSyncword(raw)) {
+            const hdr = buildAdtsHeader(raw.byteLength, { profile, sampleRate, channels });
+            out.set(hdr, writeOff);
+            writeOff += 7;
+          }
+          out.set(raw, writeOff);
+          writeOff += raw.byteLength;
+          resolvedBytes[j] = null;
+        }
+
+        const adtsBuf = out.buffer.slice(out.byteOffset, out.byteOffset + writeOff);
         let audioBuffer = await decodeCtx.decodeAudioData(adtsBuf);
+        decodedBlocks += 1;
         if (typeof onBlockDecoded === "function") {
           await onBlockDecoded(audioBuffer, {
             blockIndex: i,
-            totalBlocks: blocks.length,
-            startSec: blk.startSec,
-            endSec: blk.endSec,
+            totalBlocks: windows.length,
+            startSec: win.startSec,
+            endSec: win.endSec,
           });
         }
         audioBuffer = null;
-        blocks[i] = null;
-        if (onProgress) onProgress((i + 1) / blocks.length);
+        if (onProgress) onProgress((i + 1) / windows.length);
+      }
+      if (decodedBlocks === 0) {
+        throw new Error(`Nessun sample AAC con byte validi (${describeInvalidSample(samples[0], 0)}).`);
       }
     } finally {
       if (!OfflineCtx && decodeCtx && typeof decodeCtx.close === "function") {
@@ -988,7 +1177,12 @@
   window.ClipFlowMp4Audio = {
     AAC_SAMPLE_RATES,
     CHANNEL_CONFIG_TO_COUNT,
+    toValidByteView,
     toOwnedUint8Array,
+    detachMp4Sample,
+    describeInvalidSample,
+    canHydrateSampleFromFile,
+    resolveSampleBytesRange,
     bytesToHex,
     isAacCodec,
     parseEsdsBufferForDsi,

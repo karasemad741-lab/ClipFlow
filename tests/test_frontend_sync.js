@@ -1266,6 +1266,9 @@ function testWebVercelStudioFlowGuards() {
   assert.match(jsSource, /\.mkv,\.webm,\.avi/u, "Web file picker must accept universal video extensions (.mkv, .webm, .avi, .mxf, ...).");
   assert.match(rendererSource, /window\.ClipFlowMp4Audio/u, "browser_renderer.js must share ClipFlowMp4Audio for Premiere MP4/MOV decoding.");
   assert.match(rendererSource, /decodeAacSamplesViaAdtsStreaming/u, "browser_renderer.js must include Level 2 ADTS streaming audio fallback.");
+  assert.match(rendererSource, /detachSampleSafe\(/u, "browser_renderer.js must detach MP4Box samples BEFORE releaseUsedSamples.");
+  assert.match(rendererSource, /resolveSampleBytesRange\(/u, "browser_renderer.js must validate & hydrate sample bytes before EncodedAudioChunk/EncodedVideoChunk.");
+  assert.match(wasmFallbackSource, /classWorkerURL:/u, "wasm_media_fallback.js must pass same-origin Blob classWorkerURL to prevent cross-origin Worker blocks.");
   const vercelRaw = fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8");
   assert.doesNotMatch(vercelRaw, /Cross-Origin-Embedder-Policy/i, "Single-thread ffmpeg.wasm must NOT require global COEP header on vercel.json.");
 

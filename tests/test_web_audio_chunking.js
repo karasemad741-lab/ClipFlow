@@ -35,12 +35,17 @@ function buildSandbox({
 
   class FakeEncodedAudioChunk {
     constructor(opts) {
+      if (!opts || (!ArrayBuffer.isView(opts.data) && !(opts.data instanceof ArrayBuffer))) {
+        throw new TypeError(
+          "Failed to construct 'EncodedAudioChunk': Failed to read the 'data' property from 'EncodedAudioChunkInit': The provided value is not of type '([AllowShared] ArrayBuffer or [AllowShared] ArrayBufferView)'.",
+        );
+      }
       this.type = opts.type || "key";
       this.timestamp = Number(opts.timestamp) || 0;
       this.duration = Number(opts.duration) || 64000;
-      const bytes = opts.data instanceof Uint8Array
-        ? opts.data
-        : new Uint8Array(opts.data || packetBytes);
+      const bytes = ArrayBuffer.isView(opts.data)
+        ? new Uint8Array(opts.data.buffer, opts.data.byteOffset, opts.data.byteLength).slice()
+        : new Uint8Array(opts.data).slice();
       this._bytes = bytes;
       this.byteLength = bytes.byteLength;
     }
@@ -950,6 +955,260 @@ function testMultiChannel51Downmix() {
   assert.ok(stereo.left[0] > stereo.right[0], "5.1 stereo downmix must preserve L/R balance.");
 }
 
+/* ---------- 13. toValidByteView (byteOffset > 0, invalid inputs) & Direct File Hydration for L1 + L2 ---------- */
+async function testSampleDataValidationAndDirectFileFallback() {
+  const { mp4Audio } = buildSandbox();
+
+  // 1. toValidByteView with byteOffset > 0 must copy ONLY the exact sub-view, ignoring backing prefix
+  const backing = new Uint8Array(64).fill(0xee);
+  const payload = [0x21, 0x10, 0x05, 0xaa, 0xbb, 0xcc];
+  backing.set(payload, 19);
+  const subView = new Uint8Array(backing.buffer, 19, payload.length);
+  const owned = mp4Audio.toValidByteView(subView);
+  assert.ok(owned instanceof Uint8Array);
+  assert.equal(owned.byteOffset, 0);
+  assert.deepEqual([...owned], payload, "toValidByteView must honor byteOffset and byteLength.");
+
+  // 2. Invalid data types must return null cleanly without throwing
+  assert.equal(mp4Audio.toValidByteView(null), null);
+  assert.equal(mp4Audio.toValidByteView(undefined), null);
+  assert.equal(mp4Audio.toValidByteView({}), null);
+  assert.equal(mp4Audio.toValidByteView("not-bytes"), null);
+  assert.equal(mp4Audio.toValidByteView(new Uint8Array(0)), null);
+  assert.equal(mp4Audio.toValidByteView(new ArrayBuffer(0)), null);
+
+  // 3. sample.data === undefined with valid sample.offset & sample.size -> Level 1 reads directly from File!
+  const fileBytes = new Uint8Array(8192).fill(0x00);
+  const expectedFrames = [
+    { number: 0, cts: 0, duration: 1024, offset: 512, size: 16, bytes: new Uint8Array(16).fill(0xa1) },
+    { number: 1, cts: 1024, duration: 1024, offset: 528, size: 20, bytes: new Uint8Array(20).fill(0xb2) },
+    { number: 2, cts: 2048, duration: 1024, offset: 600, size: 12, bytes: new Uint8Array(12).fill(0xc3) },
+  ];
+  for (const f of expectedFrames) fileBytes.set(f.bytes, f.offset);
+
+  const decodedPayloadsL1 = [];
+  const mp4boxWithUndefinedData = () => {
+    let seen = 0;
+    const inst = {
+      onReady: null,
+      onSamples: null,
+      onError: null,
+      setExtractionOptions() {},
+      start() {},
+      releaseUsedSamples(id, upTo) {
+        // Simulate real MP4Box mutating batch sample objects in-place!
+        for (const s of inst._lastBatch || []) {
+          if (s.number < upTo) s.data = null;
+        }
+      },
+      getTrackById() { return null; },
+      appendBuffer(buf) {
+        seen += 1;
+        if (seen === 1 && inst.onReady) {
+          inst.onReady({
+            audioTracks: [{
+              id: 2,
+              codec: "mp4a.40.2",
+              nb_samples: 3,
+              timescale: 48000,
+              duration: 48000,
+              audio: { sample_rate: 48000, channel_count: 2 },
+            }],
+          });
+        }
+        if (seen === 1 && inst.onSamples) {
+          // Sample 0 has data=undefined (forces direct File.slice read!), Sample 1 has byteOffset>0, Sample 2 has data=null
+          const b1 = new Uint8Array(64).fill(0xff);
+          b1.set(expectedFrames[1].bytes, 11);
+          inst._lastBatch = [
+            { number: 0, cts: 0, duration: 1024, is_sync: true, offset: 512, size: 16, data: undefined },
+            { number: 1, cts: 1024, duration: 1024, is_sync: true, offset: 528, size: 20, data: new Uint8Array(b1.buffer, 11, 20) },
+            { number: 2, cts: 2048, duration: 1024, is_sync: true, offset: 600, size: 12, data: null },
+          ];
+          inst.onSamples(2, null, inst._lastBatch);
+        }
+        return buf.fileStart + buf.byteLength;
+      },
+      flush() {},
+    };
+    return inst;
+  };
+
+  const mockFile = {
+    name: "premiere-hydrated.mp4",
+    size: fileBytes.byteLength,
+    slice(start, end) {
+      const sub = fileBytes.subarray(start, end);
+      return { size: sub.byteLength, async arrayBuffer() { return sub.buffer.slice(sub.byteOffset, sub.byteOffset + sub.byteLength); } };
+    },
+  };
+
+  // Capture bytes fed to AudioDecoder.decode in Level 1
+  const sb1 = buildSandbox({ mp4boxFactory: mp4boxWithUndefinedData, packetBytes: 256 });
+  const origDecode = sb1.ext;
+  const resolvedCheck = await sb1.mp4Audio.resolveSampleBytesRange(
+    mockFile,
+    [
+      { number: 0, offset: 512, size: 16, data: undefined },
+      { number: 1, offset: 528, size: 20, data: null },
+      { number: 2, offset: 600, size: 12, data: {} },
+    ],
+    0,
+    3,
+  );
+  assert.deepEqual([...resolvedCheck[0]], [...expectedFrames[0].bytes]);
+  assert.deepEqual([...resolvedCheck[1]], [...expectedFrames[1].bytes]);
+  assert.deepEqual([...resolvedCheck[2]], [...expectedFrames[2].bytes]);
+
+  const l1Out = await origDecode.extractAudioChunks(mockFile, { allowWasmFallback: false });
+  assert.equal(l1Out.engine, "webcodecs", "Level 1 must hydrate undefined/null sample.data from File and succeed.");
+  assert.equal(l1Out.chunks.length, 1);
+
+  // 4. Same undefined sample.data must ALSO hydrate transparently in Level 2 (ADTS -> decodeAudioData)!
+  const adtsCaptured = [];
+  const sb2 = buildSandbox({
+    audioDecoderSupported: false,
+    mp4boxFactory: mp4boxWithUndefinedData,
+    packetBytes: 256,
+    offlineAudioDecode: (ab) => {
+      const u8 = new Uint8Array(ab);
+      adtsCaptured.push(u8);
+      // Verify first ADTS frame payload matches fileBytes @ offset 512 (0xa1 repeated 16x)!
+      assert.equal(u8[0], 0xff);
+      assert.equal(u8[1], 0xf1);
+      assert.deepEqual([...u8.slice(7, 7 + 16)], [...expectedFrames[0].bytes], "ADTS payload must match hydrated File bytes.");
+      return {
+        sampleRate: 48000,
+        numberOfChannels: 2,
+        length: 48000,
+        duration: 1.0,
+        getChannelData: () => new Float32Array(48000).fill(0.1),
+      };
+    },
+  });
+  const l2Out = await sb2.ext.extractAudioChunks(mockFile, { allowWasmFallback: false });
+  assert.equal(l2Out.engine, "adts-webaudio", "Level 2 ADTS must hydrate missing sample.data directly from File.");
+  assert.equal(adtsCaptured.length, 1);
+
+  // 5. Completely invalid sample (data = plain object, no offset/size) must NOT throw raw EncodedAudioChunkInit TypeError,
+  //    and MUST report separate L1=... | L2=... | L3=... diagnostics!
+  const mp4boxCorruptSample = () => {
+    let seen = 0;
+    const inst = {
+      onReady: null,
+      onSamples: null,
+      onError: null,
+      setExtractionOptions() {},
+      start() {},
+      getTrackById() { return null; },
+      appendBuffer(buf) {
+        seen += 1;
+        if (seen === 1 && inst.onReady) {
+          inst.onReady({
+            audioTracks: [{
+              id: 2,
+              codec: "mp4a.40.2",
+              nb_samples: 1,
+              timescale: 48000,
+              duration: 1024,
+              audio: { sample_rate: 48000, channel_count: 2 },
+            }],
+          });
+        }
+        if (seen === 1 && inst.onSamples) {
+          inst.onSamples(2, null, [{ number: 0, cts: 0, duration: 1024, data: { broken: true } }]);
+        }
+        return buf.fileStart + buf.byteLength;
+      },
+      flush() {},
+    };
+    return inst;
+  };
+  const sbCorrupt = buildSandbox({ mp4boxFactory: mp4boxCorruptSample, includeWasm: false });
+  await assert.rejects(
+    () => sbCorrupt.ext.extractAudioChunks(mockFile, { lang: "en", allowWasmFallback: false }),
+    (err) => {
+      assert.equal(err.unsupported, true);
+      assert.ok(!err.message.includes("EncodedAudioChunkInit"), "Must catch invalid data BEFORE EncodedAudioChunk constructor.");
+      assert.ok(err.message.includes("L1=") && err.message.includes("L2=") && err.message.includes("L3="), `Expected L1/L2/L3 diagnostic breakdown, got: ${err.message}`);
+      assert.ok(err.message.includes("typeof=") && err.message.includes("keys=["), `Expected explicit sample field diagnostic, got: ${err.message}`);
+      return true;
+    },
+  );
+  assert.equal(decodedPayloadsL1.length, 0);
+}
+
+/* ---------- 14. Real MP4Box + feedMp4MoovAtEndInChunks + releaseUsedSamples Bit-Exact mdat Parity ---------- */
+async function testRealMp4BoxMoovAtEndByteParity() {
+  const { execFileSync } = require("node:child_process");
+  const os = require("node:os");
+  const mp4boxPath = path.join(ROOT, "frontend", "static", "js", "vendor", "mp4box.all.min.js");
+  const mp4boxCode = fs.readFileSync(mp4boxPath, "utf8");
+
+  // Generate a tiny real non-Fast-Start MP4 (moov strictly at end!) via FFmpeg
+  const tmpMp4 = path.join(os.tmpdir(), `clipflow_moov_parity_${Date.now()}_${Math.floor(Math.random() * 1e6)}.mp4`);
+  try {
+    execFileSync(
+      "ffmpeg",
+      [
+        "-y", "-v", "error",
+        "-f", "lavfi", "-i", "color=c=black:s=160x120:d=1.0",
+        "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=1.0",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-b:a", "128k", "-ac", "2",
+        tmpMp4,
+      ],
+      { stdio: "ignore" },
+    );
+  } catch {
+    // Skip gracefully only if ffmpeg binary is not on PATH
+    return;
+  }
+
+  try {
+    const fileBuf = fs.readFileSync(tmpMp4);
+    const sb = { window: {}, console, Uint8Array, Int16Array, Int32Array, Float32Array, DataView, ArrayBuffer, Blob };
+    sb.self = sb;
+    sb.globalThis = sb;
+    sb.window.Uint8Array = Uint8Array;
+    sb.window.DataView = DataView;
+    sb.window.ArrayBuffer = ArrayBuffer;
+    sb.window.Blob = Blob;
+    vm.runInNewContext(mp4boxCode, sb);
+    sb.window.MP4Box = sb.MP4Box || sb.window.MP4Box;
+    vm.runInNewContext(mp4AudioSource, sb);
+    vm.runInNewContext(audioExtSource, sb);
+
+    const fileLike = {
+      name: "premiere-real-moov-end.mp4",
+      size: fileBuf.length,
+      slice(start, end) {
+        const sub = fileBuf.subarray(start, end);
+        return {
+          size: sub.byteLength,
+          async arrayBuffer() { return sub.buffer.slice(sub.byteOffset, sub.byteOffset + sub.byteLength); },
+        };
+      },
+    };
+
+    const demuxed = await sb.window.ClipFlowAudioExtractor.demuxAudioTrackInChunks(fileLike, { chunkSize: 256 * 1024 });
+    assert.equal(demuxed.moovAtEnd, true, "Generated MP4 must have moov at the end.");
+    assert.ok(demuxed.samples.length >= 40, `Expected >=40 AAC samples, got ${demuxed.samples.length}.`);
+    for (let i = 0; i < demuxed.samples.length; i += 1) {
+      const s = demuxed.samples[i];
+      assert.ok(s.data instanceof Uint8Array && s.data.byteLength === s.size && s.size > 0, `Sample ${i} must keep non-empty owned bytes after releaseUsedSamples!`);
+      const expected = fileBuf.subarray(s.offset, s.offset + s.size);
+      assert.equal(
+        Buffer.compare(Buffer.from(s.data), expected),
+        0,
+        `Sample ${i} bytes from feedMp4MoovAtEndInChunks must match mdat bytes bit-for-bit!`,
+      );
+    }
+  } finally {
+    try { fs.unlinkSync(tmpMp4); } catch { /* ignore */ }
+  }
+}
+
 async function main() {
   testChunkBoundaryPlanner();
   await testStreamingChunkerByteLimitAndOverlap();
@@ -963,7 +1222,9 @@ async function main() {
   await testMp4BoxScannerMoovAtEnd3Gb();
   await testWasmFallbackRoutingAndWorkerFs();
   testMultiChannel51Downmix();
-  process.stdout.write("Web audio extractor, Premiere esds/ADTS/moov scanner, lazy WASM WORKERFS & transcript merge tests passed.\n");
+  await testSampleDataValidationAndDirectFileFallback();
+  await testRealMp4BoxMoovAtEndByteParity();
+  process.stdout.write("Web audio extractor, Premiere esds/ADTS/moov scanner, sample hydration, lazy WASM WORKERFS & transcript merge tests passed.\n");
 }
 
 main().catch((err) => {

@@ -244,12 +244,44 @@
     return typeof window.EncodedAudioChunk === "function";
   }
 
+  function detachSampleSafe(s) {
+    const helper = Mp4Audio();
+    if (helper && typeof helper.detachMp4Sample === "function") return helper.detachMp4Sample(s);
+    if (!s || typeof s !== "object") return null;
+    let data = null;
+    if (s.data && ArrayBuffer.isView(s.data) && s.data.byteLength > 0) {
+      data = new Uint8Array(s.data.buffer, s.data.byteOffset, s.data.byteLength).slice();
+    } else if (s.data instanceof ArrayBuffer && s.data.byteLength > 0) {
+      data = new Uint8Array(s.data).slice();
+    }
+    return {
+      number: s.number,
+      cts: s.cts,
+      dts: s.dts,
+      duration: s.duration,
+      is_sync: s.is_sync,
+      offset: s.offset,
+      size: s.size,
+      data,
+    };
+  }
+
+  function validSampleBytes(raw) {
+    const helper = Mp4Audio();
+    if (helper && typeof helper.toValidByteView === "function") return helper.toValidByteView(raw);
+    if (raw && ArrayBuffer.isView(raw) && raw.byteLength > 0) {
+      return new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength).slice();
+    }
+    if (raw instanceof ArrayBuffer && raw.byteLength > 0) return new Uint8Array(raw).slice();
+    return null;
+  }
+
   function sliceAudioSamplesForClip(audioSamples, audioTimescale, clipStart, clipEnd) {
     if (!Array.isArray(audioSamples) || !audioSamples.length) return [];
     const ts = Math.max(1, Number(audioTimescale) || 48000);
     const out = [];
     for (const s of audioSamples) {
-      if (!s || !s.data) continue;
+      if (!s || (!s.data && !(Number.isFinite(Number(s.offset)) && Number(s.size) > 0))) continue;
       const startSec = (Number(s.cts) || 0) / ts;
       const durSec = Math.max(0, (Number(s.duration) || 0) / ts);
       const endSec = startSec + durSec;
@@ -311,9 +343,9 @@
 
       mp4box.onSamples = (trackId, _user, batch) => {
         if (videoTrack && trackId === videoTrack.id) {
-          for (const s of batch) samples.push(s);
+          for (const s of batch) { const d = detachSampleSafe(s); if (d) samples.push(d); }
         } else if (audioTrack && trackId === audioTrack.id) {
-          for (const s of batch) audioSamples.push(s);
+          for (const s of batch) { const d = detachSampleSafe(s); if (d) audioSamples.push(d); }
         }
         const vidDone = Boolean(videoTrack && videoTrack.nb_samples > 0 && samples.length >= videoTrack.nb_samples);
         const audDone = !audioTrack || !audioTrack.nb_samples || audioSamples.length >= audioTrack.nb_samples;
@@ -391,15 +423,16 @@
     };
 
     mp4box.onSamples = (trackId, _user, batch) => {
+      // CRITICAL: Detach every sample BEFORE releaseUsedSamples mutates s.data = null!
       if (videoTrack && trackId === videoTrack.id) {
-        for (const s of batch) samples.push(s);
+        for (const s of batch) { const d = detachSampleSafe(s); if (d) samples.push(d); }
       } else if (audioTrack && trackId === audioTrack.id) {
-        for (const s of batch) audioSamples.push(s);
+        for (const s of batch) { const d = detachSampleSafe(s); if (d) audioSamples.push(d); }
       }
       if (typeof mp4box.releaseUsedSamples === "function" && batch.length > 0) {
         const last = batch[batch.length - 1];
         if (last && typeof last.number === "number") {
-          try { mp4box.releaseUsedSamples(trackId, last.number); } catch { /* ignore */ }
+          try { mp4box.releaseUsedSamples(trackId, last.number + 1); } catch { /* ignore */ }
         }
       }
       const vidDone = Boolean(videoTrack && videoTrack.nb_samples > 0 && samples.length >= videoTrack.nb_samples);
@@ -688,6 +721,7 @@
     audioTrack,
     audioSamples,
     audioDescription,
+    fileOrBlob = null,
     clipStart,
     clipEnd,
     signal,
@@ -766,23 +800,39 @@
 
         try {
           decoder.configure(decCfg);
-          for (let i = 0; i < sliced.length; i += 1) {
+          const BATCH = 256;
+          for (let start = 0; start < sliced.length; start += BATCH) {
             checkAborted(signal);
             if (decErr) break;
-            while (decoder.decodeQueueSize > 16) {
+            const count = Math.min(BATCH, sliced.length - start);
+            const resolvedBytes = helper && typeof helper.resolveSampleBytesRange === "function"
+              ? await helper.resolveSampleBytesRange(fileOrBlob, sliced, start, count, { signal })
+              : sliced.slice(start, start + count).map((s) => validSampleBytes(s?.data));
+            for (let j = 0; j < count; j += 1) {
               checkAborted(signal);
-              await sleep(4);
+              if (decErr) break;
+              while (decoder.decodeQueueSize > 16) {
+                checkAborted(signal);
+                await sleep(4);
+              }
+              const s = sliced[start + j];
+              const chunkData = resolvedBytes[j];
+              resolvedBytes[j] = null;
+              if (!(chunkData instanceof Uint8Array) || chunkData.byteLength <= 0) {
+                const detail = helper ? helper.describeInvalidSample(s, start + j) : `audio sample[${start + j}] invalid`;
+                decErr = new Error(detail);
+                break;
+              }
+              const chunk = new window.EncodedAudioChunk({
+                type: s.is_sync === false ? "delta" : "key",
+                timestamp: Math.round(((Number(s.cts) || 0) / audioTs) * 1e6),
+                duration: Math.round(((Number(s.duration) || 0) / audioTs) * 1e6),
+                data: chunkData,
+              });
+              decoder.decode(chunk);
             }
-            const s = sliced[i];
-            const chunk = new window.EncodedAudioChunk({
-              type: s.is_sync === false ? "delta" : "key",
-              timestamp: Math.round(((Number(s.cts) || 0) / audioTs) * 1e6),
-              duration: Math.round(((Number(s.duration) || 0) / audioTs) * 1e6),
-              data: s.data,
-            });
-            decoder.decode(chunk);
           }
-          await decoder.flush();
+          if (!decErr) await decoder.flush();
         } finally {
           try { if (decoder.state !== "closed") decoder.close(); } catch { /* ignore */ }
         }
@@ -815,6 +865,7 @@
       try {
         await helper.decodeAacSamplesViaAdtsStreaming({
           samples: sliced,
+          fileOrBlob,
           timescale: audioTs,
           sampleRate: sr,
           channels: (asc && asc.numberOfChannels > 0) ? asc.numberOfChannels : (audioTrack.audio?.channel_count || 2),
@@ -1135,6 +1186,7 @@
           audioTrack: srcAudioTrack,
           audioSamples: srcAudioSamples,
           audioDescription: srcAudioDescription,
+          fileOrBlob: inputFile,
           clipStart,
           clipEnd,
           signal: abortSignal,
@@ -1405,21 +1457,39 @@
           },
         };
         let lastAudUs = -1;
-        for (let i = 0; i < passthroughAudio.samples.length; i += 1) {
+        const helper = Mp4Audio();
+        const BATCH = 256;
+        let firstMuxed = false;
+        for (let start = 0; start < passthroughAudio.samples.length; start += BATCH) {
           checkAborted(abortSignal);
-          const s = passthroughAudio.samples[i];
-          let tsUs = Math.max(0, Math.round((((Number(s.cts) || 0) - firstCts) / audTs) * 1e6));
-          if (tsUs <= lastAudUs) tsUs = lastAudUs + 1;
-          lastAudUs = tsUs;
-          const durUs = Math.max(1, Math.round(((Number(s.duration) || 1024) / audTs) * 1e6));
-          const chunk = new window.EncodedAudioChunk({
-            type: s.is_sync === false ? "delta" : "key",
-            timestamp: tsUs,
-            duration: durUs,
-            data: s.data,
-          });
-          muxer.addAudioChunk(chunk, i === 0 ? firstMeta : undefined);
-          passthroughAudio.samples[i] = null;
+          const count = Math.min(BATCH, passthroughAudio.samples.length - start);
+          const resolvedBytes = helper && typeof helper.resolveSampleBytesRange === "function"
+            ? await helper.resolveSampleBytesRange(inputFile, passthroughAudio.samples, start, count, { signal: abortSignal })
+            : passthroughAudio.samples.slice(start, start + count).map((s) => validSampleBytes(s?.data));
+          for (let j = 0; j < count; j += 1) {
+            checkAborted(abortSignal);
+            const idx = start + j;
+            const s = passthroughAudio.samples[idx];
+            const chunkData = resolvedBytes[j];
+            resolvedBytes[j] = null;
+            if (!(chunkData instanceof Uint8Array) || chunkData.byteLength <= 0) {
+              const info = helper ? helper.describeInvalidSample(s, idx) : `passthrough sample[${idx}] invalid`;
+              throw new BrowserRenderError(`Dati audio sorgente non validi (${info}).`, { unsupported: true });
+            }
+            let tsUs = Math.max(0, Math.round((((Number(s.cts) || 0) - firstCts) / audTs) * 1e6));
+            if (tsUs <= lastAudUs) tsUs = lastAudUs + 1;
+            lastAudUs = tsUs;
+            const durUs = Math.max(1, Math.round(((Number(s.duration) || 1024) / audTs) * 1e6));
+            const chunk = new window.EncodedAudioChunk({
+              type: s.is_sync === false ? "delta" : "key",
+              timestamp: tsUs,
+              duration: durUs,
+              data: chunkData,
+            });
+            muxer.addAudioChunk(chunk, !firstMuxed ? firstMeta : undefined);
+            firstMuxed = true;
+            passthroughAudio.samples[idx] = null;
+          }
         }
         passthroughAudio = null;
       } else if (mixedAudio && audioEncoder) {
@@ -1430,22 +1500,40 @@
 
       // Feed video samples with strict RAM backpressure across decode, async draw, and encode queues
       emit(25, "rendering", { frameIndex: 0, totalFrames: targetFrameCount });
-      for (let i = 0; i < activeSamples.length; i += 1) {
+      const vHelper = Mp4Audio();
+      const V_BATCH = 64;
+      for (let start = 0; start < activeSamples.length; start += V_BATCH) {
         checkAborted(abortSignal);
         if (fatalError) throw fatalError;
-        while (videoDecoder.decodeQueueSize > 6 || videoEncoder.encodeQueueSize > 6 || pendingFrames > 4) {
+        const count = Math.min(V_BATCH, activeSamples.length - start);
+        const resolvedVidBytes = vHelper && typeof vHelper.resolveSampleBytesRange === "function"
+          ? await vHelper.resolveSampleBytesRange(inputFile, activeSamples, start, count, { signal: abortSignal })
+          : activeSamples.slice(start, start + count).map((s) => validSampleBytes(s?.data));
+        for (let j = 0; j < count; j += 1) {
           checkAborted(abortSignal);
           if (fatalError) throw fatalError;
-          await sleep(10);
+          while (videoDecoder.decodeQueueSize > 6 || videoEncoder.encodeQueueSize > 6 || pendingFrames > 4) {
+            checkAborted(abortSignal);
+            if (fatalError) throw fatalError;
+            await sleep(10);
+          }
+          const idx = start + j;
+          const s = activeSamples[idx];
+          const vData = resolvedVidBytes[j];
+          resolvedVidBytes[j] = null;
+          if (!(vData instanceof Uint8Array) || vData.byteLength <= 0) {
+            const info = vHelper ? vHelper.describeInvalidSample(s, idx) : `video sample[${idx}] invalid`;
+            throw new BrowserRenderError(`Dati video sorgente non validi (${info}).`, { unsupported: true });
+          }
+          const chunk = new window.EncodedVideoChunk({
+            type: s.is_sync ? "key" : "delta",
+            timestamp: Math.round((s.cts / timescale) * 1e6),
+            duration: Math.round((s.duration / timescale) * 1e6),
+            data: vData,
+          });
+          videoDecoder.decode(chunk);
+          if (s) s.data = null;
         }
-        const s = activeSamples[i];
-        const chunk = new window.EncodedVideoChunk({
-          type: s.is_sync ? "key" : "delta",
-          timestamp: Math.round((s.cts / timescale) * 1e6),
-          duration: Math.round((s.duration / timescale) * 1e6),
-          data: s.data,
-        });
-        videoDecoder.decode(chunk);
       }
 
       await videoDecoder.flush();
