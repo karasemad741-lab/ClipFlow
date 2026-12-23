@@ -1,0 +1,274 @@
+# ClipFlow — handoff tecnico per assistenti AI
+
+Aggiornato il 23 dicembre 2026. Root Windows: `C:\Users\mekha\Documents\ClipFlow`.
+Leggere `SPEC.md`, rispettare gli invarianti sotto e i gate di approvazione.
+
+## Architettura e mappa file
+
+```text
+ClipFlow/
+├── main.py                         Avvia FastAPI/Uvicorn su 0.0.0.0:8765 (supporta --no-browser, cleanup temporanei all'avvio, shutdown pulito via /api/system/shutdown, QuickEdit disabilitato e filtro polling log).
+├── config.py                       Carica .env senza esporre segreti; risolve WorkspacePaths portatile (CLIPFLOW_WORKSPACE_DIR) o dev + percorsi relativi.
+├── scripts/
+│   └── build_portable.py           Builder idempotente USB 1-clic (dist/ClipFlow_Portatile/, launcher nativi C# Avvia/Chiudi ClipFlow.exe, Python embeddable, FFmpeg, font).
+├── run.bat                         Avvia l'app con finestra console di debug (PYTHONUNBUFFERED=1).
+├── start_clipflow_silent.vbs       Avvia l'app silenziosamente via pythonw.exe --no-browser, attende /health=200 (max 15s) e apre una sola scheda.
+├── stop_clipflow.vbs               Arresta in modo pulito il server locale ClipFlow sulla porta 8765 senza Task Manager.
+├── crea_icona_desktop.bat          Crea il collegamento "ClipFlow" sul Desktop verso start_clipflow_silent.vbs con icona frontend/static/clipflow.ico.
+├── backend/
+│   ├── api.py                      Route REST, validazione/risposte HTTP e collegamento ai servizi.
+│   ├── models.py                   Schemi Pydantic, vincoli e valori ammessi delle API.
+│   ├── database.py                 Indice SQLite dei progetti (WAL).
+│   ├── project_manager.py          Progetti, project.json, migrazioni e scrittura atomica.
+│   ├── file_manager.py             Import video, metadati e integrità del sorgente.
+│   └── services/
+│       ├── downloader_service.py   Job yt-dlp e download YouTube.
+│       ├── audio_service.py       Estrazione/compressione/chunk audio.
+│       ├── groq_service.py        Trascrizione Groq, job e modifica esplicita della trascrizione.
+│       ├── llm_translation_service.py Traduzione, fallback provider, sync-ar e approvazioni.
+│       ├── metadata_service.py    FFmpeg/FFprobe e analisi media.
+│       ├── music_service.py       Libreria musica locale (data/Music), validazione FFprobe e stream.
+│       ├── cleanup_service.py     Pulizia sicura file temporanei (.tmp/.partial, frame cache <= 12 / >24h) all'avvio e in chiusura.
+│       ├── preferences_service.py Persistenza atomica preferenze utente su disco (impostazioni_utente.json: lingua, preset personalizzati, ultima vista).
+│       ├── settings_service.py    Persistenza atomica impostazioni progetto (_dati_app/settings.json o legacy settings.json) e ultimo video (last_settings.json).
+│       ├── shorts_finder_service.py AI Shorts Finder (Groq/OpenRouter, cooldown 429) + memoria anti-duplicati (shorts_history.json).
+│       ├── subtitle_service.py    Cue SRT/VTT/ASS, Word Box Pill (HarfBuzz), Titolo Hook, Trim, upload font, frame cache anteprime e download.
+│       └── render_service.py      Auto-detect GPU (NVENC/QSV/AMF + fallback libx264), Preview cachata, Trim, audio ducking, storico MP4 e job con ETA.
+├── frontend/
+│   ├── templates/index.html        Interfaccia unica bilingue Light Mode (Arabo RTL default + Italiano LTR, 41 ID flow-*, boot loader e audio review).
+│   └── static/
+│       ├── clipflow.ico            Icona multi-size (32/64/256px) usata come favicon e icona Desktop Windows.
+│       ├── css/style.css           Stili Light Mode RTL/LTR logici, griglia visuale font, mini-anteprime box e stage live <video>+<canvas>.
+│       └── js/
+│           ├── vendor/
+│           │   ├── mp4box.all.min.js Demuxer MP4 client-side vendored (locale, zero CDN).
+│           │   └── mp4-muxer.js      Muxer MP4 fastStart client-side vendored (locale, zero CDN).
+│           ├── local_renders_store.js Cronologia locale MP4 esportati dal browser (OPFS clipflow_renders/ + fallback IndexedDB).
+│           ├── canvas_compositor.js  Motore condiviso 1:1 video + crop continuo + sfondo sfocato 16:9 + sottotitoli + Word Box Pill + 5 Titoli Hook.
+│           ├── browser_renderer.js   Motore additivo di rendering MP4 nel browser (WebCodecs + bitrate qualità + OfflineAudioContext ducking + fallback FFmpeg).
+│           └── studio_flow.js        Home, Scheda Progetto unificata, Survey 7 passi, icone SVG Lucide, audio review istantaneo e boot F5 deterministico.
+├── fonts/                           Font locali disponibili al filtro ASS/libass.
+│   ├── Cairo-Regular.ttf
+│   └── Cairo-Bold.ttf
+├── tests/                           Unittest backend e regressioni JS frontend.
+├── data/                             Progetti, cache temporanee, log e database locale.
+├── CHANGELOG.md                      Cronologia funzionale.
+└── docs/PROJECT_STATUS.md            Stato fasi, test e collaudi manuali.
+```
+
+Le cartelle di progetto usano il layout pulito `I Miei Progetti/<Nome>/` (`1 - Video Originale/`, `2 - Video Pronti/`, `3 - Testi/` con `.txt`/`.srt` auto-esportati, `_dati_app/` per `project.json`, `settings.json`, `transcripts/`, `audio/`, `render_manifests/`) con piena retrocompatibilità in lettura su `data/Projects/<nome>/`. Tutti i percorsi salvati in SQLite e nei JSON sono 100% relativi (POSIX) con recupero resiliente di eventuali record assoluti legacy.
+
+## Stato attuale — App 100% Portatile USB, UX Cartelle Pulita, Leggerissima & Rendering WebCodecs/FFmpeg
+
+Tutte le funzionalità backend, frontend e packaging portatile sono implementate e verificate automaticamente. La suite corrente ha **134 test unittest superati**, oltre a `compileall`, `node --check` su tutti e 4 i file JS (`local_renders_store.js`, `canvas_compositor.js`, `browser_renderer.js`, `studio_flow.js`), `tests/test_frontend_sync.js`, controllo DOM 1:1 (`41` ID HTML, `0` duplicati, `0` mancanti) e `pip check`.
+
+Funzionalità operative complete:
+
+- **App 100% Portatile USB & UX delle Cartelle (`config.py`, `project_manager.py`, `file_manager.py`, `music_service.py`, `subtitle_service.py`, `render_service.py`, `scripts/build_portable.py`):**
+  - Variabile d'ambiente opzionale `CLIPFLOW_WORKSPACE_DIR` (o rilevamento automatico da `_Sistema/app/`): cartelle utente leggibili `I Miei Progetti/`, `La Mia Musica/`, `I Miei Font/` e cartella tecnica `_Sistema/` (`dati/`, `ffmpeg/bin/`, `python/`, `app/`), con fallback di lettura trasparente sui vecchi percorsi `data/Projects/`, `data/Music/`, `fonts/`.
+  - Layout pulito per ogni nuovo progetto: `1 - Video Originale/` (nomi file leggibili, niente UUID), `2 - Video Pronti/` (MP4 sia Browser WebCodecs sia Server FFmpeg con nomi ordinati per data es. `YYYY-MM-DD_HH-MM_Short_9x16.mp4`), `3 - Testi/` (`.txt` e `.srt` puliti aggiornati automaticamente dopo trascrizione/traduzione/editing) e `_dati_app/` per i file tecnici.
+  - Pulsante discreto bilingue **`Apri cartella` / `فتح المجلد`** (`POST /api/projects/{id}/open-folder`, `subfolder: root|renders|texts`, anti-traversal/symlink) nella Scheda Progetto e accanto a `Scarica Video MP4`.
+  - **Zero dipendenza dall'account browser & 100% percorsi relativi:** preferenze utente salvate su disco (`GET/PUT /api/preferences` → `impostazioni_utente.json`), render browser WebCodecs salvati direttamente in streaming a chunk da 1 MB in `2 - Video Pronti/` (`POST /api/projects/{id}/renders/save-browser`, senza duplicare grossi MP4 in OPFS/IndexedDB) e recupero resiliente di eventuali percorsi assoluti legacy.
+  - **Impatto zero su RAM/Disco/CPU:** `FRAME_CACHE_MAX_ENTRIES = 12`, `cleanup_temporary_files()` all'avvio e in chiusura, spegnimento pulito `POST /api/system/shutdown` (solo localhost `127.0.0.1`/`::1`, HTTP 403 da remoto) con uscita Uvicorn pulita e rilascio esplicito di `ArrayBuffer`/`AudioBuffer`/`Blob`/`ObjectURL` in `browser_renderer.js` e `studio_flow.js`.
+  - **Packager USB 1-clic (`scripts/build_portable.py`):** genera `dist/ClipFlow_Portatile/` con launcher nativi C# WinExe (`Avvia ClipFlow.exe` con icona incorporata, zero finestra CMD, e `Chiudi ClipFlow.exe`, compilati con `csc.exe` + fallback `.vbs`), `LEGGIMI.txt` bilingue IT+AR, font inclusi, FFmpeg e Python Windows Embeddable opzionale (`--with-python-embed` / `--no-python-embed`, `--include-env`).
+
+- **Crop Continuo `9:16` (`0%–100%`) + Effetto Sfondo Sfocato `16:9` (parità 1:1 Live + WebCodecs + FFmpeg):**
+  - Nuovi campi opzionali retrocompatibili `crop_offset_percent: float | None (0..100)` e `background_fill_mode: "blur" | "black" (default "blur")` su `ProjectSettings`, `VideoRenderRequest` e `VideoRenderJob` (inclusi nella chiave frame cache).
+  - Su `9:16` largo: 3 tasti rapidi (`Sinistra` `0%` / `Centro` `50%` / `Destra` `100%`) + slider continuo `dir="ltr"` che muove l'inquadratura in tempo reale (`object-position` sul `<video>`, `sx` esatto in `canvas_compositor.js` e `crop_x` continuo in FFmpeg).
+  - Su `16:9` da sorgente verticale/stretto: `Sfondo sfocato` (default: FFmpeg `split` + `gblur=sigma=24` + `eq=brightness=-0.06` + `overlay`; Canvas/WebCodecs scratch `240×135` `blur(7px)` ~15× più veloce + velo `rgba(0,0,0,0.28)` + ombra `shadowBlur: 28` + video nitido centrato) oppure `Bande nere` (`"black"`).
+- **Cronologia Locale Render Browser (`local_renders_store.js`) + Qualità & Peso stimato (`MB`):**
+  - Salvataggio automatico dei Blob MP4 prodotti nel browser in OPFS (`clipflow_renders/`) con fallback automatico IndexedDB; Scheda Progetto mostra in un'unica cronologia (dal più recente) sia i render `Browser` sia i render `Server` con Play `<video>`, Scarica MP4 ed Elimina persistenti anche dopo `F5`/riavvio.
+  - Selettore qualità al Passo 7 (`preview` `2.5 Mbps`, `balanced` `4.0 Mbps`, `high` `6.0 Mbps`) con stima live del peso in MB (`estimateRenderSizeBytes`).
+- **Sistema Icone SVG Lucide unificato + rifinitura Light Mode (`studio_flow.js`, `style.css`):**
+  - Libreria `ICONS` coerente RTL/LTR su topbar, barra YouTube, Home, Scheda Progetto, pillole dei 7 passi, intestazioni, card con `.flow-icon-badge` e Revisione Testi; allineamento uniforme dei color picker al Passo 4 (`.flow-color-grid`/`.flow-color-field`) e auto-seek iniziale al primo cue parlato (`firstCue.start + 0.2s` o `1.5s`) per evitare il frame `00:00` nero.
+
+- **Motore additivo di Rendering Video nel Browser (`canvas_compositor.js` + `browser_renderer.js` + `vendor/mp4box.all.min.js` + `vendor/mp4-muxer.js`):**
+  - `ClipFlowCompositor` condiviso 1:1 tra anteprima live e export MP4 (`computeVideoDrawRect` identico al crop 9:16 `left|center|right` e letterbox 16:9 di FFmpeg, sottotitoli, Word Box Pill e 5 Titoli Hook con clamping difensivo contro `NaN`).
+  - `ClipFlowBrowserRenderer`: `canRenderInBrowser()` reale con probe codec H.264 hardware/software + AAC, demux MP4Box + `DataStream`, mix audio `OfflineAudioContext` con loop musica, ducking sincronizzato sui segmenti parlati (`light`/`medium`/`strong`), fade-in/out e `DynamicsCompressorNode` limiter, backpressure su `decodeQueueSize`/`encodeQueueSize` (`<= 8`), chiusura rigorosa `frame.close()` nel `finally`, `AbortSignal` per annullamento e muxer `fastStart: "in-memory"`.
+  - Al Passo 7 default automatico su **`Rendering nel Browser (Veloce)`** se supportato, con **`Rendering su Server (FFmpeg)`** sempre selezionabile e **fallback automatico trasparente** in caso di codec/browser non supportato (`err.unsupported`). Il file caricato in sessione (`S.localFile`) evita un doppio fetch.
+- **4 Fix strutturali frontend (`studio_flow.js`, `index.html`, `style.css`):**
+  1. **Canvas anti-freeze / anti-race:** singleton `CanvasLoop` con un solo `requestAnimationFrame` (`needsRedraw` + `try/catch`), `patchStepControls()` che aggiorna solo i controlli senza mai distruggere `<video>`/`<canvas>`, cache globale `loadedFontsCache` (`Map` + `fontLoadSeq`) e `saveSettings()` con debounce `400ms` + `AbortController` + `saveSeq` senza sovrascrivere lo stato UI locale.
+  2. **Ascolto istantaneo nella Revisione Testi:** `<audio id="flow-review-audio" preload="auto">` collegato a `GET .../source-media/{media_id}/audio` (FLAC con Range `206`); cliccando `▶` su una frase mette in pausa `<video>`, riproduce subito `[seg.start, seg.end]` con stop automatico (`⏹` per fermare) e allinea silenziosamente il fotogramma sul `<canvas>` senza rallentare l'audio; premendo Play sul player principale ferma subito l'audio di revisione.
+  3. **Ricarica pagina (`F5`/`Ctrl+R`) deterministica:** `#flow-boot-loader` visibile finché `restoreFromUrlOrSession()` + `hydrateMediaState()` non hanno risolto progetto, `media_id`, impostazioni, trascrizione, traduzione e job attivi (`/active-jobs`), con `#flow-home-view` nascosto di default per eliminare qualsiasi flash della Home o del Passo 1, URL sincronizzato in tempo reale (`replaceState`/`pushState` + `popstate`) e fallback Home solo su `404` reale.
+  4. **Controlli Font & Stile visuali al Passo 4 (zero `<select>`, zero accordion):** Griglia Visuale di Card Font (`.flow-font-grid`) con anteprima `FontFace` reale `"أهلاً • Ciao"` su ogni card + card tratteggiata `+ Carica un nuovo font (.ttf / .otf)`, dimensioni con `A`/`أ` progressivi, diagrammi SVG parole (`1..5 | Tutto`), icone telefono per posizione (`Alto | Centro | Basso`), 4 mini-anteprime realistiche `.flow-box-mini` e icone SVG mirate su colori/bordi/ombra/punteggiatura.
+
+- **Persistenza pagina al Refresh (`F5`/`Ctrl+R`):** stato sincronizzato via query string (`?view=home`, `?view=project&project=<id>`, `?view=survey&project=<id>&step=<n>&media=<id>` con `history.replaceState`/`pushState` + `popstate`) e backup `sessionStorage` (`clipflow.nav.v1`), riaggancio automatico dei job attivi tramite `GET .../active-jobs` e fallback pulito alla Home su `404`.
+- **Pipeline background reale e disaccoppiata (`BG_JOBS`):** trascrizione Groq avviata immediatamente dopo upload o import YouTube senza venire mai cancellata cambiando step, con pillola live reale `0%–100%` in topbar (`#flow-bg-pill`).
+- **Passo 3 esplicito "Tradurre: Sì o No?" + Skip istantaneo + Traduzione Parallela veloce:**
+  - `No, tieni solo la lingua originale`: chiama `POST /api/projects/{id}/source-media/{mid}/skip-translation` (`0` chiamate LLM, `<100ms`, `render-readiness` subito `200`).
+  - `Sì, traduci il video`: `LLMTranslationService` esegue batch da `16` segmenti in parallelo (`ThreadPoolExecutor(max_workers=3)`), split automatico in sotto-batch da `8` su JSON troncato/malformato, ri-controllo cooldown `429` anti-storm e fast-path opzionale `trim_start_seconds`/`trim_end_seconds` (traduce solo la finestra Short/Trim ±2s mantenendo intatto lo schema di `translated.json`).
+- **Player Video ridisegnato (`dir="ltr"`, `-5s` / `+5s`):** seek bar dedicata con hit-area `30px`, traccia `6px→8px`, tooltip timestamp in hover, scrubbing fluido su `<canvas>`, pulsanti `-5s` / `▶/⏸` / `+5s`, clock `tabular-nums`, supporto Trim/Short e scorciatoie da tastiera (`Spazio`, `←`, `→`).
+- **Passo 4 completamente piatto (zero accordion nascosti) + Editor Testi sincronizzato:** switcher `Stile | Modifica Testi` affiancato al video sticky; tutti i controlli visibili a colpo d'occhio su 3 card piatte (`Stili pronti`, `Testo`, `Aspetto & Colori`); editor testi con ricerca rapida, clic su card/timestamp → salto immediato sul video (`seg.start + 0.05s`), evidenziazione automatica della riga attiva, editing live su `<canvas>` e auto-save con ri-approvazione automatica.
+
+- **Interfaccia unica Light Mode bilingue (`studio_flow.js`):** rimossi completamente la vecchia Modalità Avanzata (`project.js`) e `#simple-workspace`; UI unica ariosa e guidata in **Arabo di default (`<html lang="ar" dir="rtl">`)** con switch immediato `العربية | Italiano` (`localStorage: clipflow.ui.lang`), proprietà CSS logiche RTL/LTR e font `Cairo` caricato da `/api/fonts/files/`.
+- **Tool Downloader YouTube dedicato sempre visibile:** barra compatta con 4 destinazioni (`MP4 sul PC`, `MP3 sul PC` con pulsante 1-clic `+ Salva nella musica`, `Nel progetto`, `Come musica`), scaricamento diretto sul computer via `GET /api/downloads/{job_id}/file` (`Content-Disposition: attachment`) e flag opzionale `save_to_library` su `POST /api/downloads`.
+- **Survey a 7 passi con navigazione `Indietro` sempre libera e trascrizione automatica in background:** al Passo 1 il nome progetto è obbligatorio prima dell'upload; subito dopo upload o import YouTube parte automaticamente la trascrizione Groq in background con pillola live nella topbar (`#flow-bg-pill`). Il Passo 3 permette solo la scelta lingua (nessun pulsante manuale *"Prepara i testi"*) e al passaggio verso il Passo 4 accoda automaticamente traduzione + approvazione ordinata 3/3.
+- **Anteprima video interattiva in tempo reale (`<video>` + `<canvas>` 1:1 con FFmpeg/ASS):** streaming Range `206` del video sorgente (`GET /api/projects/{id}/source-media/{media_id}/stream`), caricamento `FontFace` esatto da `GET /api/fonts/files/{filename}`, rendering `requestAnimationFrame` su `1080×1920` / `1920×1080` per sottotitoli, Word Box Pill (`per_word`/`full_line`/`full_plus_word`), evidenziazione e 5 preset Titolo Hook, più pulsante discreto `Verifica frame FFmpeg` e controlli stile semplificati a 3 tab (`Stili pronti`, `Testo & Dimensione`, `Colori & Sfondo`).
+
+- Progetti & Home ricca: crea, apre, rinomina, salva descrizione, elimina con conferma; indice SQLite + JSON versionati (`project.json`, `settings.json`, `shorts_history.json`) e riepilogo Home in `GET /api/projects` (`render_count`, `latest_render_at`, `shorts_count`, `has_transcript`, `has_translation`, `active_media_duration`, `last_output_mode`).
+- **Memoria impostazioni per progetto + "Ultimo Video":** `settings.json` atomico per progetto + `data/last_settings.json` globale con fallback automatico `inherited_from_last: true` sui nuovi progetti, auto-salvataggio all'avvio del render e supporto export sia Video Intero (`output_mode="full"`) sia Short/Trim nello stesso progetto.
+- **Accelerazione GPU automatica & Frame Cache anteprime:** auto-rilevamento cached (`h264_nvenc` → `h264_qsv` → `h264_amf` → fallback `libx264` con `ultrafast`/`veryfast`/`medium`), endpoint `GET /api/system/capabilities`, fallback automatico a runtime su `libx264` in caso di errore encoder hardware, e cache LRU disco (`data/temp/frame_cache/`, max 40 PNG) per rigenerare le anteprime sottotitoli/crop in `<0.4s` cambiando font/colori/box/titolo sullo stesso secondo.
+- **Traduzione veloce con cooldown anti-429 & Sticky Model:** cooldown per modello su HTTP 429 (`60s` o `Retry-After` `5..120s`, skip in `0ms` sui batch successivi), sticky model per il job, attesa limitata max `15s` se tutti i modelli sono in cooldown (stesso cooldown leggero anche su `ShortsFinderService`).
+- **Caricatori reali `0%`–`100%` + ETA:** `elapsed_seconds` e `eta_seconds` reali su tutti i 5 job asincroni, `encoder_used` su `VideoRenderJob`, `active_provider`/`active_model` su `TranslationJob` e `ShortsFinderJob`, e `uploadFileWithProgress` (`XMLHttpRequest`) con `%` e MB reali su upload video, musica e font.
+- Import MP4/MOV con analisi FFprobe e verifica hash; **Downloader YouTube compatto sempre visibile** (`Video` con auto-import nel progetto attivo oppure `Musica MP3` 192K con import automatico in `data/Music/`).
+- Trascrizione Groq asincrona con progresso, ripresa/chunking audio e editor dei segmenti.
+- Traduzione italiana e pulizia dell'arabo egiziano con Groq/OpenRouter, fallback configurabile e job; editor bilingue, sync-ar per segmento, metadati e approvazioni persistenti.
+- Gate `render-readiness`: trascrizione, traduzioni e metadati devono essere approvati; le operazioni protette rispondono HTTP 409 se il gate non è soddisfatto.
+- Sottotitoli SRT/VTT/ASS: **font default `100` (max `180`)**, **upload font diretto `.ttf`/`.otf` (`POST /api/fonts`)**, **preset personali salvabili in `localStorage`**, Word Box Pill a 2 layer (HarfBuzz + Bézier `{\p1}`), **Titolo Hook in cima al video** (5 preset + durata + RTL automatico), modalità Reels, preview FFmpeg sul video reale, **overlay Safe-Zone Reels/TikTok solo in anteprima** e download protetti.
+- **Taglio (`Trim`) Inizio/Fine** sincronizzato su sottotitoli ASS (shift a `0:00:00.00`), Titolo Hook, musica fade-out, anteprime e progresso/verifica FFmpeg.
+- **AI Shorts Finder da video lunghi (`shorts_finder_service.py`)** con memoria anti-duplicati atomica (`shorts_history.json`, overlap <= 15%, HTTP 409 se non restano finestre libere) + **Pacchetto Social & YouTube Tags** (<= 500 caratteri, copia 1-clic).
+- **Musica di sottofondo & Audio Ducking:** libreria locale `data/Music/` (`mp3`/`wav`/`m4a`/`aac`/`ogg`, max 50 MB), anteprima audio mix 12s (`.m4a`), loop automatico (`-stream_loop -1`), `sidechaincompress` + `afade` + `amix` + `alimiter`.
+- **Rendering MP4 asincrono 16:9/9:16 + Storico Export + Player HTML5 `<video>`:** streaming Range sicuro (`GET .../renders/files/{filename}`), download (`?download=1`) ed eliminazione protetta (`DELETE`, 409 se in uso).
+- **Import MP4/MOV & tolleranza H.264:** verifica FFprobe + check decodifica 1 frame FFmpeg all'import (`HTTP 422` su file illeggibili); download YouTube in formato pulito `bv*[ext=mp4][vcodec^=avc1]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b`; retry automatico con accurate-seek (`-err_detect ignore_err -max_error_rate 1.0` + `-ss` dopo `-i`) nelle anteprime e resilienza decode nel render MP4.
+- **Lanciatore silenzioso Windows & icona dedicata:** `frontend/static/clipflow.ico` (32/64/256px + favicon), `start_clipflow_silent.vbs` (`--no-browser` + attesa `/health`), `stop_clipflow.vbs` e `crea_icona_desktop.bat`.
+
+## Contratto REST corrente
+
+Tutti i path sono relativi a `http://127.0.0.1:8765` (server in ascolto su `0.0.0.0:8765`, configurabile via `CLIPFLOW_HOST`). Gli ID progetto, media e job sono UUID; `segment_id` è stringa. I body JSON non previsti sono assenti. Le date sono ISO-8601. Gli errori FastAPI sono normalmente `{"detail":"messaggio"}`; gli errori di validazione body sono HTTP 422 con `detail` strutturato. Gli endpoint che restituiscono file sono indicati come binari.
+
+### Servizio, dashboard e progetti
+
+| Metodo e path | Input | Risposta |
+|---|---|---|
+| `GET /health` | — | `200 {"status":"ok"}` |
+| `GET /api/system/capabilities` | — | `200 SystemCapabilities`: `{video_encoder, hardware_accelerated, available_encoders}`. |
+| `POST /api/system/shutdown` | — (solo localhost `127.0.0.1`/`::1`) | `200 {"status":"shutting_down","cleanup":{...}}`; client remoto → **403**; pulisce file temporanei e arresta Uvicorn in modo pulito. |
+| `GET /api/preferences` | — | `200 UserPreferences` da `impostazioni_utente.json` (`language`, `custom_presets`, `last_view`, `updated_at`). |
+| `PUT /api/preferences` | JSON `UserPreferences` | `200 UserPreferences` salvato atomicamente su disco in `impostazioni_utente.json`. |
+| `POST /api/projects/{project_id}/open-folder` | `{"subfolder?":"root\|renders\|texts"}` | `200 {"status":"opened","subfolder":"..."}`; apre la cartella progetto in Esplora File (validazione anti-traversal/symlink). |
+| `GET /api/settings/last` | — | `200 ProjectSettings` da `data/last_settings.json` (o default con font `100`). |
+| `PUT /api/settings/last` | JSON `ProjectSettings` | `200 ProjectSettings` salvato atomicamente in `data/last_settings.json`. |
+| `GET /` | — | HTML dashboard (`frontend/templates/index.html`). |
+| `GET /static/{path}` | asset statico | File CSS/JS; gestito da StaticFiles. |
+| `GET /api/projects` | — | `200` array di `ProjectIndexEntry`: `{id,name,created_at,updated_at,last_opened_at,render_count,latest_render_at,shorts_count,has_transcript,has_translation,active_media_duration,last_output_mode}`. |
+| `POST /api/projects` | `{"name":"..."}` | `201` `ProjectDocument`. |
+| `GET /api/projects/{project_id}` | — | `200` `ProjectDocument`. |
+| `GET /api/projects/{project_id}/settings` | — | `200 ProjectSettings` (`settings.json` del progetto; fallback a `last_settings.json` con `inherited_from_last:true`). |
+| `PUT /api/projects/{project_id}/settings` | JSON `ProjectSettings` | `200 ProjectSettings` salvato atomicamente in `settings.json` e propagato a `data/last_settings.json`. |
+| `PATCH /api/projects/{project_id}` | `{"name":"..."}` | `200` `ProjectDocument` rinominato. |
+| `PUT /api/projects/{project_id}` | `{"description":"..."}` | `200` `ProjectDocument` aggiornato. |
+| `DELETE /api/projects/{project_id}` | `{"confirm":true}` | `200 {"status":"deleted"}`; `confirm:false` → 400. |
+| `POST /api/projects/{project_id}/source` | `multipart/form-data`, campo `file` | `201` `ProjectDocument` aggiornato con `source_media`; solo MP4/MOV. |
+| `GET /api/projects/{project_id}/source-media/{source_media_id}/stream` | — | Stream binario `video/mp4` / `video/quicktime` con supporto HTTP Range (`206`) e validazione anti-traversal/symlink; route non inclusa nello schema OpenAPI. |
+
+`ProjectDocument`: `{schema_version:2,id,name,description,created_at,updated_at,source_media:[...]}`. Ogni `SourceMedia` espone `{id,filename,stored_path,sha256,size_bytes,imported_at,duration_seconds,width,height,fps,video_codec,audio_codec,format_name}`.
+
+Errori progetti: 404 non trovato; 409 conflitto/nome duplicato; 400 cancellazione senza conferma; 415 formato non supportato; 422 video non valido; 500 errore dati/IO.
+
+### Download YouTube e trascrizione
+
+| Metodo e path | Input | Risposta |
+|---|---|---|
+| `POST /api/downloads` | `{"url":"https://...","mode?":"video\|audio_mp3","project_id?":"UUID","save_to_library?":true}` | `202 DownloadJob`; in `video` con `project_id` importa automaticamente nel progetto (`imported_media_id`); in `audio_mp3` estrae MP3 192K (se `save_to_library:true` registra in `data/Music/`, se `false` mantiene il file in `data/Downloads/` per download diretto su PC). |
+| `GET /api/downloads/{job_id}` | — | `200 DownloadJob`. |
+| `GET /api/downloads/{job_id}/file` | — | File binario scaricato (`Content-Disposition: attachment`, anti-traversal/symlink); job non completato → **409**, job/file mancante → **404**; route non inclusa nello schema OpenAPI. |
+| `POST /api/projects/{project_id}/transcriptions` | `{"source_media_id":"UUID","language":"ar"}`; lingua opzionale, default `ar` | `202 TranscriptionJob`. |
+| `GET /api/projects/{project_id}/transcriptions/{job_id}` | — | `200 TranscriptionJob`. |
+| `GET /api/projects/{project_id}/source-media/{source_media_id}/transcript` | — | `200 TranscriptDocument`. |
+| `PUT /api/projects/{project_id}/source-media/{source_media_id}/transcript` | `{"segments":[{"id":"...","start":0.0,"end":1.0,"text":"..."}]}` | `200 TranscriptDocument`; modifica esplicita della trascrizione. |
+| `GET /api/projects/{project_id}/source-media/{source_media_id}/audio` | — | Binario `audio/flac`; route non inclusa nello schema OpenAPI. |
+
+`DownloadJob`: `{id,mode,project_id,status,progress,message,filename,imported_media_id,music_track_id,error,elapsed_seconds?,eta_seconds?,created_at,updated_at}`, con `mode` `video|audio_mp3` e status `queued|downloading|completed|failed`.
+`TranscriptionJob`: `{id,source_media_id,status,progress,message,error,transcript_path,segment_count,elapsed_seconds?,eta_seconds?,created_at,updated_at}`, status `queued|extracting_audio|transcribing|completed|failed`.
+`TranscriptDocument`: `{source_media_id,duration_seconds,text,segments:[{id,start,end,text}]}`.
+
+Errori download: 422 URL rifiutato, 503 prerequisiti mancanti, 404 job. Errori trascrizione: 404 progetto/media/job, 409 già in esecuzione o trascrizione non pronta, 422 input/servizio, 500 dati progetto.
+
+### Provider LLM, traduzioni e approvazioni
+
+| Metodo e path | Input | Risposta |
+|---|---|---|
+| `GET /api/settings/llm` | — | `200 {"chain":["provider:model",...],"providers":{"groq":bool,"openrouter":bool}}`; non restituisce credenziali. |
+| `POST /api/projects/{project_id}/translations` | `{"source_media_id":"UUID","trim_start_seconds?":N,"trim_end_seconds?":N}` | `202 TranslationJob` (parallelo `max_workers=3`, batch `16` con split-fallback a `8`, fast-path finestra trim ±2s opzionale). |
+| `POST /api/projects/{project_id}/source-media/{source_media_id}/skip-translation` | `{}` | `200 TranslationDocument` passthrough già approvato (0 chiamate LLM, `<100ms`, `render-readiness` subito `200`; preserva eventuale traduzione reale già esistente). |
+| `GET /api/projects/{project_id}/source-media/{source_media_id}/active-jobs` | — | `200 {"transcription": TranscriptionJob \| null, "translation": TranslationJob \| null}` per riaggancio trasparente al refresh. |
+| `GET /api/projects/{project_id}/translations/{job_id}` | — | `200 TranslationJob`. |
+| `GET /api/projects/{project_id}/source-media/{source_media_id}/translation` | — | `200 TranslationDocument`. |
+| `PUT /api/projects/{project_id}/source-media/{source_media_id}/translation` | `{"segments":[{"id":"...","it":"...","ar":"..."}],"metadata":{"title":"...","description":"...","tags":["..."]}}` | `200 TranslationDocument`; timestamp originali riassociati dal backend. |
+| `POST /api/projects/{project_id}/source-media/{source_media_id}/translation/segments/{segment_id}/sync-ar` | `{"it":"testo italiano"}` | `200 TranslationDocument`; solo segmento indicato. |
+| `PUT /api/projects/{project_id}/source-media/{source_media_id}/translation/approvals` | `{"item":"transcript|translation|metadata","status":"reviewed|approved"}` | `200 TranslationDocument`. |
+| `GET /api/projects/{project_id}/source-media/{source_media_id}/render-readiness` | — | Gate superato: `200 {"ready":true,"missing_approvals":[]}`; non pronto/obsoleto: **409** `{"detail":"..."}`. |
+
+`TranslationJob`: `{id,source_media_id,status,progress,message,error,translated_count,segment_count,active_provider?,active_model?,elapsed_seconds?,eta_seconds?,created_at,updated_at}`, status `queued|translating|completed|failed`.
+`TranslationDocument`: `{schema_version,source_media_id,source_fingerprint,model,provider,models_used,status,metadata,segments,failed_segment_ids,approvals,updated_at}`. Segmento: `{id,start,end,it,ar,status}`; approvazioni hanno chiavi `transcript`, `translation`, `metadata` e valori `draft|ai_draft|reviewed|approved`. Metadata: `{title,description,tags}`.
+
+Errori: 404 progetto/media/job; 409 traduzione/trascrizione non pronta, sorgente obsoleta, stato già attivo o gate; 422 dati/ID/approvazione/input non validi; 429 rate limit nel sync-ar; 503 configurazione/timeout/provider temporaneamente non disponibile; 500 dati corrotti. Un salvataggio effettivo revoca e persiste a `draft` l'approvazione del gruppo modificato.
+
+### Font, musica, AI Shorts Finder, sottotitoli e rendering
+
+| Metodo e path | Input | Risposta |
+|---|---|---|
+| `GET /api/fonts` | — | `200 [{"filename":"...ttf","family":"..."}]`. |
+| `GET /api/fonts/files/{filename}` | — | File binario `font/ttf` o `font/otf` (`Cache-Control: public, max-age=3600`) per caricamento `FontFace` su `<canvas>`; allowlist `.ttf`/`.otf` con anti-traversal/symlink (404 altrimenti); route non inclusa nello schema OpenAPI. |
+| `POST /api/fonts` | `multipart/form-data`, campo `file` | `201 SubtitleFontOption`; accetta `.ttf`/`.otf` (max 15 MB, validato con `fontTools.ttLib.TTFont`; 415 formato non valido, 422 corrotto). |
+| `GET /api/music` | — | `200` array di `MusicTrack` (`data/Music/library.json`). |
+| `POST /api/music` | `multipart/form-data`, campo `file` | `201 MusicTrack`; accetta `mp3|wav|m4a|aac|ogg` (max 50 MB, FFprobe). |
+| `GET /api/music/{track_id}/stream` | — | Stream binario audio della traccia; route non inclusa nello schema OpenAPI. |
+| `DELETE /api/music/{track_id}` | — | `200 {"status":"deleted"}`; in uso da render attivo → **409**. |
+| `POST /api/projects/{project_id}/shorts/jobs` | JSON `FindShortRequest`: `{source_media_id,target_duration_seconds?,topic_hint?}` | `202 ShortsFinderJob`; ricerca asincrona con percentuale live `0..100` (404 media/progetto, 409 trascrizione mancante o job già attivo). |
+| `GET /api/projects/{project_id}/shorts/jobs/{job_id}` | — | `200 ShortsFinderJob` (polling live `progress`, `message`, `clip`, `error_code`). |
+| `POST /api/projects/{project_id}/shorts/find` | JSON `FindShortRequest`: `{source_media_id,target_duration_seconds?,topic_hint?}` | `201 ShortClipCandidate` (sincrono retrocompatibile); persistito in `shorts_history.json` con anti-overlap <= 15%. Se non restano intervalli liberi → **409**. |
+| `GET /api/projects/{project_id}/source-media/{source_media_id}/shorts` | — | `200` array di `ShortClipCandidate` (dal più recente). |
+| `DELETE /api/projects/{project_id}/shorts/{clip_id}` | — | `200 {"status":"deleted"}`; elimina dallo storico e libera l'intervallo temporale. |
+| `POST /api/projects/{project_id}/source-media/{source_media_id}/subtitles` | JSON `SubtitleGenerationRequest` (anche `{}`): `{style_options?,preview_at_seconds?,preset?,karaoke?,title_overlay?,trim_start_seconds?,trim_end_seconds?}` | `200 {"downloads":{"srt":"URL","vtt":"URL","ass":"URL"},"preview_url":"URL","preview_timestamp_seconds":N}`. |
+| `GET /api/projects/{project_id}/source-media/{source_media_id}/subtitles/{output_name}` | `output_name=srt|vtt|ass|preview` | File binario; PNG per `preview`, altrimenti download del sottotitolo. Route non inclusa nello schema OpenAPI. |
+| `POST /api/projects/{project_id}/renders/preview` | JSON `VideoRenderRequest` | PNG `image/png`, anteprima crop + ASS + Titolo + Trim sul video reale; route non inclusa nello schema OpenAPI. |
+| `POST /api/projects/{project_id}/renders/music-preview` | JSON `MusicPreviewRequest` | Audio `audio/mp4` (`.m4a` AAC, 3–30s), anteprima mix voce + musica + ducking; protetto da gate 409; route non inclusa nello schema OpenAPI. |
+| `POST /api/projects/{project_id}/renders/save-browser` | `multipart/form-data`: `file` (MP4), `aspect_ratio?`, `output_mode?`, `quality_preset?`, `source_media_id?`, `trim_start_seconds?`, `trim_end_seconds?` | `201 RenderedVideoEntry` (`source:"browser"`); streaming a chunk da 1 MB in `2 - Video Pronti/`, verifica header `ftyp` MP4 e anti-traversal (422 su payload/nome non validi). |
+| `GET /api/projects/{project_id}/renders` | — | `200` array di `RenderedVideoEntry` (storico MP4 del progetto ordinato dal più recente, inclusi render `browser` e `server`). |
+| `GET /api/projects/{project_id}/renders/files/{filename}` | query opzionale `?download=1` | Stream `video/mp4` con supporto Range per `<video>` inline (o `attachment` se `download=1`); path traversal → **404**; route non inclusa nello schema OpenAPI. |
+| `DELETE /api/projects/{project_id}/renders/files/{filename}` | — | `200 {"status":"deleted"}`; file in scrittura da render attivo → **409**. |
+| `POST /api/projects/{project_id}/renders` | JSON `VideoRenderRequest` | `202 VideoRenderJob`. |
+| `GET /api/projects/{project_id}/renders/{job_id}` | — | `200 VideoRenderJob` aggiornato per polling. |
+| `POST /api/projects/{project_id}/renders/{job_id}/cancel` | — | `200 VideoRenderJob` aggiornato; non attivo/completato → 409. |
+| `GET /api/projects/{project_id}/renders/{job_id}/download` | — | MP4 `video/mp4`; route non inclusa nello schema OpenAPI. |
+
+`SubtitleStyleOptions` (opzionale, default server): `font_family`, `arabic_font_size` (20–180, default `100`), `italian_font_size` (16–180, default `100`), `bold`, `text_color`, `highlight_color`, `outline_color`, `outline_width` (0–12), `background_enabled`, `background_color`, `background_opacity` (0–100), `vertical_position` (0–80), `language_mode` (`both_it_top|both_ar_top|ar_only|it_only`), `max_words_per_cue` (null o 1–12), `highlight_mode` (`none|active_word|progressive|reels_type_highlight|reels_type_active`), `highlight_target` (`ar|both`), `strip_punctuation`, `box_mode` (`none|per_word|full_line|full_plus_word`), `box_color` (default `#B061FF`), `box_line_color` (default `#14141A`), `box_opacity` (0–100, default `100`), `box_padding_x` (0–40, default `10`), `box_padding_y` (0–30, default `4`), `box_radius` (0–30, default `10`), `shadow_opacity` (0–100, default `65`), `shadow_distance` (0–12, default `2.0`).
+
+`MusicTrack`: `{id,filename,original_name,duration_seconds,size_bytes,audio_codec,sample_rate,channels,created_at}`.
+`BackgroundMusicOptions` (opzionale su `VideoRenderRequest`, default `null`): `enabled` (bool, default `false`), `track_id` (richiesto se `enabled:true`, validato contro path traversal), `music_volume` (`0.0..1.0`, default `0.25`), `ducking_enabled` (bool, default `true`), `ducking_strength` (`light|medium|strong`, default `medium`), `fade_in_seconds` (`0.0..10.0`, default `1.0`), `fade_out_seconds` (`0.0..10.0`, default `2.0`).
+`MusicPreviewRequest`: `{source_media_id,start_seconds?,duration_seconds?,background_music}`.
+`FindShortRequest`: `{source_media_id,target_duration_seconds:15..180 (default 60),topic_hint?:str (max 200)}`.
+`ShortClipCandidate`: `{id,source_media_id,start_seconds,end_seconds,duration_seconds,title_hook,social_title,social_description,hashtags:[str],youtube_tags:str (max 500 senza #),reason,created_at}`.
+`ShortsFinderJob`: `{id,project_id,source_media_id,status,progress,message,error,error_code,clip?,active_provider?,active_model?,elapsed_seconds?,eta_seconds?,created_at,updated_at}`; status `queued|loading|analyzing|validating|completed|failed`; `error_code` = `409` se finestre esaurite.
+`RenderedVideoEntry`: `{filename,size_bytes,created_at,aspect_ratio?,quality_preset?,source_media_id?,job_id?,trim_start_seconds?,trim_end_seconds?,stream_url,download_url}`.
+`ProjectSettings`: `{subtitle_style:SubtitleStyleOptions,title_overlay:TitleOverlayOptions,background_music:BackgroundMusicOptions,aspect_ratio:"16:9"|"9:16" (default "9:16"),crop_position:"left"|"center"|"right",crop_offset_percent?:0..100,background_fill_mode:"blur"|"black" (default "blur"),quality_preset:"preview"|"balanced"|"high",output_mode:"full"|"short"|"trim" (default "full"),trim_start_seconds?,trim_end_seconds?,translate_enabled:bool,inherited_from_last:bool,updated_at}`.
+`SystemCapabilities`: `{video_encoder:str,hardware_accelerated:bool,available_encoders:[str]}`.
+`TitleOverlayOptions` (opzionale su `SubtitleGenerationRequest`, `VideoRenderRequest` e `VideoRenderJob`, default `null`): `enabled` (bool, default `false`), `text` (max 160 char), `preset` (`top_banner|reels_pill|yellow_impact|dark_glass|minimal_bold`, default `top_banner`), `duration_seconds` (`null` = tutto il video oppure `0.5..600.0`, default `4.0`), `top_margin_percent` (`5..35`, default `12`). Renderizzato su Layer 2 (`TitleBox` Bézier `{\p1}` calibrato con HarfBuzz) + Layer 3 (`TitleText`, `Alignment=8`, `{\fad(150,250)}`, `WrapStyle: 0`, RTL automatico se presente arabo).
+`SubtitleGenerationRequest`: `style_options?`, `preview_at_seconds?`, `preset?` (`classic|compact|large|reels_box`), `karaoke?`, `title_overlay?`, `trim_start_seconds?`, `trim_end_seconds?`.
+`VideoRenderRequest`: `source_media_id` richiesto; `aspect_ratio` (`16:9|9:16`, default `16:9`), `crop_position` (`center|left|right`), `crop_offset_percent?` (`0..100`), `background_fill_mode` (`blur|black`, default `blur`), `style_options?`, `preview_at_seconds?`, `subtitle_preset?` (`classic|compact|large|reels_box`), `karaoke?`, `quality_preset` (`preview|balanced|high`, default `balanced`), `output_mode?` (`full|short|trim`; con `full` esporta sempre l'intero video ignorando eventuali trim/short), `background_music?`, `title_overlay?`, `trim_start_seconds?`, `trim_end_seconds?`.
+`VideoRenderJob`: `{id,project_id,source_media_id,status,progress,message,error,aspect_ratio,crop_position,crop_offset_percent?,background_fill_mode,quality_preset,style_options,background_music,title_overlay,trim_start_seconds,trim_end_seconds,output_filename,encoder_used?,elapsed_seconds?,eta_seconds?,created_at,updated_at}`; status `queued|running|completed|failed|cancelled|interrupted`.
+
+Preview, generazione, download sottotitoli, render e download MP4 rispettano tutti `render-readiness`: il backend restituisce **HTTP 409** finché le tre approvazioni non sono valide. Altri errori: 404 risorsa/output/job; 409 rendering già attivo/stato non annullabile/gate; 503 errore FFmpeg o generazione.
+
+FastAPI espone inoltre la documentazione automatica `GET /docs`, `GET /redoc` e `GET /openapi.json`.
+
+## Do-Not-Touch e invarianti
+
+- **Traduzione:** non alterare `backend/services/llm_translation_service.py` senza richiesta esplicita. La catena è Groq + OpenRouter via API OpenAI-compatible; `BATCH_SIZE = 16` con split-fallback automatico a `8` e parallelismo controllato `MAX_PARALLEL_WORKERS = 3`, non aggiungere `response_format`, preservare fallback automatico tra modelli su errori HTTP/rete/timeout e JSON non valido. L'italiano deve restare fedele; l'arabo è pulizia del parlato in dialetto egiziano `العامية المصرية`, **mai Fusha/MSA**.
+- **Dati:** `original.json` è la fonte originale. Traduzione, sottotitoli, render e redesign UI non devono riscriverlo; il solo flusso di editing esplicito della trascrizione esistente può salvarvi modifiche deliberate. Non modificare `translated.json` dall'interfaccia se non tramite API. Tutti i JSON persistenti si salvano atomicamente (temp file + replace).
+- **Revisioni:** ogni modifica effettiva revoca e persiste a `draft` l'approvazione relativa. Non aggirare `render-readiness`: HTTP 409 è vincolante per export/render/download.
+- **ASS/RTL:** mantenere `WrapStyle: 0`; non introdurre `{\q2}`, `\h` rigidi, reset `{\r}` o marker RTL interni tra parole. Embedding RTL ai bordi della riga araba; tag colore uniformi per anti-jitter. Preservare `strip_punctuation` e `reels_type_highlight` / `reels_type_active`. I font devono essere scoperti da `fonts/`; FFmpeg su Windows richiede escaping corretto del filtro e di `fontsdir`.
+- **Sicurezza:** non leggere, stampare, loggare, esporre o copiare contenuto/valori da `.env`; mai mettere credenziali nel frontend o nei log. Host predefinito `0.0.0.0` (configurabile via `CLIPFLOW_HOST`); validare percorsi/input (anti-traversal e anti-symlink); subprocess con argomenti separati, mai `shell=True`.
+- **Dati multimediali:** non sovrascrivere video sorgente né render completati con file parziali. Mantieni hash sorgente, output temporanei isolati e gate alla pubblicazione.
+
+## Verifica Windows dopo le modifiche
+
+Eseguire dalla root `C:\Users\mekha\Documents\ClipFlow`, usando il venv già presente:
+
+```powershell
+.\venv\Scripts\python.exe -m unittest discover -s .\tests -v
+.\venv\Scripts\python.exe -m compileall -q .\main.py .\config.py .\backend .\scripts .\tests
+node --check .\frontend\static\js\local_renders_store.js
+node --check .\frontend\static\js\canvas_compositor.js
+node --check .\frontend\static\js\browser_renderer.js
+node --check .\frontend\static\js\studio_flow.js
+node .\tests\test_frontend_sync.js
+.\venv\Scripts\python.exe -m pip check
+```
+
+Risultato di riferimento corrente: **134 unittest passati** (`Ran 134 tests in 271.764s OK`); `compileall`, sintassi JS (`local_renders_store.js`, `canvas_compositor.js`, `browser_renderer.js`, `studio_flow.js`), regressioni frontend + portabilità (`test_frontend_sync.js`), verifica DOM 1:1 (`41` ID HTML, `0` duplicati, `0` mancanti) e `pip check` passati. Non dichiarare una modifica riuscita senza aver eseguito i controlli pertinenti e riportato l'output effettivo.
+
+## Prossimi obiettivi
+
+1. **Build e collaudo reale su chiavetta USB / altra cartella Windows:** eseguire `.\venv\Scripts\python.exe scripts\build_portable.py` (con `--include-env` se si vogliono copiare le chiavi locali), testare doppio clic su `Avvia ClipFlow.exe`, creazione video in `I Miei Progetti/<Nome>/2 - Video Pronti/`, pulsante `Apri cartella`, export automatico `3 - Testi/` e chiusura pulita tramite `Chiudi ClipFlow.exe`.

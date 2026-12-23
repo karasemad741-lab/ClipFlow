@@ -1,0 +1,23 @@
+# Segreti e ambienti
+.env
+.env.*
+!.env.example
+venv/
+node_modules/
+
+# File Python compilati e temporanei
+__pycache__/
+*.py[cod]
+*.log
+*.tmp
+
+# Dati locali, video, audio e progetti (sia vecchi che nuovi)
+data/
+I Miei Progetti/
+La Mia Musica/
+_Sistema/
+dist/
+
+# File di sistema
+.DS_Store
+Thumbs.db

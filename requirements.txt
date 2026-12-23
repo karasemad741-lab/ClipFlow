@@ -1,0 +1,6 @@
+fastapi==0.168.1
+uvicorn==0.57.0
+python-multipart==0.0.34
+yt-dlp[default]==2026.12.12
+fonttools==4.69.1
+uharfbuzz==0.57.0

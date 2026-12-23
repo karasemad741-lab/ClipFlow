@@ -1,0 +1,4500 @@
+/* ClipFlow — Unified Bilingual Studio (Arabic RTL default + Italian LTR)
+   Uses shared ClipFlowCompositor (canvas_compositor.js) and additive WebCodecs
+   ClipFlowBrowserRenderer (browser_renderer.js) with guaranteed Server FFmpeg fallback. */
+(() => {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  const sleep = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+  ));
+  const setPath = (obj, path, val) => {
+    const keys = path.split(".");
+    const last = keys.pop();
+    let cur = obj;
+    for (const k of keys) {
+      if (cur[k] == null || typeof cur[k] !== "object") cur[k] = {};
+      cur = cur[k];
+    }
+    cur[last] = val;
+  };
+  const parseVal = (raw, type) => {
+    if (type === "num") {
+      const n = Number(raw);
+      return Number.isFinite(n) ? n : 0;
+    }
+    if (type === "pct") {
+      const n = Number(raw);
+      return Number.isFinite(n) ? n / 100 : 0;
+    }
+    if (type === "nullnum") {
+      if (raw === "" || raw === "null" || raw == null) return null;
+      const n = Number(raw);
+      return Number.isFinite(n) ? n : null;
+    }
+    if (type === "bool") return raw === true || raw === "true";
+    return raw;
+  };
+
+  const Compositor = () => window.ClipFlowCompositor;
+  const BrowserRenderer = () => window.ClipFlowBrowserRenderer;
+  const LocalRenders = () => window.ClipFlowLocalRenders;
+
+  /* =====================================================================
+     1. Bilingual i18n Dictionary (Arabic RTL default + Italian LTR)
+     ===================================================================== */
+  const LANG_KEY = "clipflow.ui.lang";
+  const PRESET_KEY = "clipflow.flow.presets";
+  const NAV_SESSION_KEY = "clipflow.nav.v1";
+
+  const I18N = {
+    ar: {
+      dir: "rtl",
+      app_title: "ClipFlow — صانع الفيديوهات والترجمة",
+      boot_loading: "جاري تحميل مشروعك…",
+      where_home: "فيديوهاتك",
+      where_new: "فيديو جديد",
+      step_of: (x) => `الخطوة ${x} من 7`,
+      btn_back: "السابق →",
+      btn_next: "← التالي",
+      btn_new_video: "+ فيديو جديد",
+      home_title: "فيديوهاتك",
+      home_sub: "افتح فيديو قديم أو ابدأ فيديو جديد بخطوات بسيطة.",
+      home_loading: "جاري تحميل فيديوهاتك…",
+      home_empty_title: "لا توجد فيديوهات بعد",
+      home_empty_sub: "ابدأ أول فيديو الآن وسأساعدك خطوة بخطوة.",
+      home_no_media: "لم يتم رفع فيديو بعد",
+      home_updated: (d) => `آخر تعديل: ${d}`,
+      home_ready_1: "فيديو واحد جاهز",
+      home_ready_n: (n) => `${n} فيديوهات جاهزة`,
+      home_in_progress: "قيد التحضير",
+      btn_delete: "حذف",
+      btn_open: "فتح",
+      btn_rename: "تغيير الاسم",
+      btn_download: "تحميل",
+      btn_watch: "مشاهدة",
+      btn_cancel: "إلغاء",
+      btn_save: "حفظ الآن",
+      btn_copy: "نسخ",
+      btn_open_folder: "فتح المجلد",
+      btn_open_renders_folder: "فتح مجلد الفيديوهات",
+      toast_folder_opened: "تم فتح المجلد!",
+      toast_saved_in_folder: "تم حفظ الفيديو في مجلد المشروع!",
+      s7_br_saving: "جاري الحفظ في مجلد المشروع…",
+      confirm_delete_project: (n) => `هل تريد حذف "${n}" وجميع ملفاته نهائياً؟`,
+      confirm_delete_render: "هل تريد حذف هذا الفيديو الجاهز؟",
+      prompt_rename: "اكتب الاسم الجديد للمشروع:",
+      prompt_preset: "اكتب اسماً لهذا الشكل (مثال: بنفسجي كبير):",
+      toast_deleted: "تم الحذف.",
+      toast_copied: "تم النسخ!",
+      toast_saved: "تم حفظ التعديلات!",
+      toast_video_uploaded: "تم رفع الفيديو! بدأنا سماع الصوت تلقائياً في الخلفية.",
+      toast_music_ready: "الموسيقى جاهزة!",
+      toast_font_added: (f) => `تمت إضافة الخط «${f}»!`,
+      toast_preset_saved: (n) => `تم حفظ الشكل «${n}»!`,
+      toast_render_done: "الفيديو جاهز للتحميل!",
+      toast_render_cancelled: "تم إلغاء إنشاء الفيديو.",
+      toast_browser_fallback: "هذا الملف يحتاج السيرفر — جاري التصدير تلقائياً عبر FFmpeg.",
+      toast_short_found: "تم العثور على مقطع قصير مميز!",
+      toast_no_more_shorts: "لا توجد أجزاء أخرى متاحة بهذه المدة.",
+      toast_write_name_first: "اكتب اسم المشروع أولاً قبل رفع الفيديو.",
+      toast_pick_video_first: "اختر الفيديو أولاً للمتابعة.",
+      toast_pick_short_first: "اختر مقطعاً قصيراً أو اضغط «ابحث عن شورت جديد».",
+      toast_trim_invalid: "تأكد من وقت البداية والنهاية.",
+      toast_only_mp4_mov: "يمكنك رفع ملفات فيديو MP4 أو MOV فقط.",
+      toast_paste_manual: "الصق الرابط داخل الخانة بالضغط بالزر الأيمن ثم لصق.",
+      toast_paste_link_first: "الصق رابط يوتيوب أولاً.",
+      toast_pc_download_started: "بدأ التحميل على جهازك!",
+      toast_saved_to_music: "تم حفظ الصوت في مكتبة الموسيقى!",
+      toast_ar_updated: "تم تحديث الجملة العربية!",
+
+      yt_label: "تحميل يوتيوب",
+      yt_placeholder: "الصق رابط يوتيوب هنا...",
+      yt_paste: "لصق",
+      yt_go: "تحميل",
+      yt_pc_mp4: "MP4 للجهاز",
+      yt_pc_mp3: "MP3 للجهاز",
+      yt_project: "لمشروع",
+      yt_music: "كموسيقى",
+      yt_starting: "جاري البدء…",
+      yt_done: "تم!",
+      yt_dl_again: "تحميل مرة أخرى",
+      yt_save_music: "+ حفظ في الموسيقى",
+
+      bg_extracting: (p) => `جاري تجهيز الصوت ${p}%`,
+      bg_transcribing: (p) => `جاري سماع الفيديو ${p}%`,
+      bg_transcribed: "تم سماع الصوت ✓",
+      bg_translating: (p) => `جاري الترجمة ${p}%`,
+      bg_approving: "اللمسات الأخيرة…",
+      bg_ready: "النصوص جاهزة ✓",
+      bg_error: "مشكلة في تجهيز النص",
+
+      hub_back: "كل الفيديوهات →",
+      hub_create_more: "+ اعمل فيديو / شورت جديد",
+      hub_renders_title: "الفيديوهات الجاهزة",
+      hub_renders_empty: "لم تصنع فيديو نهائياً هنا بعد.",
+      hub_settings_title: "الإعدادات المحفوظة",
+      hub_shorts_title: "المقاطع القصيرة (Shorts)",
+      hub_shorts_empty: "لا توجد مقاطع قصيرة محفوظة بعد.",
+      hub_show_social: "عرض النصوص",
+      hub_social_title: "نصوص جاهزة للنشر",
+      lbl_type: "النوع",
+      lbl_format: "المقاس",
+      lbl_lang: "لغة الكتابة",
+      lbl_style: "شكل الكتابة",
+      lbl_title_top: "العنوان بالأعلى",
+      lbl_music: "الموسيقى",
+      lbl_bgfill: "خلفية العرضي",
+      hub_badge_browser: "المتصفح",
+      hub_badge_server: "السيرفر",
+      lbl_none: "بدون",
+      lbl_active: "مفعّلة",
+      mode_full: "فيديو كامل",
+      mode_short: "شورت قصير",
+      mode_trim: "قص يدوي",
+      fmt_vertical: "عمودي (Reels / TikTok / Shorts)",
+      fmt_horizontal: "عرضي (YouTube)",
+      crop_left: "يسار",
+      crop_center: "وسط",
+      crop_right: "يمين",
+
+      s1_title: "١. اكتب اسم المشروع وارفع الفيديو",
+      s1_sub: "اكتب اسماً واضحاً أولاً، ثم اختر الفيديو من جهازك أو حمّله من شريط يوتيوب بالأعلى.",
+      s1_name_label: "اسم المشروع / الفيديو",
+      s1_name_ph: "مثال: وصفة اليوم أو فيديو جديد",
+      s1_name_hint: "اكتب اسم المشروع أولاً ليتم فتح مكان رفع الفيديو.",
+      s1_drop_title: "اختر الفيديو من جهازك",
+      s1_drop_sub: "أو اسحب ملف الفيديو (MP4 أو MOV) وضعه هنا",
+      s1_change_video: "تغيير الفيديو",
+      s1_other_videos: "فيديوهات أخرى في هذا المشروع",
+      s1_duration: (d) => `المدة: ${d}`,
+      s1_uploading: (a, b) => `جاري الرفع: ${a} من ${b}`,
+      s1_checking: "جاري فحص الفيديو…",
+
+      s2_title: "٢. هل تريد الفيديو كاملاً أم شورت قصيراً؟",
+      s2_sub: "يمكنك دائماً عمل شورت وعمل الفيديو الكامل من نفس الملف.",
+      s2_full_title: "فيديو كامل",
+      s2_full_sub: "يحتفظ بالفيديو كله من البداية للنهاية",
+      s2_short_title: "اصنع شورت بالذكاء الاصطناعي",
+      s2_short_sub: "يختار أفضل جزء تلقائياً بدون تكرار",
+      s2_manual_link: "أو قص البداية والنهاية يدوياً",
+      s2_manual_active: "القص اليدوي مفعّل",
+      s2_start_sec: "ابدأ من الثانية",
+      s2_end_sec: "انتهِ عند الثانية",
+      s2_short_dur_q: "كم مدة الشورت؟",
+      s2_topic_label: "موضوع مفضّل (اختياري)",
+      s2_topic_ph: "مثال: الجزء الأهم في الشرح",
+      s2_find_short: "ابحث عن شورت جديد",
+      s2_shorts_list: "الشورتات التي تم العثور عليها",
+      s2_shorts_empty: "لا توجد شورتات بعد: اضغط الزر بالأعلى للبحث.",
+      s2_use_short: "استخدم هذا",
+      s2_selected: "مختار ✓",
+      s2_searching: "جاري البحث عن أفضل مقطع…",
+      s2_listening: "جاري سماع الفيديو أولاً…",
+
+      s3_title: "٣. هل تريد ترجمة الفيديو؟",
+      s3_sub: "إذا اخترت اللغة الأصلية فقط ننتقل فوراً بدون انتظار.",
+      s3_no_title: "لا، أبقِ اللغة الأصلية فقط",
+      s3_no_sub: "يظهر الكلام العربي فقط بدون ترجمة",
+      s3_no_badge: "فوري — بدون انتظار",
+      s3_yes_title: "نعم، ترجم الفيديو",
+      s3_yes_sub: "ترجمة سريعة إلى الإيطالية مع تنظيف العربي",
+      s3_layout_title: "اختر شكل اللغات على الشاشة",
+      s3_both_it_top: "إيطالي بالأعلى + عربي بالأسفل",
+      s3_both_ar_top: "عربي بالأعلى + إيطالي بالأسفل",
+      s3_it_only_opt: "إيطالي فقط",
+      s3_both_title: "إيطالي + عربي",
+      s3_ar_title: "عربي فقط",
+      s3_it_title: "إيطالي فقط",
+      s3_tr_status_busy: (p) => `جاري سماع الفيديو في الخلفية (${p}%) — يمكنك الاختيار والمتابعة الآن.`,
+      s3_tr_status_done: "تم سماع الصوت بنجاح ✓",
+
+      player_clip_badge: "المقطع المختار",
+      player_play: "تشغيل",
+      player_pause: "إيقاف مؤقت",
+
+      s4_title: "٤. شكل الكتابة وتعديل النصوص",
+      s4_sub: "اختر الشكل والخط بسهولة — كل تغيير يظهر مباشرة على الفيديو.",
+      s4_wait_title: "جاري تجهيز النصوص للفيديو…",
+      s4_wait_sub: "انتظر لحظات قليلة وسأفتح لك الفيديو تلقائياً.",
+      s4_retry: "إعادة المحاولة",
+      s4_mode_style: "الشكل والألوان",
+      s4_mode_texts: "تعديل النصوص",
+      s4_sec_presets: "أشكال جاهزة",
+      s4_sec_font: "اختيار الخط",
+      s4_sec_text: "الحجم والكلمات والمكان",
+      s4_sec_look: "الخلفية والألوان",
+      s4_save_style: "+ حفظ هذا الشكل",
+      s4_font_label: "نوع الخط",
+      s4_font_sample: "أهلاً • Ciao",
+      s4_upload_font: "+ إضافة خط جديد (.ttf / .otf)",
+      s4_size_label: "حجم الكتابة",
+      s4_size_sm: "صغير",
+      s4_size_md: "متوسط",
+      s4_size_lg: "كبير 100",
+      s4_size_xl: "ضخم",
+      s4_size_it: "حجم الإيطالي",
+      s4_words_label: "عدد الكلمات على الشاشة",
+      s4_words_n: (n) => `${n}`,
+      s4_words_all: "جملة كاملة",
+      s4_pos_label: "مكان الكتابة على الشاشة",
+      s4_pos_low: "أسفل",
+      s4_pos_mid: "وسط",
+      s4_pos_high: "أعلى",
+      s4_bg_label: "شكل الخلفية",
+      s4_bg_none: "نص حر",
+      s4_bg_word: "كبسولة للكلمة",
+      s4_bg_line: "شريط للسطر",
+      s4_bg_both: "شريط + كلمة",
+      s4_box_color: "لون الخلفية",
+      s4_highlight_color: "لون الكلمة المميزة",
+      s4_line_color: "لون شريط السطر",
+      s4_text_color: "لون الحروف",
+      s4_opacity: "وضوح الخلفية",
+      s4_roundness: "استدارة الزوايا",
+      s4_bold: "خط عريض",
+      s4_strip_punct: "إزالة الفواصل والنقط تلقائياً",
+      s4_outline_w: "سماكة حد الحروف",
+      s4_outline_c: "لون حد الحروف",
+      s4_shadow: "قوة الظل",
+      s4_pad_x: "مساحة جانبية",
+      s4_pad_y: "مساحة علوية وسفلية",
+      s4_safezone: "إظهار أماكن أزرار Reels / TikTok",
+      s4_verify_ffmpeg: "تحقق بصورة FFmpeg",
+      s4_back_live: "العودة للمعاينة الحية",
+      s4_verifying: "جاري إنشاء صورة التحقق…",
+
+      s4_editor_search: "ابحث عن كلمة في الفيديو...",
+      s4_editor_saved: "تم الحفظ ✓",
+      s4_editor_saving: "جاري الحفظ…",
+      s4_editor_dirty: "تعديلات غير محفوظة",
+      s4_editor_empty: "لا توجد جمل تطابق البحث.",
+      s4_lbl_ar: "العربي",
+      s4_lbl_it: "الإيطالي",
+      s4_sync_ar: "تحديث العربي",
+      s4_play_seg: "استمع فوراً لهذه الجملة",
+      s4_stop_seg: "إيقاف الاستماع",
+      s4_jump_hint: "اضغط ▶ للاستماع الفوري من الصوت الخفيف، أو اضغط الجملة لرؤيتها على الفيديو.",
+
+      p_reels_box: "بنفسجي ريلز",
+      p_reels_box_n: "صندوق بنفسجي خلف الكلمة",
+      p_reels_yellow: "أصفر ريلز",
+      p_reels_yellow_n: "الكلمة المقروءة بالأصفر",
+      p_single_word: "كلمة واحدة",
+      p_single_word_n: "كلمة كبيرة واحدة كل مرة",
+      p_classic: "كلاسيكي",
+      p_classic_n: "جملة كاملة على شريط داكن",
+      p_compact: "بسيط صغير",
+      p_compact_n: "كتابة صغيرة وهادئة",
+
+      s5_title: "٥. هل تريد عنواناً ثابتاً في أعلى الفيديو؟",
+      s5_sub: "يظهر في أول الفيديو ليجذب انتباه المشاهد.",
+      s5_no: "لا، بدون عنوان",
+      s5_no_sub: "الكتابة بالأسفل فقط",
+      s5_yes: "نعم، أضف عنواناً",
+      s5_yes_sub: "جملة واضحة بالأعلى",
+      s5_input_label: "اكتب العنوان",
+      s5_input_ph: "مثال: اسمع هذه الكلمات...",
+      s5_format_label: "اختر شكل العنوان",
+      s5_dur_label: "كم ثانية يبقى على الشاشة؟",
+      s5_dur_all: "طول الفيديو",
+      s5_top_margin: "المسافة من الأعلى",
+      tp_top_banner: "شريط أبيض",
+      tp_reels_pill: "بنفسجي",
+      tp_yellow_impact: "أصفر قوي",
+      tp_dark_glass: "زجاج داكن",
+      tp_minimal_bold: "أبيض بسيط",
+
+      s6_title: "٦. هل تريد موسيقى هادئة في الخلفية؟",
+      s6_sub: "تنخفض تلقائياً أثناء الكلام حتى يبقى الصوت واضحاً.",
+      s6_no: "لا، الصوت الأصلي فقط",
+      s6_no_sub: "بدون موسيقى",
+      s6_yes: "نعم، أضف موسيقى",
+      s6_yes_sub: "صوت هادئ ومتوازن تلقائياً",
+      s6_choose: "اختر موسيقى",
+      s6_empty: "لا توجد موسيقى بعد: ارفع ملفاً من جهازك أو حمّل MP3 من شريط يوتيوب بالأعلى.",
+      s6_upload: "ارفع ملف موسيقى (MP3 / WAV)",
+      s6_yt_tip: "يمكنك أيضاً تحميل أي موسيقى من يوتيوب من الشريط بالأعلى باختيار «كموسيقى».",
+      s6_vol_label: "مستوى الصوت",
+      s6_vol_low: "هادئ",
+      s6_vol_med: "متوسط",
+      s6_vol_high: "واضح",
+      s6_duck_note: "ينخفض صوت الموسيقى تلقائياً عندما تتحدث.",
+      s6_test_mix: "اسمع 12 ثانية تجربة",
+      s6_play: "▶ استمع",
+      s6_stop: "■ إيقاف",
+
+      s7_title: "٧. أين ستنشر هذا الفيديو؟",
+      s7_sub: "تأكد من الصورة ثم اضغط لإنشاء الفيديو النهائي.",
+      s7_vert: "عمودي",
+      s7_vert_sub: "Instagram Reels · TikTok · Shorts",
+      s7_horiz: "عرضي",
+      s7_horiz_sub: "YouTube · Facebook · TV",
+      s7_crop_label: "تركيز الصورة",
+      s7_pan_label: "تحريك الإطار أفقياً",
+      s7_bgfill_label: "ملء خلفية الفيديو العرضي",
+      s7_fill_blur: "خلفية ضبابية",
+      s7_fill_blur_sub: "تملأ الشاشة بنفس الفيديو بشكل ناعم",
+      s7_fill_black: "حواف سوداء",
+      s7_fill_black_sub: "إطار أسود كلاسيكي على الجانبين",
+      s7_quality_label: "جودة الفيديو والحجم التقديري",
+      s7_q_preview: "خفيف / سوشيال",
+      s7_q_balanced: "متوازن",
+      s7_q_high: "جودة عالية",
+      s7_est_size: (mb) => `~${mb} MB`,
+      s7_engine_label: "طريقة التصدير",
+      s7_eng_browser: "التصدير من المتصفح (سريع)",
+      s7_eng_browser_sub: "مباشرة على جهازك بجودة عالية",
+      s7_eng_browser_badge: "سريع GPU",
+      s7_eng_server: "التصدير من السيرفر (FFmpeg)",
+      s7_eng_server_sub: "يحفظ نسخة في سجل المشروع",
+      s7_br_loading: "جاري قراءة الفيديو…",
+      s7_br_audio: "جاري تجهيز الصوت والموسيقى…",
+      s7_br_frames: (a, b) => `جاري تجهيز الإطارات ${a} / ${b}…`,
+      s7_br_muxing: "جاري حفظ ملف MP4…",
+      s7_create: "اصنع الفيديو الآن",
+      s7_creating: "جاري صنع الفيديو…",
+      s7_starting: "جاري التحضير…",
+      s7_ready_badge: "✓ الفيديو جاهز!",
+      s7_download_mp4: "تحميل الفيديو MP4",
+      s7_another_short: "اصنع شورت آخر من نفس الفيديو",
+      s7_back_home: "العودة لفيديوهاتك",
+
+      soc_title: "العنوان",
+      soc_desc: "الوصف والهاشتاج",
+      soc_tags: "كلمات يوتيوب (YouTube Tags)",
+      soc_copy_title: "نسخ العنوان",
+      soc_copy_desc: "نسخ الوصف",
+      soc_copy_tags: "نسخ كلمات يوتيوب",
+      soc_copy_all: "نسخ الكل",
+      rem_time: (d) => `متبقي حوالي ${d}`,
+      sec_short: "ث",
+      min_short: "د",
+      hr_short: "س",
+    },
+    it: {
+      dir: "ltr",
+      app_title: "ClipFlow — Video e Sottotitoli",
+      boot_loading: "Caricamento in corso…",
+      where_home: "I tuoi video",
+      where_new: "Nuovo video",
+      step_of: (x) => `Passo ${x} di 7`,
+      btn_back: "← Indietro",
+      btn_next: "Avanti →",
+      btn_new_video: "+ Nuovo video",
+      home_title: "I tuoi video",
+      home_sub: "Apri un progetto già iniziato oppure preparane uno nuovo.",
+      home_loading: "Carico i tuoi video…",
+      home_empty_title: "Nessun video ancora",
+      home_empty_sub: "Inizia dal tuo primo video: ti guido passo dopo passo.",
+      home_no_media: "Nessun video caricato",
+      home_updated: (d) => `Aggiornato il ${d}`,
+      home_ready_1: "1 video pronto",
+      home_ready_n: (n) => `${n} video pronti`,
+      home_in_progress: "In preparazione",
+      btn_delete: "Elimina",
+      btn_open: "Apri",
+      btn_rename: "Rinomina",
+      btn_download: "Scarica",
+      btn_watch: "Guarda",
+      btn_cancel: "Annulla",
+      btn_save: "Salva ora",
+      btn_copy: "Copia",
+      btn_open_folder: "Apri cartella",
+      btn_open_renders_folder: "Apri cartella video",
+      toast_folder_opened: "Cartella aperta!",
+      toast_saved_in_folder: "Video salvato nella cartella del progetto!",
+      s7_br_saving: "Salvataggio nella cartella progetto…",
+      confirm_delete_project: (n) => `Vuoi eliminare definitivamente "${n}" e tutti i suoi file?`,
+      confirm_delete_render: "Vuoi eliminare questo video pronto?",
+      prompt_rename: "Nuovo nome del progetto:",
+      prompt_preset: "Dai un nome a questo stile (es. Viola grande):",
+      toast_deleted: "Eliminato.",
+      toast_copied: "Copiato!",
+      toast_saved: "Modifiche salvate!",
+      toast_video_uploaded: "Video caricato! La trascrizione è già partita in background.",
+      toast_music_ready: "Musica pronta!",
+      toast_font_added: (f) => `Font «${f}» aggiunto!`,
+      toast_preset_saved: (n) => `Stile «${n}» salvato!`,
+      toast_render_done: "Video pronto per il download!",
+      toast_render_cancelled: "Creazione video annullata.",
+      toast_browser_fallback: "Formato non compatibile col browser: passo automaticamente al server FFmpeg.",
+      toast_short_found: "Short trovato e selezionato!",
+      toast_no_more_shorts: "Non ci sono altri pezzi liberi di questa durata.",
+      toast_write_name_first: "Scrivi prima il nome del progetto.",
+      toast_pick_video_first: "Carica prima un video per continuare.",
+      toast_pick_short_first: "Scegli uno Short o clicca «Trova uno Short nuovo».",
+      toast_trim_invalid: "Controlla i secondi di inizio e fine.",
+      toast_only_mp4_mov: "Puoi caricare solo file video MP4 o MOV.",
+      toast_paste_manual: "Incolla il link con tasto destro → Incolla.",
+      toast_paste_link_first: "Incolla prima un link YouTube.",
+      toast_pc_download_started: "Download sul PC avviato!",
+      toast_saved_to_music: "Brano salvato nella libreria musica!",
+      toast_ar_updated: "Frase in arabo aggiornata!",
+
+      yt_label: "Scarica YouTube",
+      yt_placeholder: "Link YouTube...",
+      yt_paste: "Incolla",
+      yt_go: "Scarica",
+      yt_pc_mp4: "MP4 sul PC",
+      yt_pc_mp3: "MP3 sul PC",
+      yt_project: "Nel progetto",
+      yt_music: "Come musica",
+      yt_starting: "Avvio…",
+      yt_done: "Pronto!",
+      yt_dl_again: "Scarica ancora",
+      yt_save_music: "+ Salva nella musica",
+
+      bg_extracting: (p) => `Estrazione audio ${p}%`,
+      bg_transcribing: (p) => `Trascrizione ${p}%`,
+      bg_transcribed: "Trascrizione pronta ✓",
+      bg_translating: (p) => `Traduzione ${p}%`,
+      bg_approving: "Ultimi ritocchi…",
+      bg_ready: "Testi pronti ✓",
+      bg_error: "Errore nei testi",
+
+      hub_back: "← Tutti i video",
+      hub_create_more: "+ Crea un altro video / Short",
+      hub_renders_title: "Video già creati",
+      hub_renders_empty: "Non hai ancora creato nessun video finale qui.",
+      hub_settings_title: "Impostazioni salvate",
+      hub_shorts_title: "Short trovati",
+      hub_shorts_empty: "Nessuno Short salvato in questo progetto.",
+      hub_show_social: "Mostra testi",
+      hub_social_title: "Testi pronti da incollare",
+      lbl_type: "Tipo",
+      lbl_format: "Formato",
+      lbl_lang: "Lingua scritte",
+      lbl_style: "Stile scritte",
+      lbl_title_top: "Titolo in cima",
+      lbl_music: "Musica",
+      lbl_bgfill: "Sfondo 16:9",
+      hub_badge_browser: "Browser",
+      hub_badge_server: "Server",
+      lbl_none: "Nessuno",
+      lbl_active: "Attiva",
+      mode_full: "Video intero",
+      mode_short: "Short breve",
+      mode_trim: "Taglio manuale",
+      fmt_vertical: "Verticale (Reels / TikTok / Shorts)",
+      fmt_horizontal: "Orizzontale (YouTube)",
+      crop_left: "Sinistra",
+      crop_center: "Centro",
+      crop_right: "Destra",
+
+      s1_title: "1. Dai un nome al progetto e carica il video",
+      s1_sub: "Scrivi prima il nome del progetto, poi scegli il video dal PC o scaricalo da YouTube in alto.",
+      s1_name_label: "Nome del progetto / video",
+      s1_name_ph: "Es. Ricetta di oggi",
+      s1_name_hint: "Scrivi prima il nome del progetto per attivare il caricamento del video.",
+      s1_drop_title: "Scegli un video dal computer",
+      s1_drop_sub: "Oppure trascina qui il file MP4 o MOV",
+      s1_change_video: "Cambia video",
+      s1_other_videos: "Altri video in questo progetto",
+      s1_duration: (d) => `Durata: ${d}`,
+      s1_uploading: (a, b) => `Caricamento: ${a} di ${b}`,
+      s1_checking: "Controllo il video…",
+
+      s2_title: "2. Vuoi tenere tutto il video o creare uno Short?",
+      s2_sub: "Puoi sempre creare sia uno Short sia il video intero dallo stesso file.",
+      s2_full_title: "Video intero",
+      s2_full_sub: "Tiene tutto il video dall'inizio alla fine",
+      s2_short_title: "Crea uno Short (AI)",
+      s2_short_sub: "Trova da solo il momento migliore senza ripetizioni",
+      s2_manual_link: "Oppure taglia inizio e fine a mano",
+      s2_manual_active: "Taglio manuale attivo",
+      s2_start_sec: "Inizia al secondo",
+      s2_end_sec: "Finisci al secondo",
+      s2_short_dur_q: "Quanto deve durare lo Short?",
+      s2_topic_label: "Argomento preferito (facoltativo)",
+      s2_topic_ph: "Es. il consiglio più importante",
+      s2_find_short: "Trova uno Short nuovo",
+      s2_shorts_list: "Short trovati",
+      s2_shorts_empty: "Nessuno Short ancora: clicca il pulsante sopra per cercarne uno.",
+      s2_use_short: "Usa questo",
+      s2_selected: "Selezionato ✓",
+      s2_searching: "Cerco il momento migliore…",
+      s2_listening: "Sto ascoltando il video…",
+
+      s3_title: "3. Vuoi tradurre il video?",
+      s3_sub: "Se scegli solo la lingua originale passi subito avanti senza nessuna attesa.",
+      s3_no_title: "No, tieni solo la lingua originale",
+      s3_no_sub: "Mostra solo le parole parlate in arabo",
+      s3_no_badge: "Istantaneo — 0s",
+      s3_yes_title: "Sì, traduci il video",
+      s3_yes_sub: "Traduzione veloce in italiano + arabo pulito",
+      s3_layout_title: "Come vuoi mostrare le lingue sul video?",
+      s3_both_it_top: "Italiano + Arabo (IT sopra)",
+      s3_both_ar_top: "Arabo + Italiano (AR sopra)",
+      s3_it_only_opt: "Solo Italiano",
+      s3_both_title: "Italiano + Arabo",
+      s3_ar_title: "Solo Arabo",
+      s3_it_title: "Solo Italiano",
+      s3_tr_status_busy: (p) => `Trascrizione in corso in sottofondo (${p}%) — puoi scegliere e proseguire subito.`,
+      s3_tr_status_done: "Trascrizione pronta ✓",
+
+      player_clip_badge: "Clip attiva",
+      player_play: "Riproduci",
+      player_pause: "Pausa",
+
+      s4_title: "4. Stile sottotitoli & Modifica testi",
+      s4_sub: "Scegli font e colori guardando le anteprime — ogni clic aggiorna il video all'istante.",
+      s4_wait_title: "Sto preparando i testi del video…",
+      s4_wait_sub: "Appena finisce, l'anteprima dal vivo si apre da sola.",
+      s4_retry: "Riprova",
+      s4_mode_style: "Stile",
+      s4_mode_texts: "Modifica Testi",
+      s4_sec_presets: "Stili pronti",
+      s4_sec_font: "Carattere (Font)",
+      s4_sec_text: "Grandezza, parole e posizione",
+      s4_sec_look: "Sfondo e Colori",
+      s4_save_style: "+ Salva stile",
+      s4_font_label: "Carattere (Font)",
+      s4_font_sample: "أهلاً • Ciao",
+      s4_upload_font: "+ Carica un nuovo font (.ttf / .otf)",
+      s4_size_label: "Grandezza testo",
+      s4_size_sm: "Piccolo",
+      s4_size_md: "Medio",
+      s4_size_lg: "Grande 100",
+      s4_size_xl: "Extra",
+      s4_size_it: "Grandezza Italiano",
+      s4_words_label: "Parole sullo schermo",
+      s4_words_n: (n) => `${n}`,
+      s4_words_all: "Frase intera",
+      s4_pos_label: "Posizione verticale",
+      s4_pos_low: "Basso",
+      s4_pos_mid: "Centro",
+      s4_pos_high: "Alto",
+      s4_bg_label: "Stile sfondo / box",
+      s4_bg_none: "Testo libero",
+      s4_bg_word: "Pillola parola",
+      s4_bg_line: "Barra riga",
+      s4_bg_both: "Barra + Parola",
+      s4_box_color: "Colore sfondo",
+      s4_highlight_color: "Colore evidenziazione",
+      s4_line_color: "Colore barra riga",
+      s4_text_color: "Colore testo",
+      s4_opacity: "Opacità sfondo",
+      s4_roundness: "Arrotondamento",
+      s4_bold: "Grassetto",
+      s4_strip_punct: "Rimuovi punteggiatura",
+      s4_outline_w: "Bordo lettere",
+      s4_outline_c: "Colore bordo",
+      s4_shadow: "Ombra",
+      s4_pad_x: "Spazio laterale",
+      s4_pad_y: "Spazio verticale",
+      s4_safezone: "Safe-Zone Reels / TikTok",
+      s4_verify_ffmpeg: "Verifica frame FFmpeg",
+      s4_back_live: "Torna all'anteprima live",
+      s4_verifying: "Genero immagine di verifica…",
+
+      s4_editor_search: "Cerca una parola nel video...",
+      s4_editor_saved: "Salvato ✓",
+      s4_editor_saving: "Salvataggio…",
+      s4_editor_dirty: "Modifiche non salvate",
+      s4_editor_empty: "Nessuna frase trovata per questa ricerca.",
+      s4_lbl_ar: "Arabo",
+      s4_lbl_it: "Italiano",
+      s4_sync_ar: "Aggiorna Arabo",
+      s4_play_seg: "Ascolta subito questa frase",
+      s4_stop_seg: "Ferma ascolto",
+      s4_jump_hint: "Premi ▶ per ascoltare subito dall'audio leggero, oppure clicca una frase per vederla sul video.",
+
+      p_reels_box: "Reels Box",
+      p_reels_box_n: "Pillola viola dietro la parola",
+      p_reels_yellow: "Reels Giallo",
+      p_reels_yellow_n: "Parola attiva in giallo",
+      p_single_word: "Parola Singola",
+      p_single_word_n: "Una parola grande alla volta",
+      p_classic: "Classico",
+      p_classic_n: "Frase intera su fascia scura",
+      p_compact: "Compatto",
+      p_compact_n: "Scritte piccole e discrete",
+
+      s5_title: "5. Vuoi un titolo fisso in cima al video?",
+      s5_sub: "Appare all'inizio del video per attirare l'attenzione.",
+      s5_no: "No, niente titolo",
+      s5_no_sub: "Solo sottotitoli in basso",
+      s5_yes: "Sì, aggiungi un titolo",
+      s5_yes_sub: "Una frase chiara in alto",
+      s5_input_label: "Scrivi il titolo",
+      s5_input_ph: "Es. Senti queste parole...",
+      s5_format_label: "Scegli il formato",
+      s5_dur_label: "Per quanto tempo resta visibile?",
+      s5_dur_all: "Tutto il video",
+      s5_top_margin: "Distanza dall'alto",
+      tp_top_banner: "Banner Bianco",
+      tp_reels_pill: "Pill Viola",
+      tp_yellow_impact: "Giallo Impatto",
+      tp_dark_glass: "Glass Scuro",
+      tp_minimal_bold: "Minimal",
+
+      s6_title: "6. Vuoi una musica leggera di sottofondo?",
+      s6_sub: "Si abbassa automaticamente mentre parli così la voce resta chiara.",
+      s6_no: "No, lascia solo la voce",
+      s6_no_sub: "Nessuna musica",
+      s6_yes: "Sì, aggiungi una musica",
+      s6_yes_sub: "Volume regolato sulla voce",
+      s6_choose: "Scegli un brano",
+      s6_empty: "Nessuna musica ancora: carica un file o scaricala da YouTube in alto.",
+      s6_upload: "Carica file audio (MP3 / WAV)",
+      s6_yt_tip: "Puoi anche scaricare un brano da YouTube dalla barra in alto scegliendo «Come musica».",
+      s6_vol_label: "Volume musica",
+      s6_vol_low: "Bassa",
+      s6_vol_med: "Media",
+      s6_vol_high: "Alta",
+      s6_duck_note: "La musica si abbassa automaticamente mentre parli.",
+      s6_test_mix: "Ascolta 12 secondi di prova",
+      s6_play: "▶ Ascolta",
+      s6_stop: "■ Ferma",
+
+      s7_title: "7. Dove pubblicherai questo video?",
+      s7_sub: "Controlla l'inquadratura dal vivo e crea il video finale.",
+      s7_vert: "Verticale",
+      s7_vert_sub: "Instagram Reels · TikTok · Shorts",
+      s7_horiz: "Orizzontale",
+      s7_horiz_sub: "YouTube · Facebook · TV",
+      s7_crop_label: "Inquadratura",
+      s7_pan_label: "Posizione orizzontale",
+      s7_bgfill_label: "Sfondo laterale (16:9)",
+      s7_fill_blur: "Sfondo sfocato",
+      s7_fill_blur_sub: "Riempie i lati in modo elegante",
+      s7_fill_black: "Bande nere",
+      s7_fill_black_sub: "Classiche bande nere laterali",
+      s7_quality_label: "Qualità e peso stimato",
+      s7_q_preview: "Leggero / Social",
+      s7_q_balanced: "Bilanciato",
+      s7_q_high: "Alta qualità",
+      s7_est_size: (mb) => `~${mb} MB`,
+      s7_engine_label: "Motore di esportazione",
+      s7_eng_browser: "Rendering nel Browser (Veloce)",
+      s7_eng_browser_sub: "Elaborazione locale sul tuo PC",
+      s7_eng_browser_badge: "Veloce GPU",
+      s7_eng_server: "Rendering su Server (FFmpeg)",
+      s7_eng_server_sub: "Salva anche nello storico del progetto",
+      s7_br_loading: "Lettura video sorgente…",
+      s7_br_audio: "Preparazione audio…",
+      s7_br_frames: (a, b) => `Rendering frame ${a}/${b}…`,
+      s7_br_muxing: "Creazione MP4…",
+      s7_create: "Crea il mio video",
+      s7_creating: "Sto creando il tuo video…",
+      s7_starting: "Preparazione in corso…",
+      s7_ready_badge: "✓ Video pronto!",
+      s7_download_mp4: "Scarica Video MP4",
+      s7_another_short: "Crea un altro Short da questo video",
+      s7_back_home: "Torna ai tuoi video",
+
+      soc_title: "Titolo",
+      soc_desc: "Descrizione e #Hashtag",
+      soc_tags: "YouTube Tags",
+      soc_copy_title: "Copia Titolo",
+      soc_copy_desc: "Copia Descrizione + #Hashtag",
+      soc_copy_tags: "Copia YouTube Tags",
+      soc_copy_all: "Copia Tutto",
+      rem_time: (d) => `Circa ${d} rimasti`,
+      sec_short: "sec",
+      min_short: "min",
+      hr_short: "h",
+    },
+  };
+
+  function getSavedLang() {
+    try {
+      const v = window.localStorage.getItem(LANG_KEY);
+      return v === "it" ? "it" : "ar";
+    } catch { return "ar"; }
+  }
+  const T = (key, ...args) => {
+    const dict = I18N[S.lang] || I18N.ar;
+    const entry = dict[key];
+    return typeof entry === "function" ? entry(...args) : (entry ?? key);
+  };
+
+  /* ---------- Formatters ---------- */
+  const fmtDuration = (sec) => {
+    const s = Math.max(0, Math.round(Number(sec) || 0));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const r = s % 60;
+    if (h) return m ? `${h} ${T("hr_short")} ${m} ${T("min_short")}` : `${h} ${T("hr_short")}`;
+    if (m) return r ? `${m} ${T("min_short")} ${r} ${T("sec_short")}` : `${m} ${T("min_short")}`;
+    return `${r} ${T("sec_short")}`;
+  };
+  const fmtClock = (sec) => {
+    const s = Math.max(0, Math.round(Number(sec) || 0));
+    return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  };
+  const fmtDate = (iso) => {
+    try {
+      const loc = S.lang === "ar" ? "ar-EG" : "it-IT";
+      return new Intl.DateTimeFormat(loc, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+    } catch { return ""; }
+  };
+  const fmtMB = (bytes) => `${(Number(bytes || 0) / 1048576).toFixed(1)} MB`;
+  const fmtRemaining = (job) => {
+    const eta = Math.round(Number(job?.eta_seconds));
+    return Number.isFinite(eta) && eta > 0 ? T("rem_time", fmtDuration(eta)) : "";
+  };
+
+  /* =====================================================================
+     2. Network Helpers
+     ===================================================================== */
+  async function errorFrom(res) {
+    let detail = "";
+    try {
+      const body = await res.json();
+      detail = Array.isArray(body.detail)
+        ? body.detail.map((i) => String(i.msg).replace(/^Value error,\s*/, "")).join(" ")
+        : body.detail;
+    } catch { /* ignore */ }
+    const err = new Error(detail || (S.lang === "ar" ? "حدث خطأ بسيط، حاول مرة أخرى." : "Qualcosa non ha funzionato, riprova."));
+    err.status = res.status;
+    return err;
+  }
+  async function api(path, options = {}) {
+    const headers = { ...(options.headers || {}) };
+    if (options.body && !(options.body instanceof FormData)) headers["Content-Type"] = "application/json";
+    const res = await fetch(path, { ...options, headers });
+    if (!res.ok) throw await errorFrom(res);
+    return (res.headers.get("content-type") || "").includes("json") ? res.json() : res;
+  }
+  const post = (path, body) => api(path, { method: "POST", body: JSON.stringify(body ?? {}) });
+  async function apiBlob(path, body) {
+    const res = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw await errorFrom(res);
+    return res.blob();
+  }
+  function uploadWithProgress(url, formData, onProgress) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", url);
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable && onProgress) {
+          onProgress({ pct: Math.round((ev.loaded / ev.total) * 100), loaded: ev.loaded, total: ev.total });
+        }
+      };
+      xhr.onload = () => {
+        let payload = null;
+        try { payload = JSON.parse(xhr.responseText); } catch { /* ignore */ }
+        if (xhr.status >= 200 && xhr.status < 300) { resolve(payload); return; }
+        const detail = payload && (Array.isArray(payload.detail) ? payload.detail.map((i) => i.msg).join(" ") : payload.detail);
+        const err = new Error(detail || "Upload failed");
+        err.status = xhr.status;
+        reject(err);
+      };
+      xhr.onerror = () => reject(new Error(S.lang === "ar" ? "انقطع الاتصال أثناء الرفع." : "Connessione interrotta durante il caricamento."));
+      xhr.send(formData);
+    });
+  }
+  async function pollJob(url, onTick, interval = 800) {
+    for (;;) {
+      const job = await api(url);
+      if (onTick) onTick(job);
+      if (job.status === "completed") return job;
+      if (["failed", "cancelled", "interrupted"].includes(job.status)) {
+        const err = new Error(job.error || job.message || "Job failed");
+        err.job = job;
+        throw err;
+      }
+      await sleep(interval);
+    }
+  }
+
+  function extractLocalFrame(file) {
+    return new Promise((resolve) => {
+      const url = URL.createObjectURL(file);
+      const vid = document.createElement("video");
+      vid.muted = true; vid.playsInline = true; vid.preload = "metadata";
+      const done = (val) => { URL.revokeObjectURL(url); resolve(val); };
+      const timer = window.setTimeout(() => done(null), 4000);
+      vid.onerror = () => { window.clearTimeout(timer); done(null); };
+      vid.onloadedmetadata = () => { vid.currentTime = Math.min(1.5, Math.max(0.1, (vid.duration || 1) * 0.15)); };
+      vid.onseeked = () => {
+        window.clearTimeout(timer);
+        try {
+          const c = document.createElement("canvas");
+          c.width = 320;
+          c.height = Math.max(120, Math.round((vid.videoHeight / Math.max(1, vid.videoWidth)) * 320));
+          c.getContext("2d").drawImage(vid, 0, 0, c.width, c.height);
+          done(c.toDataURL("image/jpeg", 0.82));
+        } catch { done(null); }
+      };
+      vid.src = url;
+    });
+  }
+
+  /* =====================================================================
+     3. Application State, Defaults & Deterministic URL/Session Persistence
+     ===================================================================== */
+  const DEFAULT_TITLE = { enabled: false, text: "", preset: "top_banner", duration_seconds: 5, top_margin_percent: 12 };
+  const DEFAULT_MUSIC = {
+    enabled: false, track_id: null, music_volume: 0.28, ducking_enabled: true,
+    ducking_strength: "medium", fade_in_seconds: 1, fade_out_seconds: 2,
+  };
+  const DEFAULT_STYLE = {
+    font_family: "Cairo",
+    arabic_font_size: 100,
+    italian_font_size: 100,
+    bold: true,
+    text_color: "#FFFFFF",
+    highlight_color: "#FFE600",
+    outline_color: "#101010",
+    outline_width: 2,
+    background_enabled: false,
+    background_color: "#000000",
+    background_opacity: 55,
+    vertical_position: 10,
+    language_mode: "both_it_top",
+    max_words_per_cue: 3,
+    highlight_mode: "none",
+    highlight_target: "ar",
+    strip_punctuation: true,
+    box_mode: "per_word",
+    box_color: "#B061FF",
+    box_line_color: "#14141A",
+    box_opacity: 100,
+    box_padding_x: 10,
+    box_padding_y: 4,
+    box_radius: 10,
+    shadow_opacity: 65,
+    shadow_distance: 2.0,
+  };
+
+  const S = {
+    booted: false,
+    lang: getSavedLang(),
+    view: "home",
+    projects: [],
+    projectId: null,
+    project: null,
+    draftName: "",
+    mediaId: null,
+    media: null,
+    localFile: null, // kept in memory when uploaded for zero-fetch WebCodecs render
+    localThumb: null,
+    step: 1,
+    maxStep: 1,
+    settings: null,
+    shorts: [],
+    activeClip: null,
+    shortDuration: 60,
+    topic: "",
+    textsDoc: null,
+    canvasCues: [],
+    step4Mode: "style", // "style" | "texts"
+    textSearch: "",
+    textSaveState: "saved",
+    reviewSegId: null,
+    reviewSegEnd: null,
+    reviewAudioUrl: "",
+    reviewAudioReady: false,
+    social: null,
+    fontFiles: [],
+    tracks: [],
+    safeZone: false,
+    ffmpegCheckUrl: null,
+    ffmpegChecking: false,
+    jobUi: {},
+    busy: null,
+    browserCaps: { supported: false, checked: false },
+    renderEngine: "server", // auto-switched to "browser" once browserCaps.supported === true
+    browserAbort: null,
+    renderJob: null,
+    renderResult: null, // { mode: "server", filename } | { mode: "browser", blobUrl, filename, sizeBytes }
+    mixUrl: null,
+    playingTrack: null,
+    hub: null,
+    hubBlobUrl: null,
+    stageAutoSeekKey: "",
+    ytDest: "pc_mp4",
+    ytBusy: false,
+    uploadUi: null,
+  };
+
+  const musicPreviewAudio = new Audio();
+  let stageVideo = null;
+  let stageSrc = "";
+  let isScrubbing = false;
+  let lastActiveSegId = null;
+  let textSaveTimer = null;
+  let textSaveInFlight = Promise.resolve();
+
+  /* ---------- Single-Source-of-Truth Navigation State (URL + sessionStorage) ---------- */
+  function readNavSession() {
+    try { return JSON.parse(window.sessionStorage.getItem(NAV_SESSION_KEY) || "{}"); }
+    catch { return {}; }
+  }
+  function saveNavState({ push = false } = {}) {
+    if (!S.booted) return;
+    const prev = readNavSession();
+    const activeJobs = { ...(prev.activeJobs || {}) };
+    for (const [key, entry] of BG_JOBS.entries()) {
+      activeJobs[key] = {
+        trJobId: entry.trStatus === "running" ? entry.trJobId : null,
+        tlJobId: entry.tlStatus === "running" ? entry.tlJobId : null,
+      };
+    }
+    const payload = {
+      view: S.view,
+      projectId: S.projectId,
+      mediaId: S.mediaId,
+      step: S.step,
+      maxStep: S.maxStep,
+      step4Mode: S.step4Mode,
+      renderJobId: S.renderJob && S.busy === "render" ? S.renderJob.id : null,
+      activeJobs,
+    };
+    try { window.sessionStorage.setItem(NAV_SESSION_KEY, JSON.stringify(payload)); } catch { /* ignore */ }
+
+    const params = new URLSearchParams();
+    if (S.view === "hub" && S.projectId) {
+      params.set("view", "project");
+      params.set("project", S.projectId);
+    } else if (S.view === "survey") {
+      params.set("view", "survey");
+      if (S.projectId) params.set("project", S.projectId);
+      params.set("step", String(S.step));
+      if (S.mediaId) params.set("media", S.mediaId);
+    } else {
+      params.set("view", "home");
+    }
+    const qs = `?${params.toString()}`;
+    const targetUrl = `${window.location.pathname}${qs}`;
+    try {
+      if (push && window.location.search !== qs) window.history.pushState(payload, "", targetUrl);
+      else if (window.location.search !== qs) window.history.replaceState(payload, "", targetUrl);
+    } catch { /* ignore */ }
+  }
+
+  function toast(msg, ok = false) {
+    const el = $("flow-toast");
+    el.textContent = msg;
+    el.classList.toggle("is-ok", Boolean(ok));
+    el.hidden = false;
+    window.clearTimeout(toast.t);
+    toast.t = window.setTimeout(() => { el.hidden = true; }, 4200);
+  }
+
+  /* ---------- Settings Persistence (400ms Debounce + AbortController + saveSeq) ---------- */
+  function normalizeSettings(raw, { fresh = false } = {}) {
+    const s = raw && typeof raw === "object" ? JSON.parse(JSON.stringify(raw)) : {};
+    s.subtitle_style = { ...DEFAULT_STYLE, ...(s.subtitle_style || {}) };
+    s.title_overlay = { ...DEFAULT_TITLE, ...(s.title_overlay || {}) };
+    s.background_music = { ...DEFAULT_MUSIC, ...(s.background_music || {}) };
+    s.aspect_ratio = s.aspect_ratio || "9:16";
+    s.crop_position = s.crop_position || "center";
+    if (s.crop_offset_percent !== null && s.crop_offset_percent !== undefined && s.crop_offset_percent !== "") {
+      const n = Number(s.crop_offset_percent);
+      s.crop_offset_percent = Number.isFinite(n) ? Math.min(100, Math.max(0, Math.round(n))) : null;
+    } else {
+      s.crop_offset_percent = null;
+    }
+    s.background_fill_mode = s.background_fill_mode === "black" ? "black" : "blur";
+    s.quality_preset = s.quality_preset || "balanced";
+    s.output_mode = s.output_mode || "full";
+    if (typeof s.translate_enabled !== "boolean") {
+      s.translate_enabled = s.subtitle_style.language_mode !== "ar_only";
+    }
+    if (!s.translate_enabled) s.subtitle_style.language_mode = "ar_only";
+    if (fresh) {
+      s.output_mode = "full";
+      s.trim_start_seconds = null;
+      s.trim_end_seconds = null;
+      s.title_overlay.enabled = false;
+      s.title_overlay.text = "";
+      s.subtitle_style.strip_punctuation = true;
+    }
+    return s;
+  }
+  async function loadLastSettings() {
+    try { return normalizeSettings(await api("/api/settings/last"), { fresh: true }); }
+    catch { return normalizeSettings({}, { fresh: true }); }
+  }
+  function buildSettingsPayload() {
+    const s = JSON.parse(JSON.stringify(S.settings));
+    if (s.title_overlay.enabled && !String(s.title_overlay.text || "").trim()) s.title_overlay.enabled = false;
+    if (s.background_music.enabled && !s.background_music.track_id) s.background_music.enabled = false;
+    if (s.trim_end_seconds != null && (s.trim_end_seconds <= 0 || (s.trim_start_seconds != null && s.trim_end_seconds <= s.trim_start_seconds))) {
+      s.trim_end_seconds = null;
+    }
+    s.translate_enabled = Boolean(s.translate_enabled && s.subtitle_style.language_mode !== "ar_only");
+    return s;
+  }
+
+  let saveTimer = null;
+  let settingsAbort = null;
+  let saveSeq = 0;
+
+  function saveSettings() {
+    if (!S.settings) return;
+    window.clearTimeout(saveTimer);
+    const pid = S.projectId;
+    const seq = ++saveSeq;
+    saveTimer = window.setTimeout(() => {
+      if (seq !== saveSeq) return;
+      if (settingsAbort) {
+        try { settingsAbort.abort(); } catch { /* ignore */ }
+      }
+      settingsAbort = typeof window.AbortController === "function" ? new window.AbortController() : null;
+      const signal = settingsAbort ? settingsAbort.signal : undefined;
+      // Never overwrite local S.settings with the PUT response!
+      api(pid ? `/api/projects/${pid}/settings` : "/api/settings/last", {
+        method: "PUT",
+        body: JSON.stringify(buildSettingsPayload()),
+        signal,
+      }).catch(() => {});
+    }, 400);
+  }
+
+  /* ---------- Stable FontFace Cache (loadedFontsCache Map + fontLoadSeq) ---------- */
+  const loadedFontsCache = new Map(); // key "family|filename" -> Promise<boolean>
+  let fontLoadSeq = 0;
+
+  async function loadFontsList() {
+    try {
+      const list = await api("/api/fonts");
+      S.fontFiles = Array.isArray(list) ? list : [];
+    } catch { S.fontFiles = []; }
+    if (S.settings?.subtitle_style?.font_family) {
+      ensureFontFaceLoaded(S.settings.subtitle_style.font_family);
+    }
+  }
+
+  function loadSingleFontEntry(item) {
+    if (!item || typeof window.FontFace !== "function") return Promise.resolve(false);
+    const key = `${item.family}|${item.filename}`;
+    if (loadedFontsCache.has(key)) return loadedFontsCache.get(key);
+    const isBold = /bold|700|800|heavy|black/i.test(item.filename);
+    const promise = (async () => {
+      try {
+        const ff = new window.FontFace(item.family, `url("/api/fonts/files/${encodeURIComponent(item.filename)}")`, {
+          weight: isBold ? "700" : "400",
+        });
+        await ff.load();
+        document.fonts.add(ff);
+        return true;
+      } catch {
+        return false;
+      }
+    })();
+    loadedFontsCache.set(key, promise);
+    return promise;
+  }
+
+  async function ensureFontFaceLoaded(family) {
+    if (!family || typeof window.FontFace !== "function") return;
+    const seq = ++fontLoadSeq;
+    const matches = S.fontFiles.filter((f) => f.family === family);
+    if (!matches.length) return;
+    const results = await Promise.all(matches.map(loadSingleFontEntry));
+    // Only redraw if this font is STILL the latest requested font (anti-race!)
+    if (seq === fontLoadSeq && results.some(Boolean)) {
+      CanvasLoop.markDirty();
+    }
+  }
+
+  function preloadAllFontsForCards() {
+    for (const item of S.fontFiles) loadSingleFontEntry(item);
+  }
+
+  /* =====================================================================
+     4. Instant Segment Audio Review (#flow-review-audio on /audio)
+     ===================================================================== */
+  function reviewAudioEl() {
+    return $("flow-review-audio");
+  }
+
+  function preloadReviewAudio(projectId, mediaId) {
+    const el = reviewAudioEl();
+    if (!el || !projectId || !mediaId) return;
+    const url = `/api/projects/${projectId}/source-media/${mediaId}/audio`;
+    if (S.reviewAudioUrl === url && S.reviewAudioReady) return;
+    stopReviewAudio();
+    S.reviewAudioUrl = url;
+    S.reviewAudioReady = false;
+    el.src = url;
+    el.load();
+  }
+
+  function syncReviewPlayButtons() {
+    document.querySelectorAll("[data-action='play-seg']").forEach((btn) => {
+      const playing = Boolean(S.reviewSegId && btn.dataset.segId === S.reviewSegId);
+      btn.classList.toggle("is-playing", playing);
+      btn.textContent = playing ? "⏹" : "▶";
+      btn.title = playing ? T("s4_stop_seg") : T("s4_play_seg");
+      btn.setAttribute("aria-label", playing ? T("s4_stop_seg") : T("s4_play_seg"));
+    });
+  }
+
+  function stopReviewAudio() {
+    const el = reviewAudioEl();
+    if (el && !el.paused) {
+      try { el.pause(); } catch { /* ignore */ }
+    }
+    S.reviewSegId = null;
+    S.reviewSegEnd = null;
+    syncReviewPlayButtons();
+  }
+
+  function playReviewSegment(seg) {
+    if (!seg) return;
+    const el = reviewAudioEl();
+    // Clicking the same active segment toggles Stop
+    if (S.reviewSegId === seg.id && el && !el.paused) {
+      stopReviewAudio();
+      return;
+    }
+
+    // Pause main video immediately (ZERO double audio!)
+    if (stageVideo && !stageVideo.paused) {
+      try { stageVideo.pause(); } catch { /* ignore */ }
+    }
+    // Silently align visual video frame + canvas subtitle in parallel
+    seekStageTo(Number(seg.start) + 0.05, { play: false, silent: true });
+
+    if (el && S.reviewAudioUrl) {
+      S.reviewSegId = seg.id;
+      S.reviewSegEnd = Number(seg.end);
+      syncReviewPlayButtons();
+      try {
+        el.currentTime = Math.max(0, Number(seg.start) || 0);
+        const p = el.play();
+        if (p && typeof p.catch === "function") {
+          p.catch(() => {
+            // Smooth fallback to video if /audio is not ready yet
+            stopReviewAudio();
+            seekStageTo(Number(seg.start) + 0.05, { play: true });
+          });
+        }
+      } catch {
+        stopReviewAudio();
+        seekStageTo(Number(seg.start) + 0.05, { play: true });
+      }
+    } else {
+      seekStageTo(Number(seg.start) + 0.05, { play: true });
+    }
+  }
+
+  /* =====================================================================
+     5. Decoupled Background Job Manager (Survives Step Changes & Refresh)
+     ===================================================================== */
+  const BG_JOBS = new Map();
+
+  function bgKey(projectId, mediaId) {
+    return `${projectId}:${mediaId}`;
+  }
+  function getBgEntry(projectId, mediaId) {
+    if (!projectId || !mediaId) return null;
+    const key = bgKey(projectId, mediaId);
+    if (!BG_JOBS.has(key)) {
+      BG_JOBS.set(key, {
+        key, projectId, mediaId,
+        trStatus: "idle", trPhase: "transcribing", trPct: 0, trEta: "", trJobId: null, trError: "",
+        tlStatus: "idle", tlPct: 0, tlEta: "", tlJobId: null, tlError: "",
+        ready: false, readyMode: null, wantAction: null, trimStart: null, trimEnd: null,
+        trPromise: null, tlPromise: null,
+      });
+    }
+    return BG_JOBS.get(key);
+  }
+  function activeBg() {
+    return S.projectId && S.mediaId ? getBgEntry(S.projectId, S.mediaId) : null;
+  }
+
+  function updateBgUi() {
+    const pill = $("flow-bg-pill");
+    const entry = activeBg();
+    if (!entry || S.view === "home") {
+      pill.hidden = true;
+      return;
+    }
+
+    let text = "";
+    let cls = "";
+    if (entry.trStatus === "running") {
+      const p = Math.round(entry.trPct || 0);
+      text = entry.trPhase === "extracting_audio" ? T("bg_extracting", p) : T("bg_transcribing", p);
+    } else if (entry.tlStatus === "running") {
+      text = T("bg_translating", Math.round(entry.tlPct || 0));
+    } else if (entry.tlStatus === "approving") {
+      text = T("bg_approving");
+    } else if (entry.trStatus === "error" || entry.tlStatus === "error") {
+      text = T("bg_error");
+      cls = "is-err";
+    } else if (entry.ready) {
+      text = T("bg_ready");
+      cls = "is-ok";
+    } else if (entry.trStatus === "completed") {
+      text = T("bg_transcribed");
+      cls = "is-ok";
+    }
+
+    pill.hidden = !text;
+    const bgIco = cls === "is-ok" ? ICONS.checkCircle : cls === "is-err" ? ICONS.alertCircle : ICONS.loader;
+    pill.innerHTML = text ? `${bgIco}<span>${esc(text)}</span>` : "";
+    pill.classList.remove("is-ok", "is-err");
+    if (cls) pill.classList.add(cls);
+
+    const s3Note = document.querySelector("[data-s3-tr-status]");
+    if (s3Note) {
+      if (entry.trStatus === "running") {
+        s3Note.textContent = T("s3_tr_status_busy", Math.round(entry.trPct || 0));
+        s3Note.className = "flow-muted";
+      } else if (entry.trStatus === "completed") {
+        s3Note.textContent = T("s3_tr_status_done");
+        s3Note.className = "flow-badge-instant";
+      } else {
+        s3Note.textContent = "";
+      }
+    }
+
+    const waitBox = document.querySelector("[data-bg-wait]");
+    if (waitBox) {
+      const lbl = waitBox.querySelector("[data-bg-wait-label]");
+      const pctEl = waitBox.querySelector("[data-bg-wait-pct]");
+      const bar = waitBox.querySelector("[data-bg-wait-bar]");
+      const meta = waitBox.querySelector("[data-bg-wait-meta]");
+      let pct = 0;
+      let eta = "";
+      if (entry.wantAction === "skip") {
+        pct = entry.trStatus === "running" ? Math.round(entry.trPct * 0.95) : entry.ready ? 100 : 96;
+        eta = entry.trEta;
+      } else {
+        if (entry.trStatus === "running") { pct = Math.round(entry.trPct * 0.45); eta = entry.trEta; }
+        else if (entry.tlStatus === "running") { pct = Math.round(45 + entry.tlPct * 0.5); eta = entry.tlEta; }
+        else if (entry.tlStatus === "approving") pct = 97;
+        else if (entry.ready) pct = 100;
+        else if (entry.trStatus === "completed") pct = 45;
+      }
+      if (lbl) lbl.textContent = text || T("s4_wait_title");
+      if (pctEl) pctEl.textContent = `${Math.max(0, Math.min(100, pct))}%`;
+      if (bar) bar.style.width = `${Math.max(2, Math.min(100, pct))}%`;
+      if (meta) meta.textContent = eta || "";
+    }
+  }
+
+  async function approveAllGroups(projectId, mediaId) {
+    const base = `/api/projects/${projectId}/source-media/${mediaId}/translation`;
+    const doc = await api(base);
+    for (const item of ["transcript", "translation", "metadata"]) {
+      const cur = (doc.approvals || {})[item] || "ai_draft";
+      if (cur === "approved") continue;
+      if (cur !== "reviewed") {
+        await api(`${base}/approvals`, { method: "PUT", body: JSON.stringify({ item, status: "reviewed" }) });
+      }
+      await api(`${base}/approvals`, { method: "PUT", body: JSON.stringify({ item, status: "approved" }) });
+    }
+    return api(base);
+  }
+
+  function rebuildCanvasCues() {
+    if (!S.textsDoc || !S.settings || !Compositor()) { S.canvasCues = []; return; }
+    S.canvasCues = Compositor().buildCanvasCues(S.textsDoc.segments || [], S.settings.subtitle_style);
+    CanvasLoop.markDirty();
+  }
+
+  /**
+   * Deterministic hydration on F5 boot BEFORE rendering Step 4/5/6/7:
+   * reads transcript, translation, render-readiness and active-jobs from backend.
+   */
+  async function hydrateMediaState(projectId, mediaId) {
+    const entry = getBgEntry(projectId, mediaId);
+    if (!entry) return;
+    preloadReviewAudio(projectId, mediaId);
+
+    const [trRes, tlRes, readyRes, activeRes] = await Promise.all([
+      api(`/api/projects/${projectId}/source-media/${mediaId}/transcript`).then((d) => ({ ok: true, d })).catch((e) => ({ ok: false, e })),
+      api(`/api/projects/${projectId}/source-media/${mediaId}/translation`).then((d) => ({ ok: true, d })).catch((e) => ({ ok: false, e })),
+      api(`/api/projects/${projectId}/source-media/${mediaId}/render-readiness`).then((d) => ({ ok: true, d })).catch((e) => ({ ok: false, e })),
+      api(`/api/projects/${projectId}/source-media/${mediaId}/active-jobs`).then((d) => ({ ok: true, d })).catch(() => ({ ok: false, d: null })),
+    ]);
+
+    if (trRes.ok) {
+      entry.trStatus = "completed";
+      entry.trPct = 100;
+    } else if (activeRes.ok && activeRes.d && activeRes.d.transcription) {
+      entry.trStatus = "running";
+      entry.trJobId = activeRes.d.transcription.id;
+      entry.trPct = activeRes.d.transcription.progress || 5;
+      entry.trPhase = activeRes.d.transcription.status || "transcribing";
+    }
+
+    if (tlRes.ok && tlRes.d && readyRes.ok && readyRes.d && readyRes.d.ready) {
+      entry.tlStatus = "completed";
+      entry.tlPct = 100;
+      entry.ready = true;
+      entry.readyMode = tlRes.d.model === "passthrough-original" ? "skip" : "translate";
+      S.textsDoc = tlRes.d;
+      rebuildCanvasCues();
+      if (!S.social) S.social = socialFromDoc(tlRes.d);
+    } else if (activeRes.ok && activeRes.d && activeRes.d.translation) {
+      entry.tlStatus = "running";
+      entry.tlJobId = activeRes.d.translation.id;
+      entry.tlPct = activeRes.d.translation.progress || 5;
+    }
+  }
+
+  async function startBackgroundTranscription(projectId, mediaId) {
+    const entry = getBgEntry(projectId, mediaId);
+    if (!entry) return;
+    if (entry.trStatus === "completed") {
+      preloadReviewAudio(projectId, mediaId);
+      updateBgUi();
+      return;
+    }
+    if (entry.trPromise) {
+      updateBgUi();
+      return entry.trPromise;
+    }
+
+    const promise = (async () => {
+      entry.trError = "";
+      try {
+        try {
+          await api(`/api/projects/${projectId}/source-media/${mediaId}/transcript`);
+          entry.trStatus = "completed";
+          entry.trPct = 100;
+          entry.trEta = "";
+          preloadReviewAudio(projectId, mediaId);
+          updateBgUi();
+          return;
+        } catch (err) {
+          if (err.status !== 409 && err.status !== 404) throw err;
+        }
+
+        entry.trStatus = "running";
+        entry.trPct = Math.max(entry.trPct, 2);
+        updateBgUi();
+
+        let jobId = entry.trJobId || null;
+        if (!jobId) {
+          try {
+            const active = await api(`/api/projects/${projectId}/source-media/${mediaId}/active-jobs`);
+            if (active && active.transcription && active.transcription.id) {
+              jobId = active.transcription.id;
+              entry.trPct = active.transcription.progress || 2;
+              entry.trPhase = active.transcription.status || "transcribing";
+            }
+          } catch { /* start fresh */ }
+        }
+        if (!jobId) {
+          const saved = readNavSession().activeJobs?.[entry.key];
+          if (saved && saved.trJobId) {
+            try {
+              const existing = await api(`/api/projects/${projectId}/transcriptions/${saved.trJobId}`);
+              if (existing && existing.status !== "failed") jobId = existing.id;
+            } catch { /* stale */ }
+          }
+        }
+        if (!jobId) {
+          try {
+            const trJob = await post(`/api/projects/${projectId}/transcriptions`, {
+              source_media_id: mediaId,
+              language: "ar",
+            });
+            jobId = trJob.id;
+          } catch (err) {
+            if (err.status === 409) {
+              const active = await api(`/api/projects/${projectId}/source-media/${mediaId}/active-jobs`).catch(() => null);
+              if (active?.transcription?.id) jobId = active.transcription.id;
+              else throw err;
+            } else {
+              throw err;
+            }
+          }
+        }
+
+        entry.trJobId = jobId;
+        saveNavState();
+
+        await pollJob(`/api/projects/${projectId}/transcriptions/${jobId}`, (j) => {
+          entry.trStatus = "running";
+          entry.trPhase = j.status || "transcribing";
+          entry.trPct = Number(j.progress || 0);
+          entry.trEta = fmtRemaining(j);
+          updateBgUi();
+        }, 750);
+
+        entry.trStatus = "completed";
+        entry.trPct = 100;
+        entry.trEta = "";
+        entry.trJobId = null;
+        preloadReviewAudio(projectId, mediaId);
+        saveNavState();
+        updateBgUi();
+      } catch (err) {
+        entry.trStatus = "error";
+        entry.trError = err.message;
+        entry.trJobId = null;
+        updateBgUi();
+        if (S.projectId === projectId && S.mediaId === mediaId && S.view === "survey" && S.step === 4) {
+          renderSurvey();
+        }
+        throw err;
+      } finally {
+        entry.trPromise = null;
+      }
+    })();
+
+    entry.trPromise = promise;
+    promise.then(() => {
+      if (entry.wantAction && !entry.ready) {
+        ensureTextsReady(projectId, mediaId, {
+          translate: entry.wantAction === "translate",
+          trimStart: entry.trimStart,
+          trimEnd: entry.trimEnd,
+        }).catch(() => {});
+      }
+    }).catch(() => {});
+    return promise;
+  }
+
+  function docNeedsTranslation(doc, { trimStart, trimEnd }) {
+    if (!doc || !doc.segments || !doc.segments.length) return true;
+    if (doc.model === "passthrough-original") return true;
+    if ((doc.failed_segment_ids || []).length > 0) return true;
+    const arRe = Compositor().ARABIC_CHAR_RE;
+    if (trimStart == null && trimEnd == null) {
+      return doc.segments.some((s) => s.it === s.ar && arRe.test(s.ar));
+    }
+    const lo = Math.max(0, (trimStart || 0) - 2);
+    const hi = trimEnd != null ? trimEnd + 2 : 1e9;
+    return doc.segments.some((s) => s.end >= lo && s.start <= hi && s.it === s.ar && arRe.test(s.ar));
+  }
+
+  async function ensureTextsReady(projectId, mediaId, { translate = true, trimStart = null, trimEnd = null } = {}) {
+    const entry = getBgEntry(projectId, mediaId);
+    if (!entry) return null;
+
+    const desiredMode = translate ? "translate" : "skip";
+    entry.wantAction = desiredMode;
+    entry.trimStart = trimStart;
+    entry.trimEnd = trimEnd;
+
+    if (entry.ready && (desiredMode === "skip" || entry.readyMode === "translate")) {
+      if (S.projectId === projectId && S.mediaId === mediaId) {
+        if (!S.textsDoc) {
+          S.textsDoc = await api(`/api/projects/${projectId}/source-media/${mediaId}/translation`).catch(() => null);
+          rebuildCanvasCues();
+        }
+        if (desiredMode === "translate" && S.textsDoc && docNeedsTranslation(S.textsDoc, { trimStart, trimEnd })) {
+          entry.ready = false;
+          entry.readyMode = null;
+        } else {
+          updateBgUi();
+          return S.textsDoc;
+        }
+      } else {
+        return null;
+      }
+    }
+
+    if (entry.tlPromise) {
+      updateBgUi();
+      return entry.tlPromise;
+    }
+
+    const promise = (async () => {
+      entry.tlError = "";
+      try {
+        await startBackgroundTranscription(projectId, mediaId);
+
+        if (!translate) {
+          entry.tlStatus = "approving";
+          entry.tlPct = 95;
+          updateBgUi();
+          const doc = await post(`/api/projects/${projectId}/source-media/${mediaId}/skip-translation`, {});
+          entry.tlStatus = "completed";
+          entry.tlPct = 100;
+          entry.ready = true;
+          entry.readyMode = doc.model === "passthrough-original" ? "skip" : "translate";
+          if (S.projectId === projectId && S.mediaId === mediaId) {
+            S.textsDoc = doc;
+            rebuildCanvasCues();
+            if (!S.social) S.social = socialFromDoc(doc);
+          }
+          updateBgUi();
+          if (S.projectId === projectId && S.mediaId === mediaId && S.view === "survey" && [4, 5, 7].includes(S.step)) {
+            renderSurvey();
+          }
+          return doc;
+        }
+
+        let existingDoc = null;
+        try {
+          existingDoc = await api(`/api/projects/${projectId}/source-media/${mediaId}/translation`);
+        } catch (err) {
+          if (err.status !== 409) throw err;
+        }
+
+        if (docNeedsTranslation(existingDoc, { trimStart, trimEnd })) {
+          entry.tlStatus = "running";
+          entry.tlPct = Math.max(entry.tlPct, 3);
+          updateBgUi();
+
+          let jobId = entry.tlJobId || null;
+          if (!jobId) {
+            try {
+              const active = await api(`/api/projects/${projectId}/source-media/${mediaId}/active-jobs`);
+              if (active && active.translation && active.translation.id) {
+                jobId = active.translation.id;
+                entry.tlPct = active.translation.progress || 3;
+              }
+            } catch { /* start fresh */ }
+          }
+          if (!jobId) {
+            const body = { source_media_id: mediaId };
+            if (trimStart != null) body.trim_start_seconds = Number(trimStart);
+            if (trimEnd != null && Number(trimEnd) > 0) body.trim_end_seconds = Number(trimEnd);
+            try {
+              const tlJob = await post(`/api/projects/${projectId}/translations`, body);
+              jobId = tlJob.id;
+            } catch (err) {
+              if (err.status === 409) {
+                const active = await api(`/api/projects/${projectId}/source-media/${mediaId}/active-jobs`).catch(() => null);
+                if (active?.translation?.id) jobId = active.translation.id;
+                else throw err;
+              } else {
+                throw err;
+              }
+            }
+          }
+
+          entry.tlJobId = jobId;
+          saveNavState();
+
+          await pollJob(`/api/projects/${projectId}/translations/${jobId}`, (j) => {
+            entry.tlStatus = "running";
+            entry.tlPct = Number(j.progress || 0);
+            entry.tlEta = fmtRemaining(j);
+            updateBgUi();
+          }, 800);
+          entry.tlJobId = null;
+          saveNavState();
+        }
+
+        entry.tlStatus = "approving";
+        entry.tlPct = 97;
+        updateBgUi();
+        const doc = await approveAllGroups(projectId, mediaId);
+        entry.tlStatus = "completed";
+        entry.tlPct = 100;
+        entry.tlEta = "";
+        entry.ready = true;
+        entry.readyMode = "translate";
+        if (S.projectId === projectId && S.mediaId === mediaId) {
+          S.textsDoc = doc;
+          rebuildCanvasCues();
+          if (!S.social) S.social = socialFromDoc(doc);
+        }
+        updateBgUi();
+        if (S.projectId === projectId && S.mediaId === mediaId && S.view === "survey" && [4, 5, 7].includes(S.step)) {
+          renderSurvey();
+        }
+        return doc;
+      } catch (err) {
+        entry.tlStatus = "error";
+        entry.tlError = err.message;
+        entry.tlJobId = null;
+        updateBgUi();
+        if (S.projectId === projectId && S.mediaId === mediaId && S.view === "survey" && S.step === 4) {
+          renderSurvey();
+        }
+        throw err;
+      } finally {
+        entry.tlPromise = null;
+      }
+    })();
+
+    entry.tlPromise = promise;
+    return promise;
+  }
+
+  /* =====================================================================
+     6. Unified Lucide SVG Icon System, Visual Badges & Style Presets
+     ===================================================================== */
+  const svg = (inner, size = 50, cls = "flow-art") => `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+  const ico = (inner, extraCls = "") => `<svg class="flow-ico${extraCls ? ` ${extraCls}` : ""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+
+  const ICONS = {
+    home: ico('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/>'),
+    globe: ico('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'),
+    youtube: ico('<rect x="2.5" y="5" width="19" height="14" rx="4"/><path d="m10 9 5 3-5 3z" fill="currentColor" stroke="none"/>'),
+    clipboard: ico('<rect x="8" y="3" width="8" height="4" rx="1"/><path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/>'),
+    download: ico('<path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/>'),
+    upload: ico('<path d="M12 16V4m-5 5 5-5 5 5M4 20h16"/>'),
+    music: ico('<path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>'),
+    volumeX: ico('<path d="M11 5 6 9H2v6h4l5 4V5zM22 9l-6 6M16 9l6 6"/>'),
+    folderPlus: ico('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/><path d="M12 11v6M9 14h6"/>'),
+    folderOpen: ico('<path d="M2 8a2 2 0 0 1 2-2h4.5l2 2H20a2 2 0 0 1 2 2v1"/><path d="M2 11h17.5a2 2 0 0 1 1.9 2.6l-1.6 5A2 2 0 0 1 17.9 20H4a2 2 0 0 1-2-2v-7z"/>'),
+    checkCircle: ico('<circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/>'),
+    alertCircle: ico('<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5h.01"/>'),
+    loader: ico('<path d="M21 12a9 9 0 1 1-6.2-8.56"/>', "flow-ico-spin"),
+    plus: ico('<path d="M12 5v14M5 12h14"/>'),
+    calendar: ico('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>'),
+    clock: ico('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+    film: ico('<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 4v16M17 4v16M3 12h18M3 8h4M17 8h4M3 16h4M17 16h4"/>'),
+    sparkles: ico('<path d="m12 3 1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8L12 3z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z"/>'),
+    sliders: ico('<path d="M4 7h16M4 17h16M9 4v6M15 14v6"/>'),
+    copy: ico('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
+    tag: ico('<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V4a1 1 0 0 1 1-1h9l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.2" fill="currentColor"/>'),
+    trash: ico('<path d="M4 7h16M9 7V4h6v3M6 7l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13M10 11v6M14 11v6"/>'),
+    arrowBack: ico('<path d="M19 12H5M12 19l-7-7 7-7"/>'),
+    arrowForward: ico('<path d="M5 12h14M12 5l7 7-7 7"/>'),
+    play: ico('<path d="m7 4 13 8-13 8V4z"/>'),
+    edit: ico('<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>'),
+    scissors: ico('<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/>'),
+    languages: ico('<path d="M5 8h10M10 5v3M6 18c4-1.5 6.5-5 7.5-10M8 10c1 3 3 5.5 6 7"/><path d="m14 19 3.5-8L21 19M15.2 16.5h4.6"/>'),
+    palette: ico('<circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1.2" fill="currentColor"/><circle cx="14.5" cy="9" r="1.2" fill="currentColor"/><circle cx="16" cy="13.5" r="1.2" fill="currentColor"/>'),
+    heading: ico('<path d="M6 5v14M18 5v14M6 12h12"/>'),
+    headingOff: ico('<path d="M6 5v14M18 5v9M6 12h8M3 3l18 18"/>'),
+    rocket: ico('<path d="M4.5 16.5c-1.5 1.3-2 4.5-2 4.5s3.2-.5 4.5-2a2.5 2.5 0 0 0-2.5-2.5z"/><path d="M12 15l-3-3a22 22 0 0 1 2-4 13 13 0 0 1 9-5 13 13 0 0 1-5 9 22 22 0 0 1-4 2z"/>'),
+    border: ico('<rect x="4" y="4" width="16" height="16" rx="3" stroke-dasharray="3 2"/>'),
+    shadow: ico('<rect x="4" y="4" width="12" height="12" rx="2.5"/><path d="M9 20h9a2 2 0 0 0 2-2V9"/>'),
+    punct: ico('<path d="M8 6v7m0 4h.01M14 8a2.5 2.5 0 0 1 4.5 1.5c0 2-2.5 2.2-2.5 4m0 3.5h.01"/>'),
+    font: ico('<path d="M4 20 10 4l6 16M6.2 14h7.6M17 12h4m-2-2v10"/>'),
+    search: ico('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
+    headphones: ico('<path d="M4 13v-1a8 8 0 0 1 16 0v1"/><rect x="3" y="13" width="4" height="6" rx="1.5"/><rect x="17" y="13" width="4" height="6" rx="1.5"/>'),
+    save: ico('<path d="M5 4h11l4 4v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>'),
+    refresh: ico('<path d="M21 12a9 9 0 0 1-15.4 6.3L3 16M3 12a9 9 0 0 1 15.4-6.3L21 8"/><path d="M3 20v-4h4M21 4v4h-4"/>'),
+    smartphone: ico('<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18h2"/>'),
+    monitor: ico('<rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>'),
+    moveHorizontal: ico('<path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4"/>'),
+    zap: ico('<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/>'),
+    server: ico('<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><circle cx="7" cy="7" r="1" fill="currentColor"/><circle cx="7" cy="17" r="1" fill="currentColor"/>'),
+    feather: ico('<path d="M20.2 12.2a6 6 0 0 0-8.5-8.5L5 10.5V19h8.5l6.7-6.8zM16 8 2 22M17.5 15H9"/>'),
+    gauge: ico('<path d="M12 14l4-4"/><path d="M3.3 17a10 10 0 1 1 17.4 0"/>'),
+    gem: ico('<path d="M6 3h12l4 6-10 12L2 9l4-6z"/><path d="M2 9h20M12 21 8 9l4-6 4 6-4 12z"/>'),
+    check: ico('<path d="m5 12 5 5L20 7"/>'),
+    video: ico('<rect x="2.5" y="6" width="14" height="12" rx="2"/><path d="m16.5 10 5-3v10l-5-3z"/>'),
+  };
+  const ICO = ICONS;
+  const STEP_ICONS = {
+    1: ICONS.upload,
+    2: ICONS.scissors,
+    3: ICONS.languages,
+    4: ICONS.palette,
+    5: ICONS.heading,
+    6: ICONS.music,
+    7: ICONS.rocket,
+  };
+  const iconBadge = (name, { indigo = true, small = false } = {}) => `<span class="flow-icon-badge${indigo ? " is-indigo" : ""}${small ? " flow-icon-badge-sm" : ""}">${ICONS[name] || ""}</span>`;
+  const stepHead = (stepNum, titleKey, subKey) => `<div class="flow-q-head">
+    <div class="flow-q-title"><span class="flow-q-icon">${STEP_ICONS[stepNum] || ""}</span><h1>${esc(T(titleKey))}</h1></div>
+    <p class="flow-lead">${esc(T(subKey))}</p>
+  </div>`;
+
+  function wordsIconSvg(n) {
+    if (n === null) {
+      return svg('<rect x="8" y="20" width="48" height="8" rx="4" fill="currentColor" opacity=".75"/><rect x="14" y="36" width="36" height="8" rx="4" fill="currentColor" opacity=".45"/>', 28, "flow-art");
+    }
+    const gap = 5;
+    const totalW = 52;
+    const barW = Math.max(6, Math.floor((totalW - gap * (n - 1)) / n));
+    const startX = Math.round((64 - (barW * n + gap * (n - 1))) / 2);
+    const rects = Array.from({ length: n }, (_, i) => {
+      const x = startX + i * (barW + gap);
+      const fill = i === Math.floor(n / 2) ? "#4F46E5" : "currentColor";
+      return `<rect x="${x}" y="25" width="${barW}" height="14" rx="4" fill="${fill}" stroke="none" opacity="${i === Math.floor(n / 2) ? "1" : ".55"}"/>`;
+    }).join("");
+    return svg(rects, 28, "flow-art");
+  }
+
+  function posIconSvg(where) {
+    const y = where === "high" ? 14 : where === "mid" ? 29 : 44;
+    return svg(`<rect x="18" y="6" width="28" height="52" rx="6" stroke="currentColor" stroke-width="2.2"/><rect x="23" y="${y}" width="18" height="6" rx="3" fill="#4F46E5" stroke="none"/>`, 28, "flow-art");
+  }
+
+  const ART = {
+    empty: svg('<rect x="10" y="16" width="44" height="32" rx="6"/><path d="M27 26l12 6-12 6z" stroke="#4F46E5"/>', 64),
+    upload: svg('<rect x="10" y="14" width="44" height="36" rx="6"/><path d="M32 40V25m-6 6l6-6 6 6" stroke="#4F46E5"/>', 54),
+    full: svg('<rect x="8" y="16" width="48" height="32" rx="5"/><path d="M14 40h36" stroke="#4F46E5" stroke-width="2.5"/><circle cx="14" cy="40" r="2.5" fill="#4F46E5"/>'),
+    short: svg('<rect x="8" y="20" width="48" height="24" rx="5" opacity=".4"/><rect x="22" y="12" width="20" height="40" rx="4" stroke="#4F46E5" fill="#EEF2FF"/><path d="M30 28l6 4-6 4z" stroke="#4F46E5"/>'),
+    wave: svg('<path d="M10 32h4M18 24v16M26 16v32M34 26v12M42 14v36M50 22v20" stroke="#4F46E5"/>'),
+    nomusic: svg('<path d="M24 44V18l20-4v26" opacity=".45"/><circle cx="20" cy="44" r="4" opacity=".45"/><circle cx="40" cy="40" r="4" opacity=".45"/><path d="M12 12l40 40" stroke="#6B7280"/>'),
+    notitle: svg('<rect x="12" y="12" width="40" height="40" rx="6" opacity=".45"/><path d="M14 14l36 36" stroke="#6B7280"/>'),
+    title: svg('<rect x="12" y="10" width="40" height="44" rx="6"/><rect x="18" y="16" width="28" height="9" rx="3" stroke="#4F46E5" fill="#EEF2FF"/>'),
+    vertical: svg('<rect x="20" y="6" width="24" height="52" rx="5" stroke="#4F46E5" fill="#EEF2FF"/><path d="M26 44h12M28 50h8" stroke="#4F46E5" opacity=".6"/>', 54),
+    horizontal: svg('<rect x="6" y="18" width="52" height="28" rx="5" stroke="#4F46E5" fill="#EEF2FF"/><path d="M16 38h22" stroke="#4F46E5" opacity=".6"/>', 54),
+    browser: svg('<rect x="8" y="12" width="48" height="36" rx="6" stroke="#4F46E5" fill="#EEF2FF"/><path d="M8 22h48M28 31l10 5-10 5z" stroke="#4F46E5"/>', 44),
+    server: svg('<rect x="12" y="12" width="40" height="16" rx="4"/><rect x="12" y="34" width="40" height="16" rx="4"/><circle cx="20" cy="20" r="2" fill="#4F46E5"/><circle cx="20" cy="42" r="2" fill="#4F46E5"/>', 44),
+  };
+
+  const PRESETS = {
+    reels_box: {
+      style: {
+        max_words_per_cue: 3, box_mode: "per_word", box_color: "#B061FF", text_color: "#FFFFFF",
+        bold: true, strip_punctuation: true, highlight_mode: "none", arabic_font_size: 100, italian_font_size: 100, outline_width: 2,
+      },
+    },
+    reels_yellow: {
+      style: {
+        max_words_per_cue: 3, box_mode: "none", highlight_mode: "reels_type_highlight", highlight_color: "#FFE600",
+        text_color: "#FFFFFF", bold: true, strip_punctuation: true, arabic_font_size: 100, italian_font_size: 100, outline_color: "#000000", outline_width: 4,
+      },
+    },
+    single_word: {
+      style: {
+        max_words_per_cue: 1, box_mode: "per_word", box_color: "#B061FF", text_color: "#FFFFFF",
+        bold: true, strip_punctuation: true, highlight_mode: "none", arabic_font_size: 130, italian_font_size: 130, outline_width: 2,
+      },
+    },
+    classic: {
+      style: {
+        max_words_per_cue: null, box_mode: "none", highlight_mode: "none", text_color: "#FFFFFF",
+        bold: false, strip_punctuation: true, background_enabled: true, background_color: "#000000", background_opacity: 55, arabic_font_size: 56, italian_font_size: 48, outline_width: 2,
+      },
+    },
+    compact: {
+      style: {
+        max_words_per_cue: null, box_mode: "none", highlight_mode: "none", text_color: "#FFFFFF",
+        bold: false, strip_punctuation: true, background_enabled: false, arabic_font_size: 44, italian_font_size: 36, outline_width: 3, outline_color: "#000000",
+      },
+    },
+  };
+  const TITLE_PRESETS = ["top_banner", "reels_pill", "yellow_impact", "dark_glass", "minimal_bold"];
+  const SWATCHES = ["#B061FF", "#4F46E5", "#FFE600", "#16A34A", "#EF4444", "#111827", "#FFFFFF"];
+  const loadCustomLocal = () => { try { return JSON.parse(window.localStorage.getItem(PRESET_KEY) || "[]"); } catch { return []; } };
+  let cachedCustomPresets = loadCustomLocal();
+  const loadCustom = () => cachedCustomPresets;
+
+  async function persistPreferencesToDisk() {
+    try {
+      await api("/api/preferences", {
+        method: "PUT",
+        body: JSON.stringify({
+          language: S.lang === "it" ? "it" : "ar",
+          custom_presets: cachedCustomPresets.slice(0, 20),
+          last_view: S.view || "home",
+        }),
+      });
+    } catch { /* secondary cache in localStorage already saved */ }
+  }
+
+  async function loadPreferencesFromDisk() {
+    try {
+      const prefs = await api("/api/preferences");
+      if (!prefs || typeof prefs !== "object") return;
+      if (prefs.language === "it" || prefs.language === "ar") {
+        S.lang = prefs.language;
+        try { window.localStorage.setItem(LANG_KEY, S.lang); } catch { /* ignore */ }
+      }
+      if (Array.isArray(prefs.custom_presets) && prefs.custom_presets.length) {
+        cachedCustomPresets = prefs.custom_presets.slice(0, 20);
+        try { window.localStorage.setItem(PRESET_KEY, JSON.stringify(cachedCustomPresets)); } catch { /* ignore */ }
+      } else if (cachedCustomPresets.length) {
+        persistPreferencesToDisk();
+      }
+    } catch { /* fallback to localStorage cache */ }
+  }
+
+  const saveCustom = (list) => {
+    cachedCustomPresets = Array.isArray(list) ? list.slice(0, 20) : [];
+    try { window.localStorage.setItem(PRESET_KEY, JSON.stringify(cachedCustomPresets)); } catch { /* ignore */ }
+    persistPreferencesToDisk();
+  };
+
+  const jobBox = (id) => `<div class="flow-job" data-job="${id}" hidden><div class="flow-job-top"><span data-job-label></span><b data-job-pct>0%</b></div><div class="flow-progress"><i data-job-bar></i></div><small data-job-meta></small></div>`;
+  function applyJob(id) {
+    const o = S.jobUi[id];
+    document.querySelectorAll(`[data-job="${id}"]`).forEach((box) => {
+      box.hidden = !o;
+      if (!o) return;
+      box.querySelector("[data-job-label]").textContent = o.label || "";
+      box.querySelector("[data-job-pct]").textContent = `${Math.round(o.pct || 0)}%`;
+      box.querySelector("[data-job-bar]").style.width = `${Math.max(0, Math.min(100, o.pct || 0))}%`;
+      box.querySelector("[data-job-meta]").textContent = o.meta || "";
+    });
+  }
+  function setJob(id, patch) {
+    S.jobUi[id] = patch === null ? null : { ...(S.jobUi[id] || {}), ...patch };
+    applyJob(id);
+  }
+  const applyAllJobs = () => Object.keys(S.jobUi).forEach(applyJob);
+
+  /* =====================================================================
+     7. Language Switch & Static Shell Text Application
+     ===================================================================== */
+  function applyStaticLabels() {
+    document.documentElement.lang = S.lang;
+    document.documentElement.dir = T("dir");
+    document.title = T("app_title");
+
+    $("flow-boot-text").textContent = T("boot_loading");
+    $("flow-logo-btn").innerHTML = `${ICONS.home}<span>ClipFlow</span>`;
+    $("flow-lang-ar").innerHTML = `${ICONS.globe}<span>العربية</span>`;
+    $("flow-lang-ar").classList.toggle("is-active", S.lang === "ar");
+    $("flow-lang-ar").setAttribute("aria-pressed", String(S.lang === "ar"));
+    $("flow-lang-it").innerHTML = `<span>Italiano</span>`;
+    $("flow-lang-it").classList.toggle("is-active", S.lang === "it");
+    $("flow-lang-it").setAttribute("aria-pressed", String(S.lang === "it"));
+
+    $("flow-yt-label").innerHTML = `${ICONS.youtube}<span>${esc(T("yt_label"))}</span>`;
+    $("flow-yt-url").placeholder = T("yt_placeholder");
+    $("flow-yt-paste").innerHTML = `${ICONS.clipboard}<span>${esc(T("yt_paste"))}</span>`;
+    $("flow-yt-go").innerHTML = `${ICONS.download}<span>${esc(T("yt_go"))}</span>`;
+    $("flow-yt-mode-pc-mp4").innerHTML = `${ICONS.download}<span>${esc(T("yt_pc_mp4"))}</span>`;
+    $("flow-yt-mode-pc-mp3").innerHTML = `${ICONS.music}<span>${esc(T("yt_pc_mp3"))}</span>`;
+    $("flow-yt-mode-project").innerHTML = `${ICONS.folderPlus}<span>${esc(T("yt_project"))}</span>`;
+    $("flow-yt-mode-music").innerHTML = `${ICONS.music}<span>${esc(T("yt_music"))}</span>`;
+
+    $("flow-home-title").textContent = T("home_title");
+    $("flow-home-subtitle").textContent = T("home_sub");
+    $("flow-new-btn").innerHTML = `${ICONS.plus}<span>${esc(T("btn_new_video").replace(/^\+\s*/, ""))}</span>`;
+    $("flow-survey-back").textContent = T("btn_back");
+    $("flow-survey-next").textContent = T("btn_next");
+  }
+
+  function applyLanguage() {
+    applyStaticLabels();
+    if (!S.booted) return;
+    updateWhere();
+    updateBgUi();
+    if (S.view === "home") renderHomeCards();
+    else if (S.view === "hub" && S.hub) renderHub();
+    else if (S.view === "survey") renderSurvey();
+  }
+
+  function setLanguage(lang) {
+    S.lang = lang === "it" ? "it" : "ar";
+    try { window.localStorage.setItem(LANG_KEY, S.lang); } catch { /* ignore */ }
+    persistPreferencesToDisk();
+    applyLanguage();
+  }
+
+  function updateWhere() {
+    if (S.view === "home") $("flow-where").textContent = T("where_home");
+    else if (S.view === "hub") $("flow-where").textContent = S.project ? S.project.name : "";
+    else $("flow-where").textContent = S.project ? S.project.name : (S.draftName.trim() || T("where_new"));
+  }
+
+  function hideBootLoader() {
+    $("flow-boot-loader").hidden = true;
+  }
+
+  function showView(name, { push = false } = {}) {
+    CanvasLoop.stop();
+    stopReviewAudio();
+    if (name !== "hub") clearHubBlobUrl();
+    if (name === "home") {
+      clearRenderResult();
+      clearFfmpegCheck();
+      clearMixUrl();
+      S.localFile = null;
+    }
+    hideBootLoader();
+    S.view = name;
+    $("flow-home-view").hidden = name !== "home";
+    $("flow-project-hub-view").hidden = name !== "hub";
+    $("flow-survey-view").hidden = name !== "survey";
+    $("flow-topbar-progress").hidden = name !== "survey";
+    updateWhere();
+    updateBgUi();
+    saveNavState({ push });
+    window.scrollTo({ top: 0 });
+  }
+
+  /* =====================================================================
+     8. Home View
+     ===================================================================== */
+  async function loadHome({ push = false } = {}) {
+    S.projectId = null; S.project = null; S.mediaId = null; S.media = null; S.hub = null;
+    showView("home", { push });
+    $("flow-home-grid").innerHTML = `<p class="flow-muted">${esc(T("home_loading"))}</p>`;
+    try {
+      S.projects = await api("/api/projects");
+      renderHomeCards();
+    } catch (err) {
+      $("flow-home-grid").innerHTML = `<p class="flow-error">${esc(err.message)}</p>`;
+    }
+  }
+  function renderHomeCards() {
+    if (!S.projects.length) {
+      $("flow-home-grid").innerHTML = `<div class="flow-empty">${ART.empty}<h2>${esc(T("home_empty_title"))}</h2><p class="flow-muted">${esc(T("home_empty_sub"))}</p><button class="flow-btn flow-btn-primary flow-btn-lg" data-action="new-video">${ICONS.plus}<span>${esc(T("btn_new_video").replace(/^\+\s*/, ""))}</span></button></div>`;
+      return;
+    }
+    $("flow-home-grid").innerHTML = S.projects.map((p) => {
+      const dur = p.active_media_duration ? fmtDuration(p.active_media_duration) : T("home_no_media");
+      const countText = p.render_count > 1 ? T("home_ready_n", p.render_count) : p.render_count === 1 ? T("home_ready_1") : T("home_in_progress");
+      const badge = p.render_count > 0
+        ? `<span class="flow-badge-ready">${ICONS.film}<span>${esc(countText)}</span></span>`
+        : `<span class="flow-badge-draft">${ICONS.clock}<span>${esc(countText)}</span></span>`;
+      const shortsChip = p.shorts_count > 0 ? `<span class="flow-meta-item">${ICONS.sparkles}<span>${p.shorts_count}</span></span>` : "";
+      return `<article class="flow-card" data-action="open-project" data-id="${p.id}" tabindex="0">
+        <h3>${esc(p.name)}</h3>
+        <div class="flow-meta-row">
+          <span class="flow-meta-item">${ICONS.clock}<span>${esc(dur)}</span></span>
+          ${shortsChip}
+        </div>
+        <div class="flow-meta-row">
+          <span class="flow-meta-item">${ICONS.calendar}<span>${esc(T("home_updated", fmtDate(p.updated_at)))}</span></span>
+        </div>
+        <div class="flow-card-foot">
+          ${badge}
+          <button type="button" class="flow-btn flow-btn-danger flow-btn-sm" data-action="delete-project" data-id="${p.id}">${ICONS.trash}<span>${esc(T("btn_delete"))}</span></button>
+        </div>
+      </article>`;
+    }).join("");
+  }
+  async function deleteProject(id) {
+    const p = S.projects.find((x) => x.id === id);
+    if (!window.confirm(T("confirm_delete_project", p ? p.name : ""))) return;
+    try {
+      await api(`/api/projects/${id}`, { method: "DELETE", body: JSON.stringify({ confirm: true }) });
+      if (LocalRenders()) await LocalRenders().deleteProjectRenders(id).catch(() => {});
+      toast(T("toast_deleted"));
+      await loadHome();
+    } catch (err) { toast(err.message); }
+  }
+
+  /* =====================================================================
+     9. Project Hub View (Unified Server + Local Browser OPFS/IDB Renders)
+     ===================================================================== */
+  function clearHubBlobUrl() {
+    if (S.hubBlobUrl) {
+      URL.revokeObjectURL(S.hubBlobUrl);
+      S.hubBlobUrl = null;
+    }
+  }
+
+  async function resolveHubSelectedUrl(entry) {
+    clearHubBlobUrl();
+    if (!entry) return "";
+    if (entry.storage === "opfs") {
+      if (!LocalRenders()) return "";
+      const blob = await LocalRenders().getRenderBlob(entry.id);
+      if (!blob) return "";
+      S.hubBlobUrl = URL.createObjectURL(blob);
+      return S.hubBlobUrl;
+    }
+    return entry.stream_url || "";
+  }
+
+  async function openHub(projectId, { push = false } = {}) {
+    clearHubBlobUrl();
+    try {
+      const project = await api(`/api/projects/${projectId}`);
+      S.projectId = project.id; S.project = project; S.draftName = project.name;
+      const media = (project.source_media || [])[project.source_media.length - 1] || null;
+      S.mediaId = media ? media.id : null; S.media = media;
+      if (media) preloadReviewAudio(project.id, media.id);
+      const [settings, serverRenders, localRenders, shorts] = await Promise.all([
+        api(`/api/projects/${projectId}/settings`).catch(() => null),
+        api(`/api/projects/${projectId}/renders`).catch(() => []),
+        LocalRenders() ? LocalRenders().listRenders(projectId).catch(() => []) : Promise.resolve([]),
+        media ? api(`/api/projects/${projectId}/source-media/${media.id}/shorts`).catch(() => []) : Promise.resolve([]),
+      ]);
+      const unifiedRenders = [
+        ...(serverRenders || []).map((r) => ({
+          ...r,
+          source: r.source === "browser" ? "browser" : "server",
+          storage: "disk",
+          key: `srv:${r.filename}`,
+        })),
+        ...(localRenders || []).map((r) => ({
+          ...r,
+          source: "browser",
+          storage: "opfs",
+          key: `br:${r.id}`,
+        })),
+      ].sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
+
+      const first = unifiedRenders[0] || null;
+      const selectedUrl = await resolveHubSelectedUrl(first);
+      S.hub = { settings: normalizeSettings(settings || {}), renders: unifiedRenders, shorts, selected: first, selectedUrl };
+      S.social = null;
+      if (media) {
+        try { S.social = socialFromDoc(await api(`/api/projects/${projectId}/source-media/${media.id}/translation`)); }
+        catch { /* not ready yet */ }
+      }
+      showView("hub", { push });
+      renderHub();
+    } catch (err) {
+      if (err.status === 404) {
+        await loadHome({ push: false });
+        return;
+      }
+      showView("hub", { push: false });
+      $("flow-hub-body").innerHTML = `<p class="flow-error">${esc(err.message)}</p>`;
+    }
+  }
+  function renderHub() {
+    const { settings, renders, shorts, selected, selectedUrl } = S.hub;
+    const st = settings.subtitle_style || {};
+    const m = settings.background_music || {};
+    const tr = S.tracks.find((x) => x.id === m.track_id);
+    const modeName = T(`mode_${settings.output_mode || "full"}`);
+    const cropPct = Compositor() ? Compositor().resolveCropOffsetPercent(settings.crop_position, settings.crop_offset_percent) : 50;
+    const fmtName = settings.aspect_ratio === "16:9"
+      ? `${T("fmt_horizontal")} (${settings.background_fill_mode === "black" ? T("s7_fill_black") : T("s7_fill_blur")})`
+      : `${T("fmt_vertical")} (${Math.round(cropPct)}%)`;
+    const langName = st.language_mode === "ar_only" ? T("s3_ar_title") : st.language_mode === "it_only" ? T("s3_it_title") : T("s3_both_title");
+    const rows = [
+      [T("lbl_type"), modeName],
+      [T("lbl_format"), fmtName],
+      [T("lbl_lang"), langName],
+      [T("lbl_style"), `${st.font_family || "Cairo"} (${st.arabic_font_size || 100})`],
+      [T("lbl_title_top"), settings.title_overlay?.enabled && settings.title_overlay.text ? settings.title_overlay.text : T("lbl_none")],
+      [T("lbl_music"), m.enabled ? (tr ? String(tr.original_name || tr.filename).replace(/\.[^.]+$/, "") : T("lbl_active")) : T("lbl_none")],
+    ];
+    const rendersHtml = renders.length
+      ? renders.map((r) => {
+          const isSel = selected && selected.key === r.key;
+          const isBrowser = r.source === "browser";
+          const isOpfs = r.storage === "opfs";
+          const fmt = r.aspect_ratio === "16:9" ? T("s7_horiz") : T("s7_vert");
+          const srcBadge = isBrowser
+            ? `<span class="flow-browser-badge">${ICONS.zap}<span>${esc(T("hub_badge_browser"))}</span></span>`
+            : `<span class="flow-server-badge">${ICONS.server}<span>${esc(T("hub_badge_server"))}</span></span>`;
+          const dlControl = isOpfs
+            ? `<button type="button" class="flow-btn flow-btn-success flow-btn-sm" data-action="hub-download-local" data-id="${esc(r.id)}" data-fn="${esc(r.filename)}">${ICONS.download}<span>${esc(T("btn_download"))}</span></button>`
+            : `<a class="flow-btn flow-btn-success flow-btn-sm" href="${esc(r.download_url)}" download>${ICONS.download}<span>${esc(T("btn_download"))}</span></a>`;
+          const delAttrs = isOpfs
+            ? `data-storage="opfs" data-id="${esc(r.id)}"`
+            : `data-storage="disk" data-fn="${esc(r.filename)}"`;
+          return `<div class="flow-row${isSel ? " is-active" : ""}">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <strong>${esc(fmtDate(r.created_at))}</strong>
+                ${srcBadge}
+              </div>
+              <div class="flow-muted">${esc(fmt)}${(r.trim_end_seconds || r.output_mode === "short") ? ` · ${T("mode_short")}` : ""} · ${fmtMB(r.size_bytes)}</div>
+            </div>
+            <div class="flow-row-actions">
+              <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="hub-play" data-key="${esc(r.key)}">${ICONS.play}<span>${esc(T("btn_watch"))}</span></button>
+              ${dlControl}
+              <button type="button" class="flow-btn flow-btn-danger flow-btn-sm" data-action="hub-delete-render" ${delAttrs}>${ICONS.trash}<span>${esc(T("btn_delete"))}</span></button>
+            </div>
+          </div>`;
+        }).join("")
+      : `<p class="flow-muted">${esc(T("hub_renders_empty"))}</p>`;
+
+    const shortsHtml = shorts.length
+      ? shorts.map((c) => `<div class="flow-row">
+          <div><strong>${fmtClock(c.start_seconds)} – ${fmtClock(c.end_seconds)}</strong> <span class="flow-muted">${esc(c.title_hook)}</span></div>
+          <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="hub-social" data-id="${c.id}">${ICONS.tag}<span>${esc(T("hub_show_social"))}</span></button>
+        </div>`).join("")
+      : `<p class="flow-muted">${esc(T("hub_shorts_empty"))}</p>`;
+
+    const backIco = S.lang === "ar" ? ICONS.arrowForward : ICONS.arrowBack;
+    $("flow-hub-body").innerHTML = `
+      <div class="flow-hub-head">
+        <button type="button" class="flow-btn flow-btn-ghost" data-action="home">${backIco}<span>${esc(T("hub_back").replace(/[←→]/g, "").trim())}</span></button>
+        <div class="flow-hub-title">
+          <h1>${esc(S.project.name)}</h1>
+          <button type="button" class="flow-link" data-action="rename-project">${ICONS.edit}<span>${esc(T("btn_rename"))}</span></button>
+          <button type="button" class="flow-link" data-action="open-folder" data-subfolder="root">${ICONS.folderOpen}<span>${esc(T("btn_open_folder"))}</span></button>
+        </div>
+        <button type="button" class="flow-btn flow-btn-primary flow-btn-lg" data-action="survey-from-project">${ICONS.plus}<span>${esc(T("hub_create_more").replace(/^\+\s*/, ""))}</span></button>
+      </div>
+      <div class="flow-hub-grid">
+        <div class="flow-hub-col">
+          <div class="flow-panel">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+              <h3 class="flow-lbl-with-icon" style="margin:0">${ICONS.film}<span>${esc(T("hub_renders_title"))}</span></h3>
+              <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="open-folder" data-subfolder="renders">${ICONS.folderOpen}<span>${esc(T("btn_open_folder"))}</span></button>
+            </div>
+            ${selected && selectedUrl ? `<video class="flow-video" data-hub-player controls preload="metadata" src="${esc(selectedUrl)}"></video>` : ""}
+            ${rendersHtml}
+          </div>
+          ${S.social ? `<div class="flow-panel"><h3 class="flow-lbl-with-icon">${ICONS.tag}<span>${esc(T("hub_social_title"))}</span></h3>${socialHtml()}</div>` : ""}
+        </div>
+        <div class="flow-hub-col">
+          <div class="flow-panel"><h3 class="flow-lbl-with-icon">${ICONS.sliders}<span>${esc(T("hub_settings_title"))}</span></h3><dl class="flow-dl">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></div>
+          <div class="flow-panel"><h3 class="flow-lbl-with-icon">${ICONS.sparkles}<span>${esc(T("hub_shorts_title"))}</span></h3>${shortsHtml}</div>
+        </div>
+      </div>`;
+  }
+
+  /* ---------- Social Pack & YouTube Tags ---------- */
+  function buildYtTags(list) {
+    const clean = [];
+    for (const raw of list) {
+      const t = String(raw).replace(/^#/, "").replace(/\s+/g, " ").trim();
+      if (t && !clean.some((x) => x.toLowerCase() === t.toLowerCase())) clean.push(t);
+    }
+    let out = "";
+    for (const t of clean) {
+      const next = out ? `${out}, ${t}` : t;
+      if (next.length > 500) break;
+      out = next;
+    }
+    return out;
+  }
+  function socialFromDoc(doc) {
+    const md = (doc && doc.metadata) || {};
+    const tags = md.tags || [];
+    return {
+      title: md.title || "",
+      description: md.description || "",
+      hashtags: tags.slice(0, 10).map((t) => `#${String(t).replace(/[\s#]+/g, "")}`),
+      tags: buildYtTags(tags),
+    };
+  }
+  const socialFromClip = (c) => ({
+    title: c.social_title || c.title_hook || "",
+    description: c.social_description || "",
+    hashtags: c.hashtags || [],
+    tags: buildYtTags(String(c.youtube_tags || "").split(",")),
+  });
+  function socialHtml() {
+    const sc = S.social;
+    if (!sc) return "";
+    const descAll = [sc.description, (sc.hashtags || []).join(" ")].filter(Boolean).join("\n\n");
+    return `
+      <label class="flow-field"><span>${esc(T("soc_title"))}</span><textarea readonly rows="2" dir="auto">${esc(sc.title)}</textarea></label>
+      <label class="flow-field"><span>${esc(T("soc_desc"))}</span><textarea readonly rows="4" dir="auto">${esc(descAll)}</textarea></label>
+      <label class="flow-field"><span>${esc(T("soc_tags"))} <b class="flow-val">${sc.tags.length} / 500</b></span><textarea readonly rows="2" dir="auto">${esc(sc.tags)}</textarea></label>
+      <div class="flow-btn-row">
+        <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="copy" data-kind="title">${ICONS.copy}<span>${esc(T("soc_copy_title"))}</span></button>
+        <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="copy" data-kind="desc">${ICONS.copy}<span>${esc(T("soc_copy_desc"))}</span></button>
+        <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="copy" data-kind="tags">${ICONS.tag}<span>${esc(T("soc_copy_tags"))}</span></button>
+        <button type="button" class="flow-btn flow-btn-primary flow-btn-sm" data-action="copy" data-kind="all">${ICONS.copy}<span>${esc(T("soc_copy_all"))}</span></button>
+      </div>`;
+  }
+  async function copyKind(kind) {
+    const sc = S.social;
+    if (!sc) return;
+    const desc = [sc.description, (sc.hashtags || []).join(" ")].filter(Boolean).join("\n\n");
+    const text = { title: sc.title, desc, tags: sc.tags, all: `${sc.title}\n\n${desc}\n\n${sc.tags}` }[kind];
+    try { await navigator.clipboard.writeText(text); } catch {
+      const ta = document.createElement("textarea");
+      ta.value = text; document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove();
+    }
+    toast(T("toast_copied"), true);
+  }
+
+  /* =====================================================================
+     10. Deterministic Boot Restore (F5 / Ctrl+R / Back) & Survey Entry
+     ===================================================================== */
+  async function startNewVideo({ push = true } = {}) {
+    S.projectId = null; S.project = null; S.draftName = ""; S.mediaId = null; S.media = null;
+    S.localFile = null; S.shorts = []; S.localThumb = null; S.textsDoc = null; S.canvasCues = [];
+    S.settings = await loadLastSettings();
+    resetSurveyState();
+    S.step = 1; S.maxStep = 1;
+    showView("survey", { push });
+    renderSurvey();
+    loadFontsList();
+    loadTracks();
+  }
+  async function startSurveyFromProject({ push = true } = {}) {
+    S.settings = normalizeSettings(JSON.parse(JSON.stringify((S.hub && S.hub.settings) || {})), { fresh: true });
+    resetSurveyState();
+    S.step = S.mediaId ? 2 : 1;
+    S.maxStep = S.step;
+    if (S.mediaId) {
+      await Promise.all([loadShorts(), hydrateMediaState(S.projectId, S.mediaId)]);
+    }
+    showView("survey", { push });
+    renderSurvey();
+    loadFontsList();
+    loadTracks();
+    if (S.mediaId) {
+      startBackgroundTranscription(S.projectId, S.mediaId).catch(() => {});
+    }
+  }
+
+  async function restoreSurveyState({ projectId, mediaId, step, step4Mode }) {
+    if (!projectId) {
+      await startNewVideo({ push: false });
+      return;
+    }
+    let project;
+    try {
+      project = await api(`/api/projects/${projectId}`);
+    } catch (err) {
+      if (err.status === 404) {
+        await loadHome({ push: false });
+        return;
+      }
+      throw err;
+    }
+
+    S.projectId = project.id;
+    S.project = project;
+    S.draftName = project.name;
+    const list = project.source_media || [];
+    const media = list.find((m) => m.id === mediaId) || list[list.length - 1] || null;
+    S.media = media;
+    S.mediaId = media ? media.id : null;
+
+    const [rawSettings] = await Promise.all([
+      api(`/api/projects/${projectId}/settings`).catch(() => null),
+      loadFontsList(),
+      loadTracks(),
+      loadShorts(),
+    ]);
+    S.settings = normalizeSettings(rawSettings || {});
+    resetSurveyState();
+    S.step4Mode = step4Mode === "texts" ? "texts" : "style";
+
+    if (S.settings.output_mode === "short" && S.shorts.length && S.settings.trim_start_seconds != null) {
+      S.activeClip = S.shorts.find((c) => Math.abs(c.start_seconds - S.settings.trim_start_seconds) < 0.5) || null;
+    }
+
+    // Hydrate transcript/translation/readiness/active-jobs BEFORE rendering exact step!
+    if (S.mediaId) {
+      await hydrateMediaState(S.projectId, S.mediaId);
+    }
+
+    const targetStep = media ? Math.max(1, Math.min(7, Number(step) || 1)) : 1;
+    S.step = targetStep;
+    S.maxStep = Math.max(targetStep, readNavSession().maxStep || targetStep);
+
+    showView("survey", { push: false });
+    renderSurvey();
+
+    // Resume/attach active background work seamlessly without jumping steps!
+    if (S.mediaId) {
+      const entry = activeBg();
+      if (!entry || entry.trStatus !== "completed") {
+        startBackgroundTranscription(S.projectId, S.mediaId).catch(() => {});
+      }
+      if (S.step >= 4 && (!entry || !entry.ready)) {
+        const { trimStart, trimEnd } = activeTrimBounds();
+        ensureTextsReady(S.projectId, S.mediaId, {
+          translate: Boolean(S.settings.translate_enabled),
+          trimStart,
+          trimEnd,
+        }).catch(() => {});
+      }
+      const savedRenderId = readNavSession().renderJobId;
+      if (savedRenderId && S.step === 7) {
+        reattachRenderJob(S.projectId, savedRenderId);
+      }
+    }
+  }
+
+  async function restoreFromUrlOrSession() {
+    const params = new URLSearchParams(window.location.search);
+    const saved = readNavSession();
+    const hasUrlView = params.has("view");
+    const view = params.get("view") || saved.view || "home";
+    const projectId = params.get("project") || (hasUrlView ? null : saved.projectId);
+    const mediaId = params.get("media") || (hasUrlView ? null : saved.mediaId) || null;
+    const step = Number(params.get("step") || (hasUrlView ? 1 : saved.step) || 1);
+
+    try {
+      if (view === "project" && projectId) {
+        await loadTracks();
+        await openHub(projectId, { push: false });
+      } else if (view === "survey") {
+        await restoreSurveyState({ projectId, mediaId, step, step4Mode: saved.step4Mode });
+      } else {
+        await loadHome({ push: false });
+      }
+    } catch (err) {
+      hideBootLoader();
+      toast(err.message);
+      await loadHome({ push: false });
+    }
+  }
+
+  function clearMixUrl() {
+    if (S.mixUrl) {
+      URL.revokeObjectURL(S.mixUrl);
+      S.mixUrl = null;
+    }
+  }
+
+  function clearRenderResult() {
+    if (S.renderResult && S.renderResult.blobUrl) {
+      URL.revokeObjectURL(S.renderResult.blobUrl);
+    }
+    S.renderResult = null;
+  }
+
+  function resetSurveyState() {
+    clearFfmpegCheck();
+    clearRenderResult();
+    clearMixUrl();
+    stopReviewAudio();
+    S.activeClip = null; S.step4Mode = "style"; S.textSearch = ""; S.textSaveState = "saved";
+    S.social = null; S.renderJob = null; S.jobUi = {}; S.uploadUi = null;
+  }
+  async function loadTracks() {
+    try { S.tracks = await api("/api/music"); } catch { S.tracks = []; }
+  }
+  async function loadShorts() {
+    if (!S.projectId || !S.mediaId) { S.shorts = []; return; }
+    try { S.shorts = await api(`/api/projects/${S.projectId}/source-media/${S.mediaId}/shorts`); } catch { S.shorts = []; }
+  }
+
+  function activeTrimBounds() {
+    const st = S.settings || {};
+    if (st.output_mode === "full") return { trimStart: null, trimEnd: null };
+    return {
+      trimStart: st.trim_start_seconds != null ? Number(st.trim_start_seconds) : null,
+      trimEnd: st.trim_end_seconds != null ? Number(st.trim_end_seconds) : null,
+    };
+  }
+
+  /**
+   * Patches ONLY the left control column on Steps 4/5/7 so <video> and <canvas>
+   * are NEVER destroyed or detached from the DOM during fast clicks/drags!
+   */
+  function patchStepControls() {
+    const host = document.querySelector("[data-step-controls]");
+    if (!host || S.view !== "survey") {
+      renderSurvey();
+      return;
+    }
+    if (S.step === 4) {
+      host.innerHTML = step4LeftColumnHtml();
+      if (S.step4Mode === "texts") syncReviewPlayButtons();
+    } else if (S.step === 5) {
+      host.innerHTML = step5LeftColumnHtml();
+    } else if (S.step === 7) {
+      host.innerHTML = step7LeftColumnHtml();
+      applyAllJobs();
+    } else {
+      renderSurvey();
+      return;
+    }
+    CanvasLoop.markDirty();
+  }
+
+  function renderSurvey() {
+    CanvasLoop.stop();
+    $("flow-survey-label").textContent = T("step_of", S.step);
+    $("flow-survey-bar").style.width = `${(S.step / 7) * 100}%`;
+    $("flow-survey-dots").innerHTML = [1, 2, 3, 4, 5, 6, 7].map((n) => {
+      const cls = n === S.step ? "is-active" : n <= S.maxStep ? "is-done" : "";
+      const dis = n > S.maxStep && n !== S.step ? "disabled" : "";
+      return `<button type="button" class="flow-dot ${cls}" data-action="goto-step" data-step="${n}" title="${esc(T("step_of", n))}" ${dis}>${STEP_ICONS[n]}<span>${n}</span></button>`;
+    }).join("");
+    updateWhere();
+
+    const steps = [step1Video, step2Mode, step3Language, step4Style, step5Title, step6Music, step7Export];
+    $("flow-survey-body").innerHTML = steps[S.step - 1]();
+
+    $("flow-survey-back").hidden = S.step === 1;
+    $("flow-survey-back").textContent = T("btn_back");
+    $("flow-survey-next").hidden = S.step === 7;
+    $("flow-survey-next").textContent = T("btn_next");
+    updateNextButtonState();
+    $("flow-survey-status").textContent = "";
+
+    applyAllJobs();
+    refreshUploadUi();
+    updateBgUi();
+    mountLiveStageIfPresent();
+    if (S.step === 4) {
+      preloadAllFontsForCards();
+      if (S.step4Mode === "texts") syncReviewPlayButtons();
+    }
+  }
+
+  function updateNextButtonState() {
+    const nextBtn = $("flow-survey-next");
+    if (!nextBtn) return;
+    if (S.busy === "upload" || S.busy === "render") {
+      nextBtn.disabled = true;
+      return;
+    }
+    if (S.step === 1) {
+      const hasName = Boolean(S.project || S.draftName.trim());
+      nextBtn.disabled = !hasName || !S.mediaId;
+      return;
+    }
+    nextBtn.disabled = false;
+  }
+
+  function validateBeforeAdvance(step) {
+    const st = S.settings;
+    if (step === 1) {
+      if (!S.project && !S.draftName.trim()) { toast(T("toast_write_name_first")); return false; }
+      if (!S.mediaId) { toast(T("toast_pick_video_first")); return false; }
+    }
+    if (step === 2) {
+      if (st.output_mode === "short" && !S.activeClip) { toast(T("toast_pick_short_first")); return false; }
+      if (st.output_mode === "trim") {
+        const a = st.trim_start_seconds, b = st.trim_end_seconds;
+        if ((a == null && b == null) || (a != null && b != null && b <= a)) {
+          toast(T("toast_trim_invalid")); return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  function gotoStep(target) {
+    if (target < 1 || target > 7 || target === S.step) return;
+    if (target > S.step && !validateBeforeAdvance(S.step)) return;
+    stopReviewAudio();
+    if (S.step === 4 && S.textSaveState === "dirty") {
+      saveEditedTexts({ silent: true });
+    }
+    if (target >= 4 && S.projectId && S.mediaId) {
+      const { trimStart, trimEnd } = activeTrimBounds();
+      ensureTextsReady(S.projectId, S.mediaId, {
+        translate: Boolean(S.settings.translate_enabled),
+        trimStart,
+        trimEnd,
+      }).catch(() => {});
+    }
+    S.step = target;
+    S.maxStep = Math.max(S.maxStep, target);
+    clearFfmpegCheck();
+    saveNavState({ push: true });
+    renderSurvey();
+    if (S.step === 5 && S.settings.title_overlay.enabled) seekStageToTitle(true);
+    if (S.step === 7 && S.textsDoc && !S.social) {
+      S.social = socialFromDoc(S.textsDoc);
+      renderSurvey();
+    }
+  }
+
+  /* =====================================================================
+     11. Single CanvasLoop + Persistent LTR Video Player (-5s / +5s / Keys)
+     ===================================================================== */
+  function trimWindow() {
+    const st = S.settings || {};
+    const dur = S.media ? Number(S.media.duration_seconds) : (stageVideo && Number.isFinite(stageVideo.duration) ? stageVideo.duration : 60);
+    const lo = st.output_mode !== "full" && st.trim_start_seconds != null ? Number(st.trim_start_seconds) : 0;
+    const hi = st.output_mode !== "full" && st.trim_end_seconds != null ? Number(st.trim_end_seconds) : dur;
+    return {
+      lo: Math.max(0, lo),
+      hi: Math.max(lo + 0.5, hi),
+      dur,
+      isTrimmed: st.output_mode !== "full" && (st.trim_start_seconds != null || st.trim_end_seconds != null),
+    };
+  }
+
+  function stageHtml() {
+    const st = S.settings;
+    const isWide = st.aspect_ratio === "16:9";
+    const cropCls = !isWide && st.crop_position === "left" ? " crop-left" : !isWide && st.crop_position === "right" ? " crop-right" : "";
+    const { lo, hi, isTrimmed } = trimWindow();
+    const cur = stageVideo && Number.isFinite(stageVideo.currentTime) ? Math.min(hi, Math.max(lo, stageVideo.currentTime)) : lo;
+    const pct = Math.max(0, Math.min(100, ((cur - lo) / Math.max(0.05, hi - lo)) * 100));
+    const playing = Boolean(stageVideo && !stageVideo.paused);
+    return `<div class="flow-stage-col">
+      <div class="flow-stage${isWide ? " is-wide" : ""}${cropCls}" data-stage-box>
+        <div data-stage-video-slot></div>
+        <canvas data-stage-canvas width="${isWide ? 1920 : 1080}" height="${isWide ? 1080 : 1920}"></canvas>
+        ${S.ffmpegCheckUrl ? `<img class="flow-ffmpeg-img" src="${S.ffmpegCheckUrl}" alt="FFmpeg check">` : ""}
+        <div class="flow-safezone" ${S.safeZone ? "" : "hidden"}><i class="sz-top"></i><i class="sz-right"></i><i class="sz-bottom"></i></div>
+      </div>
+
+      <div class="flow-player-bar" dir="ltr">
+        <div class="flow-seek-wrap" data-seek-wrap role="slider" tabindex="0" aria-label="Video timeline" aria-valuemin="0" aria-valuemax="${Math.round(hi - lo)}" aria-valuenow="${Math.round(cur - lo)}">
+          <div class="flow-seek-tip" data-seek-tip hidden>00:00</div>
+          <div class="flow-seek-track">
+            <div class="flow-seek-fill" data-seek-fill style="width:${pct.toFixed(2)}%"></div>
+            <div class="flow-seek-thumb" data-seek-thumb style="left:${pct.toFixed(2)}%"></div>
+          </div>
+        </div>
+        <div class="flow-transport">
+          <div class="flow-transport-group">
+            <button type="button" class="flow-skip-btn" data-action="stage-skip" data-delta="-5" title="-5s">-5s</button>
+            <button type="button" class="flow-play-btn" data-action="stage-play" data-stage-play-btn aria-label="${esc(playing ? T("player_pause") : T("player_play"))}">${playing ? "⏸" : "▶"}</button>
+            <button type="button" class="flow-skip-btn" data-action="stage-skip" data-delta="5" title="+5s">+5s</button>
+          </div>
+          <div class="flow-transport-group">
+            ${isTrimmed ? `<span class="flow-stage-clip-badge">${esc(T("player_clip_badge"))}</span>` : ""}
+            <span class="flow-stage-time" data-stage-time>${fmtClock(cur - lo)} / ${fmtClock(hi - lo)}</span>
+            <button type="button" class="flow-skip-btn" data-action="stage-mute" data-stage-mute-btn>${stageVideo && stageVideo.muted ? "🔇" : "🔊"}</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="flow-stage-tools">
+        <label class="flow-check"><input type="checkbox" data-safezone ${S.safeZone ? "checked" : ""}> ${esc(T("s4_safezone"))}</label>
+        ${S.ffmpegCheckUrl
+          ? `<button type="button" class="flow-link" data-action="clear-ffmpeg-check">${esc(T("s4_back_live"))}</button>`
+          : `<button type="button" class="flow-link" data-action="verify-ffmpeg" ${S.ffmpegChecking ? "disabled" : ""}>${esc(S.ffmpegChecking ? T("s4_verifying") : T("s4_verify_ffmpeg"))}</button>`}
+      </div>
+    </div>`;
+  }
+
+  function clearFfmpegOverlayDom() {
+    clearFfmpegCheck();
+    const img = document.querySelector("img.flow-ffmpeg-img");
+    if (img) img.remove();
+  }
+
+  function seekStageTo(targetSec, { play = false, silent = false } = {}) {
+    if (!stageVideo) return;
+    if (!silent) stopReviewAudio();
+    clearFfmpegOverlayDom();
+    const { lo, hi } = trimWindow();
+    const clamped = Math.min(hi, Math.max(lo, Number(targetSec) || lo));
+    try { stageVideo.currentTime = clamped; } catch { /* video metadata still loading */ }
+    CanvasLoop.drawNow();
+    if (play) {
+      stageVideo.play().catch(() => {});
+    }
+  }
+
+  function skipStageBy(deltaSec) {
+    if (!stageVideo) return;
+    const { lo, hi } = trimWindow();
+    const cur = Number.isFinite(stageVideo.currentTime) ? stageVideo.currentTime : lo;
+    seekStageTo(Math.min(hi, Math.max(lo, cur + deltaSec)));
+  }
+
+  function isCurrentMediaNarrow() {
+    if (!Compositor()) return false;
+    if (stageVideo && stageVideo.videoWidth > 0 && stageVideo.videoHeight > 0) {
+      return Compositor().isNarrowFor16x9(stageVideo.videoWidth, stageVideo.videoHeight);
+    }
+    if (S.media && S.media.width > 0 && S.media.height > 0) {
+      return Compositor().isNarrowFor16x9(S.media.width, S.media.height);
+    }
+    return false;
+  }
+
+  function applySmartInitialStageSeek() {
+    if (!stageVideo || !S.projectId || !S.mediaId) return;
+    const { lo, hi } = trimWindow();
+    const key = `${S.projectId}|${S.mediaId}|${lo.toFixed(2)}`;
+    if (S.stageAutoSeekKey === key) return;
+    const cur = Number.isFinite(stageVideo.currentTime) ? stageVideo.currentTime : 0;
+    if (cur > lo + 0.08 && cur < hi - 0.05) {
+      S.stageAutoSeekKey = key;
+      return;
+    }
+    const firstCue = (S.canvasCues || []).find((c) => c.end > lo + 0.05 && c.start < hi);
+    const target = firstCue
+      ? Math.min(hi - 0.1, Math.max(lo, firstCue.start + 0.2))
+      : Math.min(hi - 0.1, lo + 1.5);
+    S.stageAutoSeekKey = key;
+    if (Number.isFinite(target) && target > cur + 0.05) {
+      try { stageVideo.currentTime = target; } catch { /* wait for loadedmetadata */ }
+    }
+  }
+
+  function mountLiveStageIfPresent() {
+    const slot = document.querySelector("[data-stage-video-slot]");
+    const canvas = document.querySelector("[data-stage-canvas]");
+    if (!slot || !canvas || !S.projectId || !S.mediaId) return;
+
+    const url = `/api/projects/${S.projectId}/source-media/${S.mediaId}/stream`;
+    if (!stageVideo) {
+      stageVideo = document.createElement("video");
+      stageVideo.playsInline = true;
+      stageVideo.preload = "auto";
+      stageVideo.crossOrigin = "same-origin";
+      stageVideo.addEventListener("play", () => { stopReviewAudio(); syncStagePlayBtn(); CanvasLoop.markDirty(); });
+      stageVideo.addEventListener("pause", () => { syncStagePlayBtn(); CanvasLoop.markDirty(); });
+      stageVideo.addEventListener("loadedmetadata", () => {
+        applySmartInitialStageSeek();
+        if (S.view === "survey" && S.step === 7) patchStepControls();
+        CanvasLoop.markDirty();
+      });
+      stageVideo.addEventListener("loadeddata", () => CanvasLoop.markDirty());
+      stageVideo.addEventListener("seeked", () => CanvasLoop.markDirty());
+    }
+    if (stageSrc !== url) {
+      stageSrc = url;
+      S.stageAutoSeekKey = "";
+      stageVideo.src = url;
+      stageVideo.load();
+    }
+    slot.replaceWith(stageVideo);
+    ensureFontFaceLoaded(S.settings.subtitle_style.font_family);
+    rebuildCanvasCues();
+    if (stageVideo.readyState >= 1) applySmartInitialStageSeek();
+    CanvasLoop.start();
+    CanvasLoop.drawNow();
+  }
+
+  function syncStagePlayBtn() {
+    const btn = document.querySelector("[data-stage-play-btn]");
+    if (btn && stageVideo) {
+      btn.textContent = stageVideo.paused ? "▶" : "⏸";
+      btn.setAttribute("aria-label", stageVideo.paused ? T("player_play") : T("player_pause"));
+    }
+  }
+
+  function seekStageToTitle(force = false) {
+    if (!stageVideo) return;
+    const { lo, hi } = trimWindow();
+    const d = S.settings.title_overlay.duration_seconds;
+    const maxV = d == null ? hi - lo : Math.min(Number(d), hi - lo);
+    const cur = Number.isFinite(stageVideo.currentTime) ? stageVideo.currentTime : lo;
+    const inVisibleWindow = cur >= lo + 0.15 && cur <= lo + Math.max(0.25, maxV - 0.1);
+    if (force || !inVisibleWindow) {
+      try { stageVideo.currentTime = lo + Math.min(1.5, Math.max(0.25, maxV * 0.4)); } catch { /* ignore */ }
+    }
+    CanvasLoop.markDirty();
+  }
+
+  function syncActiveTextCard(curTime) {
+    if (S.view !== "survey" || S.step !== 4 || S.step4Mode !== "texts" || !S.textsDoc) return;
+    const active = S.textsDoc.segments.find((s) => curTime >= s.start && curTime <= s.end);
+    const nextId = active ? active.id : null;
+    if (nextId === lastActiveSegId) return;
+    lastActiveSegId = nextId;
+    document.querySelectorAll("[data-text-card]").forEach((card) => {
+      card.classList.toggle("is-current", card.dataset.textCard === nextId);
+    });
+  }
+
+  /* Single-instance guarded CanvasLoop (ZERO duplicate RAFs, ZERO unhandled exceptions) */
+  const CanvasLoop = {
+    rafId: 0,
+    needsRedraw: true,
+    markDirty() {
+      this.needsRedraw = true;
+    },
+    drawNow() {
+      this.needsRedraw = false;
+      const canvas = document.querySelector("[data-stage-canvas]");
+      if (!canvas || !S.settings || !Compositor()) return;
+      try {
+        const isWide = S.settings.aspect_ratio === "16:9";
+        const W = isWide ? 1920 : 1080;
+        const H = isWide ? 1080 : 1920;
+        if (canvas.width !== W || canvas.height !== H) {
+          canvas.width = W;
+          canvas.height = H;
+        }
+        const stageBox = document.querySelector("[data-stage-box]");
+        const cropPct = Compositor().resolveCropOffsetPercent(S.settings.crop_position, S.settings.crop_offset_percent);
+        if (stageBox) {
+          stageBox.classList.toggle("is-wide", isWide);
+          stageBox.classList.toggle("crop-left", !isWide && cropPct <= 1);
+          stageBox.classList.toggle("crop-right", !isWide && cropPct >= 99);
+        }
+        if (stageVideo) {
+          stageVideo.style.objectPosition = isWide ? "50% 50%" : `${cropPct}% 50%`;
+        }
+        const { lo, hi, dur } = trimWindow();
+        let cur = stageVideo && Number.isFinite(stageVideo.currentTime) ? stageVideo.currentTime : lo;
+        if (stageVideo && !stageVideo.paused && cur >= hi) {
+          stageVideo.currentTime = lo;
+          cur = lo;
+        }
+        const ctx = canvas.getContext("2d");
+        const fillMode = S.settings.background_fill_mode === "black" ? "black" : "blur";
+        const useLiveBlurCanvas = (
+          isWide
+          && fillMode === "blur"
+          && stageVideo
+          && stageVideo.readyState >= 2
+          && stageVideo.videoWidth > 0
+          && stageVideo.videoHeight > 0
+          && Compositor().isNarrowFor16x9(stageVideo.videoWidth, stageVideo.videoHeight)
+        );
+        const overlayOpts = {
+          width: W,
+          height: H,
+          aspectRatio: S.settings.aspect_ratio,
+          cropPosition: S.settings.crop_position,
+          cropOffsetPercent: cropPct,
+          backgroundFillMode: fillMode,
+          cues: S.canvasCues,
+          style: S.settings.subtitle_style,
+          titleOverlay: S.settings.title_overlay,
+          trimStart: S.settings.output_mode === "full" ? null : S.settings.trim_start_seconds,
+          trimEnd: S.settings.output_mode === "full" ? null : S.settings.trim_end_seconds,
+          videoDuration: dur,
+        };
+        if (useLiveBlurCanvas) {
+          Compositor().composeVideoAndOverlay(ctx, stageVideo, cur, overlayOpts);
+        } else {
+          Compositor().renderOverlayFrame(ctx, cur, overlayOpts);
+        }
+
+        const rel = Math.max(0, Math.min(hi - lo, cur - lo));
+        const pct = Math.max(0, Math.min(100, (rel / Math.max(0.05, hi - lo)) * 100));
+        const fill = document.querySelector("[data-seek-fill]");
+        const thumb = document.querySelector("[data-seek-thumb]");
+        const wrap = document.querySelector("[data-seek-wrap]");
+        if (fill) fill.style.width = `${pct.toFixed(2)}%`;
+        if (thumb) thumb.style.left = `${pct.toFixed(2)}%`;
+        if (wrap) wrap.setAttribute("aria-valuenow", String(Math.round(rel)));
+        const tm = document.querySelector("[data-stage-time]");
+        if (tm) tm.textContent = `${fmtClock(rel)} / ${fmtClock(hi - lo)}`;
+
+        syncActiveTextCard(cur);
+      } catch (err) {
+        // Never allow an intermediate value or canvas hiccup to break the RAF loop
+        console.warn("ClipFlow canvas redraw recovered:", err);
+      }
+    },
+    start() {
+      this.stop();
+      this.needsRedraw = true;
+      const tick = () => {
+        if (!document.querySelector("[data-stage-canvas]")) {
+          this.rafId = 0;
+          return;
+        }
+        if (this.needsRedraw || isScrubbing || (stageVideo && !stageVideo.paused)) {
+          this.drawNow();
+        }
+        this.rafId = window.requestAnimationFrame(tick);
+      };
+      this.rafId = window.requestAnimationFrame(tick);
+    },
+    stop() {
+      if (this.rafId) window.cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
+    },
+  };
+
+  function clearFfmpegCheck() {
+    if (S.ffmpegCheckUrl) URL.revokeObjectURL(S.ffmpegCheckUrl);
+    S.ffmpegCheckUrl = null;
+  }
+
+  async function verifyFfmpegFrame() {
+    if (!S.projectId || !S.mediaId || S.ffmpegChecking) return;
+    S.ffmpegChecking = true;
+    renderSurvey();
+    try {
+      const { lo } = trimWindow();
+      const at = stageVideo && Number.isFinite(stageVideo.currentTime) ? stageVideo.currentTime : lo + 1;
+      const blob = await apiBlob(`/api/projects/${S.projectId}/renders/preview`, renderRequestPayload({ preview_at_seconds: at }));
+      clearFfmpegCheck();
+      S.ffmpegCheckUrl = URL.createObjectURL(blob);
+    } catch (err) { toast(err.message); }
+    S.ffmpegChecking = false;
+    renderSurvey();
+  }
+
+  /* =====================================================================
+     12. The 7 Survey Steps
+     ===================================================================== */
+
+  /* --- Step 1: Project Name (REQUIRED FIRST) -> Upload --- */
+  function step1Video() {
+    const hasProject = Boolean(S.project);
+    const nameVal = hasProject ? S.project.name : S.draftName;
+    const canUpload = Boolean(hasProject || S.draftName.trim());
+    const mediaList = (S.project && S.project.source_media) || [];
+
+    let mediaBlock = "";
+    if (S.media) {
+      mediaBlock = `<div class="flow-thumb-card">
+        <div class="flow-thumb-media">${S.localThumb ? `<img src="${S.localThumb}" alt="">` : ART.upload}</div>
+        <div class="flow-thumb-info">
+          <strong>${esc(S.media.filename)}</strong>
+          <p>${esc(T("s1_duration", fmtDuration(S.media.duration_seconds)))}</p>
+        </div>
+        <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="choose-file">${esc(T("s1_change_video"))}</button>
+      </div>`;
+    } else {
+      mediaBlock = `<div class="flow-drop${canUpload ? "" : " is-disabled"}" data-dropzone data-action="choose-file" tabindex="${canUpload ? "0" : "-1"}" aria-disabled="${String(!canUpload)}">
+        ${ART.upload}
+        <strong>${esc(T("s1_drop_title"))}</strong>
+        <small>${esc(T("s1_drop_sub"))}</small>
+      </div>`;
+    }
+
+    const others = mediaList.length > 1
+      ? `<div class="flow-panel"><h3>${esc(T("s1_other_videos"))}</h3>${mediaList.map((m) => `<div class="flow-row${m.id === S.mediaId ? " is-active" : ""}"><button type="button" class="flow-pickrow" data-action="pick-media" data-id="${m.id}"><strong>${esc(m.filename)}</strong> <span class="flow-muted">· ${fmtDuration(m.duration_seconds)}</span></button></div>`).join("")}</div>`
+      : "";
+
+    return `<div class="flow-step flow-w-680">
+      ${stepHead(1, "s1_title", "s1_sub")}
+      <div class="flow-panel">
+        <label class="flow-field" style="margin-bottom:0">
+          <span><span>${esc(T("s1_name_label"))}<b class="flow-req">*</b></span></span>
+          <input type="text" data-flow-name maxlength="72" placeholder="${esc(T("s1_name_ph"))}" value="${esc(nameVal)}" ${hasProject ? "disabled" : ""} required>
+        </label>
+        <p class="flow-hint-warn" data-name-hint ${canUpload ? "hidden" : ""}>${esc(T("s1_name_hint"))}</p>
+      </div>
+      ${mediaBlock}
+      <input type="file" data-file-video accept=".mp4,.mov,video/mp4,video/quicktime" hidden>
+      <div class="flow-job" data-upload-box hidden>
+        <div class="flow-job-top"><span data-upload-label></span><b data-upload-pct>0%</b></div>
+        <div class="flow-progress"><i data-upload-bar></i></div>
+      </div>
+      ${others}
+    </div>`;
+  }
+
+  function refreshUploadUi() {
+    const box = document.querySelector("[data-upload-box]");
+    if (!box) return;
+    const u = S.uploadUi;
+    box.hidden = !u;
+    if (!u) return;
+    box.querySelector("[data-upload-label]").textContent = u.label;
+    box.querySelector("[data-upload-pct]").textContent = `${u.pct}%`;
+    box.querySelector("[data-upload-bar]").style.width = `${u.pct}%`;
+  }
+
+  const sanitizeName = (raw) => String(raw || "").replace(/[<>:"/\\|?*\x00-\x1f]+/g, " ").replace(/\s+/g, " ").trim().replace(/[ .]+$/g, "").slice(0, 72);
+  async function createProject(rawName) {
+    const d = new Date();
+    const fallback = `Video ${d.getDate()}-${d.getMonth() + 1}-${d.getFullYear()} ${String(d.getHours()).padStart(2, "0")}-${String(d.getMinutes()).padStart(2, "0")}`;
+    const base = sanitizeName(rawName) || fallback;
+    for (let i = 0; i < 4; i += 1) {
+      try {
+        const project = await post("/api/projects", { name: i ? `${base} ${i + 1}` : base });
+        S.projectId = project.id; S.project = project; S.draftName = project.name;
+        saveNavState();
+        return project;
+      } catch (err) { if (err.status !== 409 || i === 3) throw err; }
+    }
+    return null;
+  }
+
+  function selectMedia(media, localFile = null) {
+    S.media = media; S.mediaId = media ? media.id : null;
+    S.localFile = localFile;
+    S.activeClip = null; S.shorts = []; S.textsDoc = null; S.canvasCues = []; S.social = null;
+    stageSrc = ""; clearFfmpegCheck(); stopReviewAudio();
+    if (S.projectId && S.mediaId) preloadReviewAudio(S.projectId, S.mediaId);
+    saveNavState();
+  }
+
+  async function handleVideoFile(file) {
+    if (!file || S.busy) return;
+    if (!S.project && !S.draftName.trim()) { toast(T("toast_write_name_first")); return; }
+    if (!/\.(mp4|mov)$/i.test(file.name)) { toast(T("toast_only_mp4_mov")); return; }
+    S.busy = "upload"; updateNextButtonState();
+    try {
+      if (!S.settings) S.settings = await loadLastSettings();
+      const thumbPromise = extractLocalFrame(file);
+      if (!S.projectId) {
+        await createProject(S.draftName.trim());
+        saveSettings();
+      }
+      const fd = new FormData();
+      fd.append("file", file);
+      S.uploadUi = { pct: 0, label: T("s1_checking") };
+      refreshUploadUi();
+      const project = await uploadWithProgress(`/api/projects/${S.projectId}/source`, fd, ({ pct, loaded, total }) => {
+        S.uploadUi = { pct, label: pct >= 100 ? T("s1_checking") : T("s1_uploading", fmtMB(loaded), fmtMB(total)) };
+        refreshUploadUi();
+      });
+      S.project = project;
+      const media = project.source_media[project.source_media.length - 1];
+      selectMedia(media, file);
+      S.localThumb = await thumbPromise;
+      S.uploadUi = null; S.busy = null;
+      startBackgroundTranscription(S.projectId, S.mediaId).catch(() => {});
+      renderSurvey();
+      toast(T("toast_video_uploaded"), true);
+    } catch (err) {
+      S.uploadUi = null; S.busy = null; refreshUploadUi(); updateNextButtonState();
+      toast(err.message);
+    }
+  }
+
+  /* --- Step 2: Full Video or AI Short / Manual Trim --- */
+  function step2Mode() {
+    const st = S.settings;
+    const mode = st.output_mode;
+    let detail = "";
+    if (mode === "short") {
+      const durs = [30, 45, 60, 90].map((d) => `<button type="button" class="flow-pill${S.shortDuration === d ? " is-active" : ""}" data-action="short-dur" data-value="${d}">${d} ${T("sec_short")}</button>`).join("");
+      const list = S.shorts.length
+        ? S.shorts.map((c) => `<div class="flow-row${S.activeClip && S.activeClip.id === c.id ? " is-active" : ""}">
+            <button type="button" class="flow-pickrow" data-action="use-short" data-id="${c.id}">
+              <strong>${fmtClock(c.start_seconds)} – ${fmtClock(c.end_seconds)}</strong>
+              <span class="flow-muted"> · ${esc(c.title_hook)}</span>
+            </button>
+            <div class="flow-row-actions">
+              <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="use-short" data-id="${c.id}">${esc(S.activeClip && S.activeClip.id === c.id ? T("s2_selected") : T("s2_use_short"))}</button>
+              <button type="button" class="flow-btn flow-btn-danger flow-btn-sm" data-action="delete-short" data-id="${c.id}">${esc(T("btn_delete"))}</button>
+            </div>
+          </div>`).join("")
+        : `<p class="flow-muted">${esc(T("s2_shorts_empty"))}</p>`;
+      detail = `<div class="flow-panel">
+        <div class="flow-field"><span>${esc(T("s2_short_dur_q"))}</span><div class="flow-pills">${durs}</div></div>
+        <label class="flow-field"><span>${esc(T("s2_topic_label"))}</span><input type="text" data-topic maxlength="200" placeholder="${esc(T("s2_topic_ph"))}" value="${esc(S.topic)}"></label>
+        <button type="button" class="flow-btn flow-btn-primary" data-action="find-short" ${S.busy ? "disabled" : ""}>${ICONS.sparkles}<span>${esc(T("s2_find_short"))}</span></button>
+        ${jobBox("short")}
+      </div>
+      <div class="flow-panel"><h3 class="flow-lbl-with-icon">${ICONS.sparkles}<span>${esc(T("s2_shorts_list"))}</span></h3>${list}</div>`;
+    } else if (mode === "trim") {
+      detail = `<div class="flow-panel flow-inline">
+        <label class="flow-field"><span>${esc(T("s2_start_sec"))}</span><input type="number" min="0" step="0.5" data-path="trim_start_seconds" data-type="nullnum" value="${st.trim_start_seconds ?? ""}" placeholder="0"></label>
+        <label class="flow-field"><span>${esc(T("s2_end_sec"))}</span><input type="number" min="0" step="0.5" data-path="trim_end_seconds" data-type="nullnum" value="${st.trim_end_seconds ?? ""}" placeholder="${S.media ? Math.round(S.media.duration_seconds) : ""}"></label>
+      </div>`;
+    }
+    return `<div class="flow-step flow-w-820">
+      ${stepHead(2, "s2_title", "s2_sub")}
+      <div class="flow-opts flow-opts-2">
+        <button type="button" class="flow-opt${mode === "full" ? " is-active" : ""}" data-pick-path="output_mode" data-pick-value="full" data-pick-type="str">
+          ${iconBadge("film")}<strong>${esc(T("s2_full_title"))}</strong><small>${esc(T("s2_full_sub"))}</small>
+        </button>
+        <button type="button" class="flow-opt${mode === "short" ? " is-active" : ""}" data-pick-path="output_mode" data-pick-value="short" data-pick-type="str">
+          ${iconBadge("sparkles")}<strong>${esc(T("s2_short_title"))}</strong><small>${esc(T("s2_short_sub"))}</small>
+        </button>
+      </div>
+      <div><button type="button" class="flow-link" data-pick-path="output_mode" data-pick-value="trim" data-pick-type="str">${ICONS.scissors}<span>${esc(mode === "trim" ? T("s2_manual_active") : T("s2_manual_link"))}</span></button></div>
+      ${detail}
+    </div>`;
+  }
+
+  async function findShort() {
+    if (S.busy) return;
+    S.busy = "short"; renderSurvey();
+    try {
+      setJob("short", { pct: 5, label: T("s2_listening"), meta: "" });
+      const entry = getBgEntry(S.projectId, S.mediaId);
+      const trPromise = startBackgroundTranscription(S.projectId, S.mediaId);
+      while (entry && entry.trStatus === "running") {
+        setJob("short", { pct: Math.min(40, (entry.trPct || 5) * 0.4), label: T("s2_listening"), meta: entry.trEta || "" });
+        await sleep(500);
+      }
+      await trPromise;
+      const job = await post(`/api/projects/${S.projectId}/shorts/jobs`, {
+        source_media_id: S.mediaId,
+        target_duration_seconds: S.shortDuration,
+        topic_hint: S.topic.trim() || null,
+      });
+      const done = await pollJob(`/api/projects/${S.projectId}/shorts/jobs/${job.id}`, (j) => {
+        setJob("short", { pct: 40 + (j.progress || 0) * 0.6, label: T("s2_searching"), meta: fmtRemaining(j) });
+      }, 650);
+      await loadShorts();
+      if (done.clip) applyClip(done.clip);
+      setJob("short", null);
+      toast(T("toast_short_found"), true);
+    } catch (err) {
+      setJob("short", null);
+      const exhausted = err.status === 409 || (err.job && err.job.error_code === 409);
+      toast(exhausted ? T("toast_no_more_shorts") : err.message);
+    }
+    S.busy = null; renderSurvey();
+  }
+  function applyClip(c) {
+    const st = S.settings;
+    S.activeClip = c;
+    st.output_mode = "short";
+    st.trim_start_seconds = c.start_seconds;
+    st.trim_end_seconds = c.end_seconds;
+    if (c.title_hook) { st.title_overlay.text = c.title_hook; st.title_overlay.enabled = true; }
+    S.social = socialFromClip(c);
+    saveSettings();
+  }
+
+  /* --- Step 3: Explicit Yes / No Translation Choice --- */
+  function step3Language() {
+    const translateOn = Boolean(S.settings.translate_enabled);
+    const mode = S.settings.subtitle_style.language_mode;
+    const entry = activeBg();
+    const trHint = entry && entry.trStatus === "running"
+      ? `<p class="flow-muted" data-s3-tr-status>${esc(T("s3_tr_status_busy", Math.round(entry.trPct || 0)))}</p>`
+      : entry && entry.trStatus === "completed"
+        ? `<div><span class="flow-badge-instant" data-s3-tr-status>${esc(T("s3_tr_status_done"))}</span></div>`
+        : `<p class="flow-muted" data-s3-tr-status></p>`;
+
+    const subChoice = translateOn
+      ? `<div class="flow-sub-choice">
+          <h3>${esc(T("s3_layout_title"))}</h3>
+          <div class="flow-opts flow-opts-3">
+            <button type="button" class="flow-opt flow-opt-compact${mode === "both_it_top" ? " is-active" : ""}" data-pick-path="subtitle_style.language_mode" data-pick-value="both_it_top" data-pick-type="str">
+              <div class="flow-lang-frame"><span>Oggi vi dico</span><span class="is-ar" dir="rtl">تعالوا النهاردة</span></div>
+              <strong>${esc(T("s3_both_it_top"))}</strong>
+            </button>
+            <button type="button" class="flow-opt flow-opt-compact${mode === "both_ar_top" ? " is-active" : ""}" data-pick-path="subtitle_style.language_mode" data-pick-value="both_ar_top" data-pick-type="str">
+              <div class="flow-lang-frame"><span class="is-ar" dir="rtl">تعالوا النهاردة</span><span>Oggi vi dico</span></div>
+              <strong>${esc(T("s3_both_ar_top"))}</strong>
+            </button>
+            <button type="button" class="flow-opt flow-opt-compact${mode === "it_only" ? " is-active" : ""}" data-pick-path="subtitle_style.language_mode" data-pick-value="it_only" data-pick-type="str">
+              <div class="flow-lang-frame"><span>Oggi vi dico</span></div>
+              <strong>${esc(T("s3_it_only_opt"))}</strong>
+            </button>
+          </div>
+        </div>`
+      : "";
+
+    return `<div class="flow-step flow-w-820">
+      ${stepHead(3, "s3_title", "s3_sub")}
+      ${trHint}
+      <div class="flow-opts flow-opts-2">
+        <button type="button" class="flow-opt${!translateOn ? " is-active" : ""}" data-action="choose-translate" data-value="false">
+          <div class="flow-lang-frame"><span class="is-ar" dir="rtl">تعالوا النهاردة</span></div>
+          <span class="flow-badge-instant">${ICONS.zap}<span>${esc(T("s3_no_badge"))}</span></span>
+          <strong>${esc(T("s3_no_title"))}</strong>
+          <small>${esc(T("s3_no_sub"))}</small>
+        </button>
+        <button type="button" class="flow-opt${translateOn ? " is-active" : ""}" data-action="choose-translate" data-value="true">
+          <div class="flow-lang-frame"><span>Oggi vi dico</span><span class="is-ar" dir="rtl">تعالوا النهاردة</span></div>
+          <strong>${esc(T("s3_yes_title"))}</strong>
+          <small>${esc(T("s3_yes_sub"))}</small>
+        </button>
+      </div>
+      ${subChoice}
+    </div>`;
+  }
+
+  /* --- Step 4: Visual Font Cards + Icon Controls + Synced Live Text Editor --- */
+  function step4LeftColumnHtml() {
+    const st = S.settings.subtitle_style;
+    const showIt = st.language_mode !== "ar_only";
+    const activePreset = Object.keys(PRESETS).find((k) => PRESETS[k].style.box_mode === st.box_mode && PRESETS[k].style.highlight_mode === st.highlight_mode && PRESETS[k].style.max_words_per_cue === st.max_words_per_cue);
+    const customList = loadCustom();
+    const families = [...new Set(S.fontFiles.map((f) => f.family))];
+    if (!families.length) families.push(st.font_family || "Cairo");
+
+    let body = "";
+    if (S.step4Mode === "texts") {
+      body = renderSyncedTextEditor(showIt);
+    } else {
+      const sz = st.arabic_font_size || 100;
+      const sizeItems = [
+        [56, T("s4_size_sm"), 13],
+        [80, T("s4_size_md"), 17],
+        [100, T("s4_size_lg"), 21],
+        [130, T("s4_size_xl"), 25],
+      ];
+      const sizeBtns = sizeItems.map(([v, l, px]) => `<button type="button" class="flow-icon-btn${Math.abs(sz - v) <= 6 ? " is-active" : ""}" data-action="quick-size" data-value="${v}">
+        <span class="flow-size-glyph" style="font-size:${px}px">${S.lang === "ar" ? "أ" : "A"}</span>
+        <small>${esc(l)}</small>
+      </button>`).join("");
+
+      const wordBtns = [1, 2, 3, 4, 5, null].map((v) => {
+        const on = v === null ? st.max_words_per_cue == null : st.max_words_per_cue === v;
+        const lbl = v === null ? T("s4_words_all") : T("s4_words_n", v);
+        return `<button type="button" class="flow-icon-btn${on ? " is-active" : ""}" data-pick-path="subtitle_style.max_words_per_cue" data-pick-value="${v === null ? "null" : v}" data-pick-type="nullnum">
+          ${wordsIconSvg(v)}
+          <small>${esc(lbl)}</small>
+        </button>`;
+      }).join("");
+
+      const pos = st.vertical_position ?? 10;
+      const posBtns = [
+        [10, T("s4_pos_low"), "low"],
+        [42, T("s4_pos_mid"), "mid"],
+        [68, T("s4_pos_high"), "high"],
+      ].map(([v, l, where]) => `<button type="button" class="flow-icon-btn${Math.abs(pos - v) <= 10 ? " is-active" : ""}" data-pick-path="subtitle_style.vertical_position" data-pick-value="${v}" data-pick-type="num">
+        ${posIconSvg(where)}
+        <small>${esc(l)}</small>
+      </button>`).join("");
+
+      const bm = st.box_mode || "none";
+      const wSampleA = S.lang === "ar" ? "أهلاً" : "oggi";
+      const wSampleB = S.lang === "ar" ? "بيكم" : "dico";
+      const boxDefs = [
+        ["none", T("s4_bg_none"), `<div class="flow-box-mini bm-none"><span>${wSampleA} ${wSampleB}</span></div>`],
+        ["per_word", T("s4_bg_word"), `<div class="flow-box-mini bm-per_word"><span>${wSampleA}</span><b>${wSampleB}</b></div>`],
+        ["full_line", T("s4_bg_line"), `<div class="flow-box-mini bm-full_line"><span class="bm-bar">${wSampleA} ${wSampleB}</span></div>`],
+        ["full_plus_word", T("s4_bg_both"), `<div class="flow-box-mini bm-full_plus_word"><span class="bm-bar"><span>${wSampleA}</span><b>${wSampleB}</b></span></div>`],
+      ];
+      const bgCards = boxDefs.map(([v, l, mini]) => `<button type="button" class="flow-opt flow-opt-compact${bm === v ? " is-active" : ""}" data-pick-path="subtitle_style.box_mode" data-pick-value="${v}" data-pick-type="str">${mini}<strong>${esc(l)}</strong></button>`).join("");
+
+      const fontCards = families.map((fam) => {
+        const active = fam === st.font_family;
+        const safeFam = esc(fam);
+        return `<button type="button" class="flow-font-card${active ? " is-active" : ""}" data-pick-path="subtitle_style.font_family" data-pick-value="${safeFam}" data-pick-type="str">
+          <div class="flow-font-card-top">
+            <span class="flow-font-badge">Aa / أب</span>
+          </div>
+          <div class="flow-font-sample" style="font-family:'${safeFam}','Cairo',sans-serif">${esc(T("s4_font_sample"))}</div>
+          <span class="flow-font-name">${safeFam}</span>
+        </button>`;
+      }).join("");
+
+      const hlActive = st.highlight_mode && st.highlight_mode !== "none";
+
+      body = `<div class="flow-flat-stack">
+        <!-- Card 1: Presets -->
+        <div class="flow-panel">
+          <div class="flow-section-head">
+            <h3>${esc(T("s4_sec_presets"))}</h3>
+            <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="save-custom">${esc(T("s4_save_style"))}</button>
+          </div>
+          <div class="flow-presets">
+            ${Object.keys(PRESETS).map((k) => `<button type="button" class="flow-preset${k === activePreset ? " is-active" : ""}" data-action="apply-preset" data-key="${k}">
+              <div class="flow-pv pv-${k}"><span>${S.lang === "ar" ? "النهاردة " : "oggi vi "}</span><b>${S.lang === "ar" ? "هنعمل" : "dico"}</b></div>
+              <strong>${esc(T(`p_${k}`))}</strong>
+              <small>${esc(T(`p_${k}_n`))}</small>
+            </button>`).join("")}
+          </div>
+          ${customList.length ? `<div class="flow-chips">${customList.map((c) => `<span class="flow-chip"><button type="button" data-action="apply-custom" data-id="${c.id}">${esc(c.name)}</button><button type="button" data-action="delete-custom" data-id="${c.id}" aria-label="${esc(T("btn_delete"))}">×</button></span>`).join("")}</div>` : ""}
+        </div>
+
+        <!-- Card 2: Visual Font Cards (real FontFace preview on every card!) -->
+        <div class="flow-panel">
+          <div class="flow-section-head">
+            <h3 class="flow-lbl-with-icon">${ICO.font}<span>${esc(T("s4_sec_font"))}</span></h3>
+            <small class="flow-muted" data-font-status></small>
+          </div>
+          <div class="flow-font-grid">
+            ${fontCards}
+            <button type="button" class="flow-font-card flow-font-upload-card" data-action="choose-font">
+              ${ICO.upload}
+              <span>${esc(T("s4_upload_font"))}</span>
+            </button>
+          </div>
+          <input type="file" data-file-font accept=".ttf,.otf" hidden>
+        </div>
+
+        <!-- Card 3: Size, Words, Position, Bold & Punctuation with visual icons -->
+        <div class="flow-panel">
+          <div class="flow-section-head"><h3>${esc(T("s4_sec_text"))}</h3></div>
+          <div class="flow-field">
+            <span>${esc(T("s4_size_label"))} <b class="flow-val">${sz}</b></span>
+            <div class="flow-icon-pills">${sizeBtns}</div>
+            <input type="range" min="24" max="180" step="1" value="${sz}" data-action-size-both>
+          </div>
+          ${showIt && st.language_mode !== "it_only" ? `<label class="flow-field"><span>${esc(T("s4_size_it"))} <b class="flow-val">${st.italian_font_size || 100}</b></span><input type="range" min="20" max="180" step="1" value="${st.italian_font_size || 100}" data-path="subtitle_style.italian_font_size" data-type="num"></label>` : ""}
+
+          <div class="flow-field">
+            <span>${esc(T("s4_words_label"))}</span>
+            <div class="flow-icon-pills">${wordBtns}</div>
+          </div>
+
+          <div class="flow-field">
+            <span>${esc(T("s4_pos_label"))} <b class="flow-val">${pos}%</b></span>
+            <div class="flow-icon-pills">${posBtns}</div>
+            <input type="range" min="0" max="80" step="1" value="${pos}" data-path="subtitle_style.vertical_position" data-type="num" data-unit="%">
+          </div>
+
+          <div class="flow-toggle-row">
+            <label class="flow-switch"><input type="checkbox" data-path="subtitle_style.bold" data-type="bool" ${st.bold ? "checked" : ""}><span>${esc(T("s4_bold"))}</span></label>
+            <label class="flow-switch"><input type="checkbox" data-path="subtitle_style.strip_punctuation" data-type="bool" ${st.strip_punctuation ? "checked" : ""}><span class="flow-lbl-with-icon">${ICO.punct}${esc(T("s4_strip_punct"))}</span></label>
+          </div>
+        </div>
+
+        <!-- Card 4: Appearance & Colors (100% flat & visible, large swatches, icons) -->
+        <div class="flow-panel">
+          <div class="flow-section-head">
+            <h3 class="flow-lbl-with-icon">${ICO.palette}<span>${esc(T("s4_sec_look"))}</span></h3>
+          </div>
+          <div class="flow-field">
+            <span>${esc(T("s4_bg_label"))}</span>
+            <div class="flow-opts flow-opts-4">${bgCards}</div>
+          </div>
+
+          <!-- Uniformly aligned Color Pickers (RTL & LTR) -->
+          <div class="flow-color-grid">
+            <div class="flow-color-field">
+              <span class="flow-lbl-with-icon">${ICO.palette}<span>${esc(T("s4_text_color"))}</span></span>
+              <div class="flow-colorrow">${["#FFFFFF", "#FFE600", "#111827", "#4F46E5", "#16A34A"].map((h) => `<button type="button" class="flow-swatch flow-swatch-lg${(st.text_color || "").toUpperCase() === h ? " is-active" : ""}" style="background:${h}" data-pick-path="subtitle_style.text_color" data-pick-value="${h}" data-pick-type="str" aria-label="${h}"></button>`).join("")}<input type="color" value="${esc(st.text_color || "#FFFFFF")}" data-path="subtitle_style.text_color" data-type="str"></div>
+            </div>
+
+            ${bm !== "none" ? `<div class="flow-color-field">
+              <span class="flow-lbl-with-icon">${ICO.palette}<span>${esc(T("s4_box_color"))}</span></span>
+              <div class="flow-colorrow">${SWATCHES.map((h) => `<button type="button" class="flow-swatch flow-swatch-lg${(st.box_color || "").toUpperCase() === h ? " is-active" : ""}" style="background:${h}" data-pick-path="subtitle_style.box_color" data-pick-value="${h}" data-pick-type="str" aria-label="${h}"></button>`).join("")}<input type="color" value="${esc(st.box_color || "#B061FF")}" data-path="subtitle_style.box_color" data-type="str"></div>
+            </div>` : ""}
+
+            ${bm === "full_plus_word" ? `<div class="flow-color-field">
+              <span class="flow-lbl-with-icon">${ICO.palette}<span>${esc(T("s4_line_color"))}</span></span>
+              <div class="flow-colorrow">${["#14141A", "#000000", "#FFFFFF", "#1E293B"].map((h) => `<button type="button" class="flow-swatch flow-swatch-lg${(st.box_line_color || "").toUpperCase() === h ? " is-active" : ""}" style="background:${h}" data-pick-path="subtitle_style.box_line_color" data-pick-value="${h}" data-pick-type="str" aria-label="${h}"></button>`).join("")}<input type="color" value="${esc(st.box_line_color || "#14141A")}" data-path="subtitle_style.box_line_color" data-type="str"></div>
+            </div>` : ""}
+
+            ${hlActive ? `<div class="flow-color-field">
+              <span class="flow-lbl-with-icon">${ICO.sparkles}<span>${esc(T("s4_highlight_color"))}</span></span>
+              <div class="flow-colorrow">${["#FFE600", "#B061FF", "#00D26A", "#FF3B5C", "#38BDF8"].map((h) => `<button type="button" class="flow-swatch flow-swatch-lg${(st.highlight_color || "").toUpperCase() === h ? " is-active" : ""}" style="background:${h}" data-pick-path="subtitle_style.highlight_color" data-pick-value="${h}" data-pick-type="str" aria-label="${h}"></button>`).join("")}<input type="color" value="${esc(st.highlight_color || "#FFE600")}" data-path="subtitle_style.highlight_color" data-type="str"></div>
+            </div>` : ""}
+
+            <div class="flow-color-field">
+              <span class="flow-lbl-with-icon">${ICO.border}<span>${esc(T("s4_outline_c"))}</span></span>
+              <div class="flow-colorrow">${["#101010", "#000000", "#FFFFFF", "#4F46E5", "#B061FF"].map((h) => `<button type="button" class="flow-swatch flow-swatch-lg${(st.outline_color || "").toUpperCase() === h ? " is-active" : ""}" style="background:${h}" data-pick-path="subtitle_style.outline_color" data-pick-value="${h}" data-pick-type="str" aria-label="${h}"></button>`).join("")}<input type="color" value="${esc(st.outline_color || "#101010")}" data-path="subtitle_style.outline_color" data-type="str"></div>
+            </div>
+          </div>
+
+          <div class="flow-sliders-grid">
+            ${bm !== "none" ? `<label class="flow-field"><span>${esc(T("s4_opacity"))} <b class="flow-val">${st.box_opacity ?? 100}%</b></span><input type="range" min="0" max="100" step="1" value="${st.box_opacity ?? 100}" data-path="subtitle_style.box_opacity" data-type="num" data-unit="%"></label>
+            <label class="flow-field"><span>${esc(T("s4_roundness"))} <b class="flow-val">${st.box_radius ?? 10}</b></span><input type="range" min="0" max="30" step="1" value="${st.box_radius ?? 10}" data-path="subtitle_style.box_radius" data-type="num"></label>
+            <label class="flow-field"><span>${esc(T("s4_pad_x"))} <b class="flow-val">${st.box_padding_x ?? 10}</b></span><input type="range" min="0" max="40" step="1" value="${st.box_padding_x ?? 10}" data-path="subtitle_style.box_padding_x" data-type="num"></label>
+            <label class="flow-field"><span>${esc(T("s4_pad_y"))} <b class="flow-val">${st.box_padding_y ?? 4}</b></span><input type="range" min="0" max="30" step="1" value="${st.box_padding_y ?? 4}" data-path="subtitle_style.box_padding_y" data-type="num"></label>` : ""}
+            <label class="flow-field"><span><span class="flow-lbl-with-icon">${ICO.border}${esc(T("s4_outline_w"))}</span> <b class="flow-val">${st.outline_width ?? 0}</b></span><input type="range" min="0" max="12" step="1" value="${st.outline_width ?? 0}" data-path="subtitle_style.outline_width" data-type="num"></label>
+            <label class="flow-field"><span><span class="flow-lbl-with-icon">${ICO.shadow}${esc(T("s4_shadow"))}</span> <b class="flow-val">${st.shadow_opacity ?? 65}%</b></span><input type="range" min="0" max="100" step="1" value="${st.shadow_opacity ?? 65}" data-path="subtitle_style.shadow_opacity" data-type="num" data-unit="%"></label>
+          </div>
+        </div>
+      </div>`;
+    }
+
+    return `<div class="flow-tabs">
+      <button type="button" class="${S.step4Mode === "style" ? "is-active" : ""}" data-action="step4-mode" data-mode="style">${ICONS.palette}<span>${esc(T("s4_mode_style"))}</span></button>
+      <button type="button" class="${S.step4Mode === "texts" ? "is-active" : ""}" data-action="step4-mode" data-mode="texts">${ICONS.edit}<span>${esc(T("s4_mode_texts"))}</span></button>
+    </div>${body}`;
+  }
+
+  function step4Style() {
+    const entry = activeBg();
+    const isErr = entry && (entry.trStatus === "error" || entry.tlStatus === "error");
+    if (!entry || !entry.ready || !S.textsDoc) {
+      return `<div class="flow-step flow-w-680">
+        <div class="flow-q-head">
+          <h1>${esc(T("s4_wait_title"))}</h1>
+          <p class="flow-lead">${esc(T("s4_wait_sub"))}</p>
+        </div>
+        <div class="flow-panel">
+          ${isErr
+            ? `<p class="flow-error">${esc(entry.tlError || entry.trError)}</p><button type="button" class="flow-btn flow-btn-primary" data-action="retry-bg">${esc(T("s4_retry"))}</button>`
+            : `<div class="flow-job" data-bg-wait style="margin-top:0">
+                <div class="flow-job-top"><span data-bg-wait-label>${esc(T("s4_wait_title"))}</span><b data-bg-wait-pct>0%</b></div>
+                <div class="flow-progress"><i data-bg-wait-bar></i></div>
+                <small data-bg-wait-meta></small>
+              </div>`}
+        </div>
+      </div>`;
+    }
+
+    return `<div class="flow-step flow-w-1120">
+      ${stepHead(4, "s4_title", "s4_sub")}
+      <div class="flow-split">
+        <div data-step-controls>${step4LeftColumnHtml()}</div>
+        <div class="flow-split-r">${stageHtml()}</div>
+      </div>
+    </div>`;
+  }
+
+  function renderSyncedTextEditor(showIt) {
+    const segs = (S.textsDoc && S.textsDoc.segments) || [];
+    const { lo, hi, isTrimmed } = trimWindow();
+    const visible = isTrimmed ? segs.filter((s) => s.end >= lo - 0.5 && s.start <= hi + 0.5) : segs;
+    const q = S.textSearch.trim().toLowerCase();
+    const filtered = q
+      ? visible.filter((s) => String(s.ar || "").toLowerCase().includes(q) || String(s.it || "").toLowerCase().includes(q))
+      : visible;
+    const cur = stageVideo && Number.isFinite(stageVideo.currentTime) ? stageVideo.currentTime : -1;
+    const saveCls = S.textSaveState === "saved" ? " is-saved" : S.textSaveState === "saving" ? " is-saving" : "";
+    const saveLbl = S.textSaveState === "saving" ? T("s4_editor_saving") : S.textSaveState === "dirty" ? T("s4_editor_dirty") : T("s4_editor_saved");
+
+    const cards = filtered.length
+      ? filtered.map((seg) => {
+          const isCur = cur >= seg.start && cur <= seg.end;
+          const isPlayingSeg = S.reviewSegId === seg.id;
+          return `<div class="flow-seg-card${isCur ? " is-current" : ""}" data-text-card="${esc(seg.id)}" data-seg-start="${seg.start}">
+            <div class="flow-seg-head">
+              <div class="flow-seg-head-start">
+                <button type="button" class="flow-ts-pill" data-action="jump-seg" data-start="${seg.start}">${fmtClock(seg.start)} – ${fmtClock(seg.end)}</button>
+                <button type="button" class="flow-mini-play${isPlayingSeg ? " is-playing" : ""}" data-action="play-seg" data-seg-id="${esc(seg.id)}" title="${esc(isPlayingSeg ? T("s4_stop_seg") : T("s4_play_seg"))}" aria-label="${esc(isPlayingSeg ? T("s4_stop_seg") : T("s4_play_seg"))}">${isPlayingSeg ? "⏹" : "▶"}</button>
+              </div>
+              ${showIt ? `<button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="sync-ar" data-seg="${esc(seg.id)}">${esc(T("s4_sync_ar"))}</button>` : ""}
+            </div>
+            <div class="flow-seg-field">
+              <label>${esc(T("s4_lbl_ar"))}</label>
+              <textarea rows="2" dir="rtl" class="flow-ar" data-seg-id="${esc(seg.id)}" data-seg-field="ar" data-seg-start="${seg.start}">${esc(seg.ar)}</textarea>
+            </div>
+            ${showIt ? `<div class="flow-seg-field">
+              <label>${esc(T("s4_lbl_it"))}</label>
+              <textarea rows="2" dir="ltr" data-seg-id="${esc(seg.id)}" data-seg-field="it" data-seg-start="${seg.start}">${esc(seg.it)}</textarea>
+            </div>` : ""}
+          </div>`;
+        }).join("")
+      : `<div class="flow-panel"><p class="flow-muted" style="margin:0">${esc(T("s4_editor_empty"))}</p></div>`;
+
+    return `<div class="flow-editor-panel">
+      <div class="flow-editor-bar">
+        <div class="flow-search-wrap">${ICONS.search}<input type="search" data-text-search placeholder="${esc(T("s4_editor_search"))}" value="${esc(S.textSearch)}"></div>
+        <span class="flow-save-state${saveCls}" data-save-state>${esc(saveLbl)}</span>
+        <button type="button" class="flow-btn flow-btn-primary flow-btn-sm" data-action="save-texts">${ICONS.save}<span>${esc(T("btn_save"))}</span></button>
+      </div>
+      <p class="flow-muted flow-lbl-with-icon" style="margin:0">${ICONS.headphones}<span>${esc(T("s4_jump_hint"))}</span></p>
+      <div class="flow-editor-list" data-editor-list>${cards}</div>
+    </div>`;
+  }
+
+  function updateTextSaveBadge() {
+    const el = document.querySelector("[data-save-state]");
+    if (!el) return;
+    el.classList.remove("is-saved", "is-saving");
+    if (S.textSaveState === "saving") { el.classList.add("is-saving"); el.textContent = T("s4_editor_saving"); }
+    else if (S.textSaveState === "dirty") { el.textContent = T("s4_editor_dirty"); }
+    else { el.classList.add("is-saved"); el.textContent = T("s4_editor_saved"); }
+  }
+
+  function scheduleTextAutosave() {
+    S.textSaveState = "dirty";
+    updateTextSaveBadge();
+    window.clearTimeout(textSaveTimer);
+    textSaveTimer = window.setTimeout(() => {
+      saveEditedTexts({ silent: true });
+    }, 900);
+  }
+
+  function filterTextCardsInPlace() {
+    const q = S.textSearch.trim().toLowerCase();
+    document.querySelectorAll("[data-text-card]").forEach((card) => {
+      const id = card.dataset.textCard;
+      const seg = S.textsDoc && S.textsDoc.segments.find((s) => s.id === id);
+      if (!seg) return;
+      const hit = !q || String(seg.ar || "").toLowerCase().includes(q) || String(seg.it || "").toLowerCase().includes(q);
+      card.hidden = !hit;
+    });
+  }
+
+  async function uploadFontFile(file) {
+    const status = document.querySelector("[data-font-status]");
+    try {
+      const fd = new FormData(); fd.append("file", file);
+      const out = await uploadWithProgress("/api/fonts", fd, ({ pct, loaded, total }) => {
+        if (status) status.textContent = `${pct}% (${fmtMB(loaded)} / ${fmtMB(total)})`;
+      });
+      await loadFontsList();
+      S.settings.subtitle_style.font_family = out.family;
+      await ensureFontFaceLoaded(out.family);
+      saveSettings(); patchStepControls();
+      toast(T("toast_font_added", out.family), true);
+    } catch (err) {
+      if (status) status.textContent = "";
+      toast(err.message);
+    }
+  }
+
+  async function syncArSegment(segId) {
+    const seg = S.textsDoc && S.textsDoc.segments.find((x) => x.id === segId);
+    if (!seg || !String(seg.it).trim()) return;
+    window.clearTimeout(textSaveTimer);
+    await textSaveInFlight;
+    try {
+      const doc = await post(`/api/projects/${S.projectId}/source-media/${S.mediaId}/translation/segments/${encodeURIComponent(segId)}/sync-ar`, { it: seg.it });
+      const fresh = doc.segments.find((x) => x.id === segId);
+      if (fresh) { seg.it = fresh.it; seg.ar = fresh.ar; }
+      S.textsDoc = await approveAllGroups(S.projectId, S.mediaId);
+      S.textSaveState = "saved";
+      rebuildCanvasCues();
+      patchStepControls();
+      toast(T("toast_ar_updated"), true);
+    } catch (err) { toast(err.message); }
+  }
+
+  async function saveEditedTexts({ silent = false } = {}) {
+    if (!S.textsDoc || !S.projectId || !S.mediaId) return;
+    window.clearTimeout(textSaveTimer);
+    const pid = S.projectId;
+    const mid = S.mediaId;
+    const run = async () => {
+      S.textSaveState = "saving";
+      updateTextSaveBadge();
+      try {
+        const doc = S.textsDoc;
+        const md = doc.metadata || { title: S.project?.name || "Video", description: "Video", tags: ["video"] };
+        const segmentsPayload = doc.segments.map((s) => ({
+          id: s.id,
+          it: String(s.it || s.ar || "-").trim() || "-",
+          ar: String(s.ar || s.it || "-").trim() || "-",
+        }));
+        await api(`/api/projects/${pid}/source-media/${mid}/translation`, {
+          method: "PUT",
+          body: JSON.stringify({
+            segments: segmentsPayload,
+            metadata: { title: md.title, description: md.description, tags: md.tags },
+          }),
+        });
+        const approved = await approveAllGroups(pid, mid);
+        if (S.projectId === pid && S.mediaId === mid) {
+          S.textsDoc = approved;
+          S.textSaveState = "saved";
+          rebuildCanvasCues();
+          updateTextSaveBadge();
+        }
+        if (!silent) toast(T("toast_saved"), true);
+      } catch (err) {
+        S.textSaveState = "dirty";
+        updateTextSaveBadge();
+        toast(err.message);
+      }
+    };
+    textSaveInFlight = textSaveInFlight.then(run, run);
+    return textSaveInFlight;
+  }
+
+  /* --- Step 5: Top Hook Title (Persistent Stage, Patch-only Left Controls) --- */
+  function step5LeftColumnHtml() {
+    const t = S.settings.title_overlay;
+    const sample = esc((t.text || (S.lang === "ar" ? "اسمع هذه الكلمات…" : "Senti queste parole…")).slice(0, 26));
+    let details = "";
+    if (t.enabled) {
+      const durs = [["3", `3 ${T("sec_short")}`], ["5", `5 ${T("sec_short")}`], ["8", `8 ${T("sec_short")}`], ["null", T("s5_dur_all")]].map(([v, l]) => `<button type="button" class="flow-pill${String(t.duration_seconds) === v ? " is-active" : ""}" data-pick-path="title_overlay.duration_seconds" data-pick-value="${v}" data-pick-type="nullnum">${esc(l)}</button>`).join("");
+      details = `<div class="flow-panel">
+        <label class="flow-field"><span>${esc(T("s5_input_label"))}</span><input type="text" dir="auto" maxlength="160" placeholder="${esc(T("s5_input_ph"))}" value="${esc(t.text)}" data-path="title_overlay.text" data-type="str"></label>
+        <div class="flow-field"><span>${esc(T("s5_format_label"))}</span>
+          <div class="flow-presets">${TITLE_PRESETS.map((k) => `<button type="button" class="flow-preset${t.preset === k ? " is-active" : ""}" data-pick-path="title_overlay.preset" data-pick-value="${k}" data-pick-type="str"><div class="flow-tp tp-${k}"><span>${sample}</span></div><strong>${esc(T(`tp_${k}`))}</strong></button>`).join("")}</div>
+        </div>
+        <div class="flow-field"><span>${esc(T("s5_dur_label"))}</span>
+          <div class="flow-pills">${durs}<input class="flow-mini" type="number" min="0.5" max="600" step="0.5" data-path="title_overlay.duration_seconds" data-type="nullnum" value="${t.duration_seconds ?? ""}" placeholder="${esc(T("sec_short"))}"></div>
+        </div>
+        <label class="flow-field"><span>${esc(T("s5_top_margin"))} <b class="flow-val">${t.top_margin_percent}%</b></span><input type="range" min="5" max="35" step="1" value="${t.top_margin_percent}" data-path="title_overlay.top_margin_percent" data-type="num" data-unit="%"></label>
+      </div>`;
+    }
+    return `<div class="flow-step">
+      <div class="flow-opts flow-opts-2">
+        <button type="button" class="flow-opt${!t.enabled ? " is-active" : ""}" data-pick-path="title_overlay.enabled" data-pick-value="false" data-pick-type="bool">
+          ${iconBadge("headingOff", { indigo: false })}<strong>${esc(T("s5_no"))}</strong><small>${esc(T("s5_no_sub"))}</small>
+        </button>
+        <button type="button" class="flow-opt${t.enabled ? " is-active" : ""}" data-pick-path="title_overlay.enabled" data-pick-value="true" data-pick-type="bool">
+          ${iconBadge("heading")}<strong>${esc(T("s5_yes"))}</strong><small>${esc(T("s5_yes_sub"))}</small>
+        </button>
+      </div>
+      ${details}
+    </div>`;
+  }
+
+  function step5Title() {
+    return `<div class="flow-step flow-w-1120">
+      ${stepHead(5, "s5_title", "s5_sub")}
+      <div class="flow-split">
+        <div data-step-controls>${step5LeftColumnHtml()}</div>
+        <div class="flow-split-r">${stageHtml()}</div>
+      </div>
+    </div>`;
+  }
+
+  /* --- Step 6: Background Music --- */
+  function step6Music() {
+    const m = S.settings.background_music;
+    let details = "";
+    if (m.enabled) {
+      const list = S.tracks.length
+        ? S.tracks.map((tr) => `<div class="flow-row${m.track_id === tr.id ? " is-active" : ""}">
+            <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="play-track" data-id="${tr.id}">${esc(S.playingTrack === tr.id ? T("s6_stop") : T("s6_play"))}</button>
+            <button type="button" class="flow-pickrow" data-pick-path="background_music.track_id" data-pick-value="${tr.id}" data-pick-type="str">
+              <strong>${esc(String(tr.original_name || tr.filename).replace(/\.[^.]+$/, ""))}</strong>
+              <span class="flow-muted"> · ${fmtDuration(tr.duration_seconds)}</span>
+            </button>
+          </div>`).join("")
+        : `<p class="flow-muted">${esc(T("s6_empty"))}</p>`;
+      const vols = [["0.15", T("s6_vol_low")], ["0.28", T("s6_vol_med")], ["0.45", T("s6_vol_high")]].map(([v, l]) => `<button type="button" class="flow-pill${Math.abs(m.music_volume - Number(v)) < 0.05 ? " is-active" : ""}" data-pick-path="background_music.music_volume" data-pick-value="${v}" data-pick-type="num">${esc(l)}</button>`).join("");
+      details = `<div class="flow-panel">
+        <h3>${esc(T("s6_choose"))}</h3>
+        ${list}
+        <div class="flow-btn-row">
+          <button type="button" class="flow-btn flow-btn-ghost" data-action="choose-music">${esc(T("s6_upload"))}</button>
+          <input type="file" data-file-music accept=".mp3,.wav,.m4a,.aac,.ogg,audio/*" hidden>
+        </div>
+        <p class="flow-muted" style="margin:10px 0 0">${esc(T("s6_yt_tip"))}</p>
+        <div class="flow-job" data-music-upload hidden>
+          <div class="flow-job-top"><span data-music-upload-label></span><b data-music-upload-pct>0%</b></div>
+          <div class="flow-progress"><i data-music-upload-bar></i></div>
+        </div>
+      </div>
+      <div class="flow-panel">
+        <div class="flow-field"><span>${esc(T("s6_vol_label"))}</span><div class="flow-pills">${vols}</div></div>
+        <p class="flow-muted" style="margin:0 0 12px">${esc(T("s6_duck_note"))}</p>
+        <button type="button" class="flow-btn flow-btn-ghost" data-action="mix-preview" ${m.track_id && !S.busy ? "" : "disabled"}>${esc(T("s6_test_mix"))}</button>
+        ${S.mixUrl ? `<audio controls class="flow-audio" src="${S.mixUrl}"></audio>` : ""}
+      </div>`;
+    }
+    return `<div class="flow-step flow-w-780">
+      ${stepHead(6, "s6_title", "s6_sub")}
+      <div class="flow-opts flow-opts-2">
+        <button type="button" class="flow-opt${!m.enabled ? " is-active" : ""}" data-pick-path="background_music.enabled" data-pick-value="false" data-pick-type="bool">
+          ${iconBadge("volumeX", { indigo: false })}<strong>${esc(T("s6_no"))}</strong><small>${esc(T("s6_no_sub"))}</small>
+        </button>
+        <button type="button" class="flow-opt${m.enabled ? " is-active" : ""}" data-pick-path="background_music.enabled" data-pick-value="true" data-pick-type="bool">
+          ${iconBadge("music")}<strong>${esc(T("s6_yes"))}</strong><small>${esc(T("s6_yes_sub"))}</small>
+        </button>
+      </div>
+      ${details}
+    </div>`;
+  }
+  function togglePlayTrack(id) {
+    if (S.playingTrack === id && !musicPreviewAudio.paused) { musicPreviewAudio.pause(); S.playingTrack = null; renderSurvey(); return; }
+    S.playingTrack = id;
+    musicPreviewAudio.src = `/api/music/${encodeURIComponent(id)}/stream`;
+    musicPreviewAudio.play().catch(() => { S.playingTrack = null; renderSurvey(); });
+    renderSurvey();
+  }
+  musicPreviewAudio.addEventListener("ended", () => { S.playingTrack = null; if (S.view === "survey" && S.step === 6) renderSurvey(); });
+
+  async function uploadMusicFile(file) {
+    const box = document.querySelector("[data-music-upload]");
+    try {
+      const fd = new FormData(); fd.append("file", file);
+      if (box) box.hidden = false;
+      const track = await uploadWithProgress("/api/music", fd, ({ pct, loaded, total }) => {
+        if (!box) return;
+        box.querySelector("[data-music-upload-label]").textContent = `${fmtMB(loaded)} / ${fmtMB(total)}`;
+        box.querySelector("[data-music-upload-pct]").textContent = `${pct}%`;
+        box.querySelector("[data-music-upload-bar]").style.width = `${pct}%`;
+      });
+      await loadTracks();
+      S.settings.background_music.track_id = track.id;
+      S.settings.background_music.enabled = true;
+      saveSettings(); renderSurvey();
+      toast(T("toast_music_ready"), true);
+    } catch (err) {
+      if (box) box.hidden = true;
+      toast(err.message);
+    }
+  }
+  async function generateMixPreview() {
+    const m = S.settings.background_music;
+    if (!m.track_id) return;
+    S.busy = "mix"; renderSurvey();
+    try {
+      const { lo } = trimWindow();
+      const blob = await apiBlob(`/api/projects/${S.projectId}/renders/music-preview`, {
+        source_media_id: S.mediaId, start_seconds: lo, duration_seconds: 12, background_music: m,
+      });
+      if (S.mixUrl) URL.revokeObjectURL(S.mixUrl);
+      S.mixUrl = URL.createObjectURL(blob);
+    } catch (err) { toast(err.message); }
+    S.busy = null; renderSurvey();
+  }
+
+  /* --- Step 7: Format, Continuous Pan, 16:9 Blur Fill, Quality + Est. MB & Export --- */
+  function estimateClipSizeMb(qualityPreset) {
+    const { lo, hi } = trimWindow();
+    const clipDur = Math.max(0.5, hi - lo);
+    const bytes = BrowserRenderer() && typeof BrowserRenderer().estimateRenderSizeBytes === "function"
+      ? BrowserRenderer().estimateRenderSizeBytes(clipDur, qualityPreset)
+      : Math.round((clipDur * (qualityPreset === "high" ? 6_128_000 : qualityPreset === "preview" ? 2_628_000 : 4_128_000)) / 8);
+    return Math.max(0.5, bytes / 1048576).toFixed(bytes >= 10 * 1048576 ? 0 : 1);
+  }
+
+  function step7LeftColumnHtml() {
+    const st = S.settings;
+    const cropPct = Compositor()
+      ? Math.round(Compositor().resolveCropOffsetPercent(st.crop_position, st.crop_offset_percent))
+      : 50;
+    const crops = [
+      ["left", 0, T("crop_left")],
+      ["center", 50, T("crop_center")],
+      ["right", 100, T("crop_right")],
+    ].map(([v, p, l]) => `<button type="button" class="${Math.abs(cropPct - p) <= 5 ? "is-active" : ""}" data-action="pick-crop-preset" data-pos="${v}" data-pct="${p}">${esc(l)}</button>`).join("");
+
+    const showNarrow16x9Fill = st.aspect_ratio === "16:9" && isCurrentMediaNarrow();
+    const fillMode = st.background_fill_mode === "black" ? "black" : "blur";
+    const bgFillPanel = showNarrow16x9Fill
+      ? `<div class="flow-panel">
+          <div class="flow-field" style="margin-bottom:0">
+            <span class="flow-lbl-with-icon">${ICONS.sliders}<span>${esc(T("s7_bgfill_label"))}</span></span>
+            <div class="flow-opts flow-opts-2">
+              <button type="button" class="flow-opt flow-opt-compact${fillMode === "blur" ? " is-active" : ""}" data-pick-path="background_fill_mode" data-pick-value="blur" data-pick-type="str">
+                <div class="flow-fill-mini fm-blur"><i></i></div>
+                <strong>${esc(T("s7_fill_blur"))}</strong>
+                <small>${esc(T("s7_fill_blur_sub"))}</small>
+              </button>
+              <button type="button" class="flow-opt flow-opt-compact${fillMode === "black" ? " is-active" : ""}" data-pick-path="background_fill_mode" data-pick-value="black" data-pick-type="str">
+                <div class="flow-fill-mini fm-black"><i></i></div>
+                <strong>${esc(T("s7_fill_black"))}</strong>
+                <small>${esc(T("s7_fill_black_sub"))}</small>
+              </button>
+            </div>
+          </div>
+        </div>`
+      : "";
+
+    const curQuality = st.quality_preset || "balanced";
+    const qualityCards = [
+      ["preview", "feather", T("s7_q_preview")],
+      ["balanced", "gauge", T("s7_q_balanced")],
+      ["high", "gem", T("s7_q_high")],
+    ].map(([q, ic, lbl]) => `<button type="button" class="flow-quality-btn${curQuality === q ? " is-active" : ""}" data-pick-path="quality_preset" data-pick-value="${q}" data-pick-type="str">
+      ${iconBadge(ic, { indigo: curQuality === q, small: true })}
+      <strong>${esc(lbl)}</strong>
+      <span class="flow-quality-est">${esc(T("s7_est_size", estimateClipSizeMb(q)))}</span>
+    </button>`).join("");
+
+    const brSupported = Boolean(S.browserCaps && S.browserCaps.supported);
+    const engineChoice = brSupported
+      ? `<div class="flow-panel">
+          <div class="flow-field" style="margin-bottom:0">
+            <span class="flow-lbl-with-icon">${ICONS.rocket}<span>${esc(T("s7_engine_label"))}</span></span>
+            <div class="flow-opts flow-opts-2">
+              <button type="button" class="flow-opt flow-opt-compact${S.renderEngine === "browser" ? " is-active" : ""}" data-action="pick-engine" data-engine="browser">
+                ${iconBadge("zap", { small: true })}
+                <span class="flow-engine-badge">${esc(T("s7_eng_browser_badge"))}</span>
+                <strong>${esc(T("s7_eng_browser"))}</strong>
+                <small>${esc(T("s7_eng_browser_sub"))}</small>
+              </button>
+              <button type="button" class="flow-opt flow-opt-compact${S.renderEngine === "server" ? " is-active" : ""}" data-action="pick-engine" data-engine="server">
+                ${iconBadge("server", { indigo: false, small: true })}
+                <strong>${esc(T("s7_eng_server"))}</strong>
+                <small>${esc(T("s7_eng_server_sub"))}</small>
+              </button>
+            </div>
+          </div>
+        </div>`
+      : "";
+
+    return `<div class="flow-step">
+      <div class="flow-opts flow-opts-2">
+        <button type="button" class="flow-opt${st.aspect_ratio === "9:16" ? " is-active" : ""}" data-pick-path="aspect_ratio" data-pick-value="9:16" data-pick-type="str">
+          ${iconBadge("smartphone")}<strong>${esc(T("s7_vert"))}</strong><small>${esc(T("s7_vert_sub"))}</small>
+        </button>
+        <button type="button" class="flow-opt${st.aspect_ratio === "16:9" ? " is-active" : ""}" data-pick-path="aspect_ratio" data-pick-value="16:9" data-pick-type="str">
+          ${iconBadge("monitor")}<strong>${esc(T("s7_horiz"))}</strong><small>${esc(T("s7_horiz_sub"))}</small>
+        </button>
+      </div>
+      ${st.aspect_ratio === "9:16" ? `<div class="flow-panel">
+        <div class="flow-field" style="margin-bottom:0">
+          <span class="flow-lbl-with-icon">${ICONS.moveHorizontal}<span>${esc(T("s7_crop_label"))}</span></span>
+          <div class="flow-seg-ctl" data-crop-presets>${crops}</div>
+          <div class="flow-pan-wrap">
+            <div class="flow-pan-head">
+              <span class="flow-lbl-with-icon">${ICONS.moveHorizontal}<span>${esc(T("s7_pan_label"))}</span></span>
+              <b class="flow-val" data-pan-val>${cropPct}%</b>
+            </div>
+            <div class="flow-pan-slider" dir="ltr">
+              <small>0%</small>
+              <input type="range" min="0" max="100" step="1" value="${cropPct}" data-pan-slider aria-label="${esc(T("s7_pan_label"))}">
+              <small>100%</small>
+            </div>
+          </div>
+        </div>
+      </div>` : ""}
+      ${bgFillPanel}
+      <div class="flow-panel">
+        <div class="flow-field" style="margin-bottom:0">
+          <span class="flow-lbl-with-icon">${ICONS.gauge}<span>${esc(T("s7_quality_label"))}</span></span>
+          <div class="flow-quality-grid">${qualityCards}</div>
+        </div>
+      </div>
+      ${engineChoice}
+      <div class="flow-panel">
+        <button type="button" class="flow-btn flow-btn-primary flow-btn-lg flow-btn-full" data-action="render" ${S.busy ? "disabled" : ""}>${ICONS.rocket}<span>${esc(T("s7_create"))}</span></button>
+        <div class="flow-btn-row" ${S.busy === "render" ? "" : "hidden"}><button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="cancel-render">${esc(T("btn_cancel"))}</button></div>
+        ${jobBox("render")}
+      </div>
+    </div>`;
+  }
+
+  function step7Export() {
+    let rightCol = stageHtml();
+    if (S.renderResult) {
+      const isBlobMode = S.renderResult.mode === "browser" && Boolean(S.renderResult.blobUrl);
+      const videoSrc = isBlobMode
+        ? S.renderResult.blobUrl
+        : (S.renderResult.streamUrl || `/api/projects/${S.projectId}/renders/files/${encodeURIComponent(S.renderResult.filename)}`);
+      const dlHref = isBlobMode
+        ? S.renderResult.blobUrl
+        : (S.renderResult.downloadUrl || `${videoSrc}?download=1`);
+      const dlName = S.renderResult.filename || "clipflow-video.mp4";
+      rightCol = `<div class="flow-panel">
+        <span class="flow-badge-ready" style="margin-bottom:12px">${ICONS.checkCircle}<span>${esc(T("s7_ready_badge"))}${S.renderResult.sizeBytes ? ` · ${fmtMB(S.renderResult.sizeBytes)}` : ""}</span></span>
+        <video class="flow-video" controls src="${videoSrc}"></video>
+        <div class="flow-btn-row" style="margin-top:8px">
+          <a class="flow-btn flow-btn-success flow-btn-lg" style="flex:1" href="${dlHref}" download="${esc(dlName)}">${ICONS.download}<span>${esc(T("s7_download_mp4"))}</span></a>
+          <button type="button" class="flow-btn flow-btn-ghost flow-btn-lg" data-action="open-folder" data-subfolder="renders" title="${esc(T("btn_open_renders_folder"))}">${ICONS.folderOpen}<span>${esc(T("btn_open_folder"))}</span></button>
+        </div>
+        <div class="flow-btn-row" style="justify-content:space-between">
+          <button type="button" class="flow-link" data-action="another-short">${ICONS.sparkles}<span>${esc(T("s7_another_short"))}</span></button>
+          <button type="button" class="flow-link" data-action="home">${ICONS.home}<span>${esc(T("s7_back_home"))}</span></button>
+        </div>
+      </div>
+      ${S.social ? `<div class="flow-panel" style="margin-top:16px"><h3 class="flow-lbl-with-icon">${ICONS.tag}<span>${esc(T("hub_social_title"))}</span></h3>${socialHtml()}</div>` : ""}`;
+    }
+    return `<div class="flow-step flow-w-1120">
+      ${stepHead(7, "s7_title", "s7_sub")}
+      <div class="flow-split">
+        <div data-step-controls>${step7LeftColumnHtml()}</div>
+        <div class="flow-split-r">${rightCol}</div>
+      </div>
+    </div>`;
+  }
+
+  function renderRequestPayload(extra = {}) {
+    const st = S.settings;
+    const full = st.output_mode === "full";
+    const title = st.title_overlay;
+    const music = st.background_music;
+    return {
+      source_media_id: S.mediaId,
+      aspect_ratio: st.aspect_ratio,
+      crop_position: st.crop_position,
+      crop_offset_percent: st.crop_offset_percent,
+      background_fill_mode: st.background_fill_mode === "black" ? "black" : "blur",
+      style_options: st.subtitle_style,
+      quality_preset: st.quality_preset || "balanced",
+      output_mode: st.output_mode,
+      trim_start_seconds: full ? null : st.trim_start_seconds,
+      trim_end_seconds: full ? null : st.trim_end_seconds,
+      title_overlay: title.enabled && String(title.text).trim() ? { ...title, text: String(title.text).trim() } : null,
+      background_music: music.enabled && music.track_id ? music : null,
+      ...extra,
+    };
+  }
+
+  async function reattachRenderJob(projectId, jobId) {
+    try {
+      const current = await api(`/api/projects/${projectId}/renders/${jobId}`);
+      if (current.status === "completed") {
+        S.renderResult = { mode: "server", filename: current.output_filename };
+        renderSurvey();
+        return;
+      }
+      if (!["queued", "running"].includes(current.status)) return;
+      S.busy = "render";
+      S.renderJob = current;
+      renderSurvey();
+      const done = await pollJob(`/api/projects/${projectId}/renders/${jobId}`, (j) => {
+        setJob("render", { pct: j.progress || 0, label: T("s7_creating"), meta: fmtRemaining(j) });
+      }, 900);
+      setJob("render", null);
+      S.renderResult = { mode: "server", filename: done.output_filename };
+      toast(T("toast_render_done"), true);
+    } catch { /* ignore stale render job */ }
+    S.busy = null; S.renderJob = null; saveNavState(); renderSurvey();
+  }
+
+  async function runServerFfmpegRender() {
+    const base = `/api/projects/${S.projectId}`;
+    setJob("render", { pct: 2, label: T("s7_starting"), meta: "" });
+    const job = await post(`${base}/renders`, renderRequestPayload());
+    S.renderJob = job;
+    saveNavState();
+    const done = await pollJob(`${base}/renders/${job.id}`, (j) => {
+      setJob("render", { pct: j.progress || 0, label: T("s7_creating"), meta: fmtRemaining(j) });
+    }, 900);
+    setJob("render", null);
+    clearRenderResult();
+    S.renderResult = { mode: "server", filename: done.output_filename };
+  }
+
+  async function runBrowserWebCodecsRender() {
+    const st = S.settings;
+    const { trimStart, trimEnd } = activeTrimBounds();
+    const music = st.background_music;
+    const title = st.title_overlay;
+    S.browserAbort = new window.AbortController();
+    setJob("render", { pct: 1, label: T("s7_br_loading"), meta: "" });
+
+    const out = await BrowserRenderer().renderVideoInBrowser(
+      {
+        videoUrl: `/api/projects/${S.projectId}/source-media/${S.mediaId}/stream`,
+        localFile: S.localFile,
+        audioUrl: `/api/projects/${S.projectId}/source-media/${S.mediaId}/audio`,
+        musicUrl: music.enabled && music.track_id ? `/api/music/${encodeURIComponent(music.track_id)}/stream` : null,
+        aspectRatio: st.aspect_ratio,
+        cropPosition: st.crop_position,
+        cropOffsetPercent: st.crop_offset_percent,
+        backgroundFillMode: st.background_fill_mode === "black" ? "black" : "blur",
+        qualityPreset: st.quality_preset || "balanced",
+        styleOptions: st.subtitle_style,
+        titleOverlay: title.enabled && String(title.text).trim() ? { ...title, text: String(title.text).trim() } : null,
+        backgroundMusic: music.enabled && music.track_id ? music : null,
+        segments: (S.textsDoc && S.textsDoc.segments) || [],
+        trimStart,
+        trimEnd,
+        durationSeconds: S.media ? S.media.duration_seconds : undefined,
+        filenameBase: S.project ? S.project.name : "clipflow-video",
+      },
+      (p) => {
+        let label = T("s7_creating");
+        if (p.phase === "loading" || p.phase === "demux") label = T("s7_br_loading");
+        else if (p.phase === "audio") label = T("s7_br_audio");
+        else if (p.phase === "rendering") label = T("s7_br_frames", p.frameIndex || 0, p.totalFrames || 0);
+        else if (p.phase === "muxing" || p.phase === "done") label = T("s7_br_muxing");
+        const meta = p.etaSeconds ? T("rem_time", fmtDuration(p.etaSeconds)) : "";
+        setJob("render", { pct: p.pct, label, meta });
+      },
+      S.browserAbort.signal,
+    );
+
+    clearRenderResult();
+    // Save WebCodecs MP4 directly into project folder ('2 - Video Pronti/') — avoid duplicating into OPFS/IndexedDB
+    let savedOnDisk = null;
+    if (S.projectId) {
+      setJob("render", { pct: 98, label: T("s7_br_saving"), meta: "" });
+      try {
+        const fd = new FormData();
+        fd.append("file", out.blob, out.filename || "clipflow-video.mp4");
+        fd.append("aspect_ratio", st.aspect_ratio || "9:16");
+        fd.append("output_mode", st.output_mode || "full");
+        fd.append("quality_preset", st.quality_preset || "balanced");
+        if (S.mediaId) fd.append("source_media_id", S.mediaId);
+        if (trimStart != null) fd.append("trim_start_seconds", String(trimStart));
+        if (trimEnd != null) fd.append("trim_end_seconds", String(trimEnd));
+        const res = await fetch(`/api/projects/${S.projectId}/renders/save-browser`, {
+          method: "POST",
+          body: fd,
+        });
+        if (res.ok) {
+          savedOnDisk = await res.json();
+        }
+      } catch { /* fall back to local OPFS below */ }
+    }
+    setJob("render", null);
+    if (savedOnDisk && savedOnDisk.filename) {
+      // Release large Blob reference right away so RAM stays flat
+      out.blob = null;
+      S.renderResult = {
+        mode: "server",
+        source: "browser",
+        filename: savedOnDisk.filename,
+        sizeBytes: savedOnDisk.size_bytes || out.sizeBytes,
+        streamUrl: savedOnDisk.stream_url,
+        downloadUrl: savedOnDisk.download_url,
+      };
+      return;
+    }
+    // Offline fallback only when server save failed
+    if (LocalRenders() && S.projectId) {
+      LocalRenders().saveRender({
+        projectId: S.projectId,
+        filename: out.filename,
+        blob: out.blob,
+        durationSeconds: out.durationSeconds,
+        aspectRatio: st.aspect_ratio,
+        outputMode: st.output_mode,
+        qualityPreset: st.quality_preset || "balanced",
+      }).catch(() => {});
+    }
+    S.renderResult = {
+      mode: "browser",
+      blobUrl: URL.createObjectURL(out.blob),
+      filename: out.filename,
+      sizeBytes: out.sizeBytes,
+    };
+  }
+
+  async function startFinalRender() {
+    if (S.busy) return;
+    if (S.textSaveState === "dirty") await saveEditedTexts({ silent: true });
+    const entry = activeBg();
+    if (!entry || !entry.ready) {
+      const { trimStart, trimEnd } = activeTrimBounds();
+      try {
+        await ensureTextsReady(S.projectId, S.mediaId, {
+          translate: Boolean(S.settings.translate_enabled),
+          trimStart,
+          trimEnd,
+        });
+      } catch (err) {
+        toast(err.message || T("bg_error"));
+        return;
+      }
+    }
+
+    S.busy = "render";
+    clearRenderResult();
+    renderSurvey();
+
+    const useBrowser = S.renderEngine === "browser" && S.browserCaps.supported && BrowserRenderer();
+    try {
+      if (useBrowser) {
+        try {
+          await runBrowserWebCodecsRender();
+        } catch (err) {
+          if (err && err.aborted) throw err;
+          if (err && err.unsupported) {
+            toast(T("toast_browser_fallback"));
+            S.renderEngine = "server";
+            await runServerFfmpegRender();
+          } else {
+            throw err;
+          }
+        }
+      } else {
+        await runServerFfmpegRender();
+      }
+      if (!S.social && S.textsDoc) S.social = socialFromDoc(S.textsDoc);
+      toast(T("toast_render_done"), true);
+    } catch (err) {
+      setJob("render", null);
+      const cancelled = (err && err.aborted) || (err.job && err.job.status === "cancelled");
+      toast(cancelled ? T("toast_render_cancelled") : err.message);
+    } finally {
+      S.busy = null;
+      S.renderJob = null;
+      S.browserAbort = null;
+      saveNavState();
+      renderSurvey();
+    }
+  }
+
+  async function cancelRender() {
+    if (S.browserAbort) {
+      S.browserAbort.abort();
+      return;
+    }
+    if (!S.renderJob) return;
+    try { await post(`/api/projects/${S.projectId}/renders/${S.renderJob.id}/cancel`, {}); } catch (err) { toast(err.message); }
+  }
+
+  /* =====================================================================
+     13. Dedicated YouTube Downloader (PC MP4 / PC MP3 / Project / Music)
+     ===================================================================== */
+  function setYtProgress(pct, msg) {
+    $("flow-yt-progress").hidden = pct === null;
+    if (pct === null) return;
+    $("flow-yt-bar").style.width = `${pct}%`;
+    $("flow-yt-msg").textContent = msg;
+  }
+  function triggerBrowserDownload(url) {
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "";
+    document.body.append(a);
+    a.click();
+    a.remove();
+  }
+  async function ytPaste() {
+    try { $("flow-yt-url").value = (await navigator.clipboard.readText()).trim(); }
+    catch { toast(T("toast_paste_manual")); $("flow-yt-url").focus(); }
+  }
+  async function ytDownload() {
+    const url = $("flow-yt-url").value.trim();
+    if (!url) { toast(T("toast_paste_link_first")); return; }
+    if (S.ytBusy) return;
+    S.ytBusy = true; $("flow-yt-go").disabled = true; $("flow-yt-extra").hidden = true;
+    setYtProgress(2, T("yt_starting"));
+    try {
+      const dest = S.ytDest;
+      let payload;
+      let projectId = S.projectId;
+      if (dest === "pc_mp4") {
+        payload = { url, mode: "video", project_id: null };
+      } else if (dest === "pc_mp3") {
+        payload = { url, mode: "audio_mp3", project_id: null, save_to_library: false };
+      } else if (dest === "music") {
+        payload = { url, mode: "audio_mp3", project_id: null, save_to_library: true };
+      } else {
+        if (!S.settings) S.settings = await loadLastSettings();
+        if (!projectId) {
+          await createProject(S.draftName.trim() || `YouTube ${new Date().toLocaleDateString("it-IT")}`);
+          projectId = S.projectId;
+          saveSettings();
+        }
+        payload = { url, mode: "video", project_id: projectId };
+      }
+
+      const job = await post("/api/downloads", payload);
+      const done = await pollJob(`/api/downloads/${job.id}`, (j) => {
+        const pct = Math.round(j.progress || 0);
+        setYtProgress(pct, `${pct}%${j.eta_seconds ? ` · ${fmtDuration(j.eta_seconds)}` : ""}`);
+      }, 950);
+      setYtProgress(100, T("yt_done"));
+      $("flow-yt-url").value = "";
+      const fileUrl = `/api/downloads/${done.id}/file`;
+
+      if (dest === "pc_mp4") {
+        triggerBrowserDownload(fileUrl);
+        $("flow-yt-extra").innerHTML = `<a class="flow-link" href="${fileUrl}" download>${esc(T("yt_dl_again"))}</a>`;
+        $("flow-yt-extra").hidden = false;
+        toast(T("toast_pc_download_started"), true);
+      } else if (dest === "pc_mp3") {
+        triggerBrowserDownload(fileUrl);
+        $("flow-yt-extra").innerHTML = `<a class="flow-link" href="${fileUrl}" download>${esc(T("yt_dl_again"))}</a><button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="yt-save-to-music" data-job-id="${done.id}" data-fn="${esc(done.filename || "audio.mp3")}">${esc(T("yt_save_music"))}</button>`;
+        $("flow-yt-extra").hidden = false;
+        toast(T("toast_pc_download_started"), true);
+      } else if (dest === "music") {
+        await loadTracks();
+        if (!S.settings) S.settings = await loadLastSettings();
+        if (done.music_track_id) {
+          S.settings.background_music.track_id = done.music_track_id;
+          S.settings.background_music.enabled = true;
+          saveSettings();
+        }
+        $("flow-yt-extra").innerHTML = `<a class="flow-link" href="${fileUrl}" download>MP3</a>`;
+        $("flow-yt-extra").hidden = false;
+        if (S.view === "survey" && S.step === 6) renderSurvey();
+        toast(T("toast_music_ready"), true);
+      } else {
+        const project = await api(`/api/projects/${projectId}`);
+        S.project = project; S.projectId = projectId;
+        const media = project.source_media.find((m) => m.id === done.imported_media_id) || project.source_media[project.source_media.length - 1];
+        if (S.view !== "survey") {
+          S.settings = normalizeSettings(S.settings || (await loadLastSettings()), { fresh: true });
+          resetSurveyState(); showView("survey", { push: true }); loadFontsList(); loadTracks();
+        }
+        selectMedia(media, null);
+        S.localThumb = null;
+        startBackgroundTranscription(S.projectId, S.mediaId).catch(() => {});
+        S.step = 2; S.maxStep = Math.max(S.maxStep, 2);
+        saveNavState();
+        renderSurvey();
+        toast(T("toast_video_uploaded"), true);
+      }
+    } catch (err) {
+      toast(err.message);
+      setYtProgress(null);
+    }
+    S.ytBusy = false; $("flow-yt-go").disabled = false;
+    window.setTimeout(() => setYtProgress(null), 2600);
+  }
+
+  async function saveDownloadedMp3ToMusic(jobId, filename) {
+    try {
+      const res = await fetch(`/api/downloads/${encodeURIComponent(jobId)}/file`);
+      if (!res.ok) throw await errorFrom(res);
+      const blob = await res.blob();
+      const fd = new FormData();
+      fd.append("file", blob, filename || "youtube-audio.mp3");
+      const track = await uploadWithProgress("/api/music", fd);
+      await loadTracks();
+      if (!S.settings) S.settings = await loadLastSettings();
+      S.settings.background_music.track_id = track.id;
+      S.settings.background_music.enabled = true;
+      saveSettings();
+      if (S.view === "survey" && S.step === 6) renderSurvey();
+      toast(T("toast_saved_to_music"), true);
+    } catch (err) { toast(err.message); }
+  }
+
+  /* =====================================================================
+     14. Actions, Seek Bar Scrubbing & Keyboard Shortcuts (Zero DOM Churn!)
+     ===================================================================== */
+  function afterChange(path, { patchControls = false, fullRerender = false } = {}) {
+    const st = S.settings;
+    clearFfmpegOverlayDom();
+    if (path === "output_mode") {
+      if (st.output_mode === "full") { st.trim_start_seconds = null; st.trim_end_seconds = null; S.activeClip = null; }
+      if (st.output_mode === "short") loadShorts().then(() => S.view === "survey" && S.step === 2 && renderSurvey());
+      if (st.output_mode === "trim") S.activeClip = null;
+      fullRerender = true;
+    }
+    if (path === "background_music.enabled" && st.background_music.enabled) {
+      Object.assign(st.background_music, { ducking_enabled: true, ducking_strength: "medium", fade_in_seconds: 1, fade_out_seconds: 2 });
+      loadTracks().then(() => S.view === "survey" && S.step === 6 && renderSurvey());
+      fullRerender = true;
+    }
+    if (path === "subtitle_style.language_mode") {
+      st.translate_enabled = st.subtitle_style.language_mode !== "ar_only";
+      fullRerender = true;
+    }
+    if (path === "subtitle_style.font_family") ensureFontFaceLoaded(st.subtitle_style.font_family);
+    if (path === "subtitle_style.max_words_per_cue" || path === "subtitle_style.strip_punctuation") {
+      rebuildCanvasCues();
+    }
+    if (path === "title_overlay.text") {
+      const sample = (st.title_overlay.text || (S.lang === "ar" ? "اسمع هذه الكلمات…" : "Senti queste parole…")).slice(0, 26);
+      document.querySelectorAll(".flow-tp span").forEach((n) => { n.textContent = sample; });
+    }
+    if (path.startsWith("title_overlay.") && st.title_overlay.enabled) seekStageToTitle(false);
+    saveSettings();
+
+    // NEVER tear down <video>/<canvas> on Steps 4/5/7 — patch controls in place!
+    if (fullRerender) renderSurvey();
+    else if (patchControls) patchStepControls();
+    else CanvasLoop.markDirty();
+  }
+
+  const ACTIONS = {
+    home: () => loadHome({ push: true }),
+    "new-video": () => startNewVideo({ push: true }),
+    "open-project": async (el) => { await loadTracks(); await openHub(el.dataset.id, { push: true }); },
+    "delete-project": (el) => deleteProject(el.dataset.id),
+    "survey-from-project": () => startSurveyFromProject({ push: true }),
+    "another-short": async () => {
+      S.hub = { settings: S.settings, renders: [], shorts: [] };
+      await startSurveyFromProject({ push: true });
+      S.settings.output_mode = "short";
+      renderSurvey();
+    },
+    "rename-project": async () => {
+      const name = window.prompt(T("prompt_rename"), S.project.name);
+      if (!name || !name.trim()) return;
+      try {
+        S.project = await api(`/api/projects/${S.projectId}`, { method: "PATCH", body: JSON.stringify({ name: name.trim() }) });
+        S.draftName = S.project.name;
+        updateWhere(); renderHub();
+      } catch (err) { toast(err.message); }
+    },
+    "hub-play": async (el) => {
+      const entry = S.hub.renders.find((r) => r.key === el.dataset.key);
+      if (!entry) return;
+      S.hub.selected = entry;
+      S.hub.selectedUrl = await resolveHubSelectedUrl(entry);
+      renderHub();
+      const player = document.querySelector("[data-hub-player]");
+      if (player) player.play().catch(() => {});
+    },
+    "hub-download-local": async (el) => {
+      if (!LocalRenders()) return;
+      try {
+        const blob = await LocalRenders().getRenderBlob(el.dataset.id);
+        if (!blob) { toast(T("toast_deleted")); return; }
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = el.dataset.fn || "clipflow-video.mp4";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 15000);
+      } catch (err) { toast(err.message); }
+    },
+    "open-folder": async (el) => {
+      if (!S.projectId) return;
+      const subfolder = el.dataset.subfolder || "root";
+      try {
+        await api(`/api/projects/${S.projectId}/open-folder`, {
+          method: "POST",
+          body: JSON.stringify({ subfolder }),
+        });
+        toast(T("toast_folder_opened"), true);
+      } catch (err) { toast(err.message); }
+    },
+    "hub-delete-render": async (el) => {
+      if (!window.confirm(T("confirm_delete_render"))) return;
+      try {
+        if (el.dataset.storage === "opfs") {
+          if (LocalRenders()) await LocalRenders().deleteRender(el.dataset.id);
+        } else {
+          await api(`/api/projects/${S.projectId}/renders/files/${encodeURIComponent(el.dataset.fn)}`, { method: "DELETE" });
+        }
+        await openHub(S.projectId);
+      } catch (err) { toast(err.message); }
+    },
+    "hub-social": (el) => {
+      const c = S.hub.shorts.find((x) => x.id === el.dataset.id);
+      if (c) { S.social = socialFromClip(c); renderHub(); }
+    },
+    copy: (el) => copyKind(el.dataset.kind),
+    "goto-step": (el) => gotoStep(Number(el.dataset.step)),
+    "choose-file": () => {
+      if (!S.project && !S.draftName.trim()) { toast(T("toast_write_name_first")); return; }
+      const i = document.querySelector("[data-file-video]"); if (i) i.click();
+    },
+    "pick-media": (el) => {
+      const m = S.project.source_media.find((x) => x.id === el.dataset.id);
+      selectMedia(m, null); S.localThumb = null;
+      startBackgroundTranscription(S.projectId, S.mediaId).catch(() => {});
+      loadShorts().then(renderSurvey);
+      renderSurvey();
+    },
+    "short-dur": (el) => { S.shortDuration = Number(el.dataset.value); renderSurvey(); },
+    "find-short": () => findShort(),
+    "use-short": (el) => { const c = S.shorts.find((x) => x.id === el.dataset.id); if (c) { applyClip(c); renderSurvey(); } },
+    "delete-short": async (el) => {
+      try {
+        await api(`/api/projects/${S.projectId}/shorts/${el.dataset.id}`, { method: "DELETE" });
+        if (S.activeClip && S.activeClip.id === el.dataset.id) S.activeClip = null;
+        await loadShorts(); renderSurvey();
+      } catch (err) { toast(err.message); }
+    },
+    "choose-translate": (el) => {
+      const yes = el.dataset.value === "true";
+      S.settings.translate_enabled = yes;
+      if (!yes) S.settings.subtitle_style.language_mode = "ar_only";
+      else if (S.settings.subtitle_style.language_mode === "ar_only") S.settings.subtitle_style.language_mode = "both_it_top";
+      saveSettings();
+      renderSurvey();
+    },
+    "retry-bg": () => {
+      const entry = activeBg();
+      if (entry) {
+        if (entry.trStatus === "error") { entry.trStatus = "idle"; entry.trError = ""; }
+        if (entry.tlStatus === "error") { entry.tlStatus = "idle"; entry.tlError = ""; }
+        entry.ready = false;
+      }
+      const { trimStart, trimEnd } = activeTrimBounds();
+      ensureTextsReady(S.projectId, S.mediaId, {
+        translate: Boolean(S.settings.translate_enabled),
+        trimStart,
+        trimEnd,
+      }).catch(() => {});
+      renderSurvey();
+    },
+    "step4-mode": (el) => {
+      stopReviewAudio();
+      S.step4Mode = el.dataset.mode === "texts" ? "texts" : "style";
+      lastActiveSegId = null;
+      saveNavState();
+      patchStepControls();
+    },
+    "apply-preset": (el) => {
+      Object.assign(S.settings.subtitle_style, PRESETS[el.dataset.key].style);
+      rebuildCanvasCues(); saveSettings(); clearFfmpegOverlayDom(); patchStepControls();
+    },
+    "quick-size": (el) => {
+      const v = Number(el.dataset.value);
+      S.settings.subtitle_style.arabic_font_size = v;
+      S.settings.subtitle_style.italian_font_size = v;
+      saveSettings(); clearFfmpegOverlayDom(); patchStepControls();
+    },
+    "apply-custom": (el) => {
+      const c = loadCustom().find((x) => x.id === el.dataset.id);
+      if (!c) return;
+      Object.assign(S.settings.subtitle_style, c.style);
+      if (c.title) Object.assign(S.settings.title_overlay, { preset: c.title.preset, duration_seconds: c.title.duration_seconds, top_margin_percent: c.title.top_margin_percent });
+      rebuildCanvasCues(); ensureFontFaceLoaded(S.settings.subtitle_style.font_family);
+      saveSettings(); clearFfmpegOverlayDom(); patchStepControls();
+    },
+    "delete-custom": (el) => { saveCustom(loadCustom().filter((x) => x.id !== el.dataset.id)); patchStepControls(); },
+    "save-custom": () => {
+      const name = (window.prompt(T("prompt_preset")) || "").trim().slice(0, 50);
+      if (!name) return;
+      saveCustom([{ id: `cp-${Date.now()}`, name, style: { ...S.settings.subtitle_style }, title: { ...S.settings.title_overlay } }, ...loadCustom().filter((x) => x.name !== name)]);
+      patchStepControls();
+      toast(T("toast_preset_saved", name), true);
+    },
+    "choose-font": () => { const i = document.querySelector("[data-file-font]"); if (i) i.click(); },
+    "jump-seg": (el) => seekStageTo(Number(el.dataset.start) + 0.05, { play: false }),
+    "play-seg": (el) => {
+      const seg = S.textsDoc && S.textsDoc.segments.find((x) => x.id === el.dataset.segId);
+      if (seg) playReviewSegment(seg);
+    },
+    "sync-ar": (el) => syncArSegment(el.dataset.seg),
+    "save-texts": () => saveEditedTexts({ silent: false }),
+    "stage-skip": (el) => skipStageBy(Number(el.dataset.delta || 0)),
+    "stage-play": () => {
+      if (!stageVideo) return;
+      stopReviewAudio();
+      clearFfmpegOverlayDom();
+      if (stageVideo.paused) {
+        const { lo, hi } = trimWindow();
+        if (stageVideo.currentTime < lo || stageVideo.currentTime >= hi) stageVideo.currentTime = lo;
+        stageVideo.play().catch(() => {});
+      } else {
+        stageVideo.pause();
+      }
+    },
+    "stage-mute": () => {
+      if (!stageVideo) return;
+      stageVideo.muted = !stageVideo.muted;
+      const b = document.querySelector("[data-stage-mute-btn]");
+      if (b) b.textContent = stageVideo.muted ? "🔇" : "🔊";
+    },
+    "verify-ffmpeg": () => verifyFfmpegFrame(),
+    "clear-ffmpeg-check": () => { clearFfmpegCheck(); renderSurvey(); },
+    "choose-music": () => { const i = document.querySelector("[data-file-music]"); if (i) i.click(); },
+    "play-track": (el) => togglePlayTrack(el.dataset.id),
+    "mix-preview": () => generateMixPreview(),
+    "pick-crop-preset": (el) => {
+      if (!S.settings) return;
+      const pct = Math.min(100, Math.max(0, Number(el.dataset.pct) || 0));
+      S.settings.crop_position = el.dataset.pos || "center";
+      S.settings.crop_offset_percent = pct;
+      saveSettings();
+      clearFfmpegOverlayDom();
+      patchStepControls();
+    },
+    "pick-engine": (el) => {
+      S.renderEngine = el.dataset.engine === "browser" && S.browserCaps.supported ? "browser" : "server";
+      patchStepControls();
+    },
+    render: () => startFinalRender(),
+    "cancel-render": () => cancelRender(),
+    "yt-save-to-music": (el) => saveDownloadedMp3ToMusic(el.dataset.jobId, el.dataset.fn),
+  };
+
+  function seekPositionFromPointer(wrap, clientX) {
+    const rect = wrap.getBoundingClientRect();
+    const frac = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    const { lo, hi } = trimWindow();
+    return { frac, rel: frac * (hi - lo), abs: lo + frac * (hi - lo) };
+  }
+
+  function bindEvents() {
+    // Dedicated instant review audio listeners (/audio)
+    const revEl = reviewAudioEl();
+    if (revEl) {
+      revEl.addEventListener("canplay", () => { S.reviewAudioReady = true; });
+      revEl.addEventListener("timeupdate", () => {
+        if (S.reviewSegEnd != null && revEl.currentTime >= S.reviewSegEnd) {
+          stopReviewAudio();
+        }
+      });
+      revEl.addEventListener("ended", () => stopReviewAudio());
+    }
+
+    document.addEventListener("click", (ev) => {
+      const pick = ev.target.closest("[data-pick-path]");
+      const action = ev.target.closest("[data-action]");
+      if (action && !(pick && pick.contains(action) && !action.contains(pick))) {
+        const fn = ACTIONS[action.dataset.action];
+        if (fn) { ev.preventDefault(); ev.stopPropagation(); fn(action); }
+        return;
+      }
+      if (pick && S.settings) {
+        const val = parseVal(pick.dataset.pickValue, pick.dataset.pickType);
+        setPath(S.settings, pick.dataset.pickPath, val);
+        const onStageStep = [4, 5, 7].includes(S.step);
+        afterChange(pick.dataset.pickPath, { patchControls: onStageStep, fullRerender: !onStageStep });
+        return;
+      }
+      const card = ev.target.closest("[data-text-card]");
+      if (card && !ev.target.closest("textarea")) {
+        // Clicking the card aligns the visual frame immediately without slowing audio
+        seekStageTo(Number(card.dataset.segStart) + 0.05, { play: false, silent: true });
+      }
+    });
+
+    // Smooth custom LTR seek bar pointer scrubbing + hover tooltip
+    document.addEventListener("pointerdown", (ev) => {
+      const wrap = ev.target.closest("[data-seek-wrap]");
+      if (!wrap) return;
+      ev.preventDefault();
+      isScrubbing = true;
+      wrap.classList.add("is-dragging");
+      if (wrap.setPointerCapture) wrap.setPointerCapture(ev.pointerId);
+      const pos = seekPositionFromPointer(wrap, ev.clientX);
+      seekStageTo(pos.abs, { play: false });
+      const tip = wrap.querySelector("[data-seek-tip]");
+      if (tip) { tip.hidden = false; tip.style.left = `${(pos.frac * 100).toFixed(2)}%`; tip.textContent = fmtClock(pos.rel); }
+    });
+    document.addEventListener("pointermove", (ev) => {
+      const wrap = ev.target.closest("[data-seek-wrap]") || (isScrubbing ? document.querySelector("[data-seek-wrap]") : null);
+      if (!wrap) return;
+      const pos = seekPositionFromPointer(wrap, ev.clientX);
+      const tip = wrap.querySelector("[data-seek-tip]");
+      if (tip) { tip.hidden = false; tip.style.left = `${(pos.frac * 100).toFixed(2)}%`; tip.textContent = fmtClock(pos.rel); }
+      if (isScrubbing) seekStageTo(pos.abs, { play: false });
+    });
+    document.addEventListener("pointerup", () => {
+      if (!isScrubbing) return;
+      isScrubbing = false;
+      const wrap = document.querySelector("[data-seek-wrap]");
+      if (wrap) {
+        wrap.classList.remove("is-dragging");
+        const tip = wrap.querySelector("[data-seek-tip]");
+        if (tip) tip.hidden = true;
+      }
+    });
+    document.addEventListener("pointerout", (ev) => {
+      const wrap = ev.target.closest("[data-seek-wrap]");
+      if (!wrap || isScrubbing) return;
+      if (!wrap.contains(ev.relatedTarget)) {
+        const tip = wrap.querySelector("[data-seek-tip]");
+        if (tip) tip.hidden = true;
+      }
+    });
+
+    document.addEventListener("input", (ev) => {
+      const el = ev.target;
+      if (el.matches("[data-flow-name]")) {
+        S.draftName = el.value;
+        const ok = Boolean(S.draftName.trim());
+        const drop = document.querySelector("[data-dropzone]");
+        if (drop) {
+          drop.classList.toggle("is-disabled", !ok);
+          drop.setAttribute("aria-disabled", String(!ok));
+          drop.tabIndex = ok ? 0 : -1;
+        }
+        const hint = document.querySelector("[data-name-hint]");
+        if (hint) hint.hidden = ok;
+        updateWhere();
+        updateNextButtonState();
+      } else if (el.matches("[data-pan-slider]") && S.settings) {
+        const pct = Math.min(100, Math.max(0, Math.round(Number(el.value) || 0)));
+        S.settings.crop_offset_percent = pct;
+        S.settings.crop_position = pct <= 15 ? "left" : pct >= 85 ? "right" : "center";
+        const out = document.querySelector("[data-pan-val]");
+        if (out) out.textContent = `${pct}%`;
+        const presetsWrap = document.querySelector("[data-crop-presets]");
+        if (presetsWrap) {
+          presetsWrap.querySelectorAll("button").forEach((b) => {
+            b.classList.toggle("is-active", Math.abs(pct - Number(b.dataset.pct)) <= 5);
+          });
+        }
+        saveSettings();
+        clearFfmpegOverlayDom();
+        CanvasLoop.markDirty();
+      } else if (el.matches("[data-action-size-both]") && S.settings) {
+        const v = Number(el.value);
+        if (Number.isFinite(v)) {
+          S.settings.subtitle_style.arabic_font_size = v;
+          S.settings.subtitle_style.italian_font_size = v;
+          const out = el.closest(".flow-field")?.querySelector(".flow-val");
+          if (out) out.textContent = String(v);
+          saveSettings(); clearFfmpegOverlayDom(); CanvasLoop.markDirty();
+        }
+      } else if (el.matches("[data-path]") && S.settings) {
+        const raw = el.type === "checkbox" ? el.checked : el.value;
+        setPath(S.settings, el.dataset.path, parseVal(raw, el.dataset.type));
+        const out = el.closest("label")?.querySelector(".flow-val");
+        if (out && el.type === "range") out.textContent = `${el.value}${el.dataset.unit || ""}`;
+        afterChange(el.dataset.path, { patchControls: false, fullRerender: false });
+      } else if (el.matches("[data-topic]")) {
+        S.topic = el.value;
+      } else if (el.matches("[data-text-search]")) {
+        S.textSearch = el.value;
+        filterTextCardsInPlace();
+      } else if (el.matches("[data-seg-id]")) {
+        const seg = S.textsDoc && S.textsDoc.segments.find((x) => x.id === el.dataset.segId);
+        if (seg) {
+          seg[el.dataset.segField] = el.value;
+          rebuildCanvasCues();
+          scheduleTextAutosave();
+        }
+      }
+    });
+
+    document.addEventListener("change", (ev) => {
+      const el = ev.target;
+      if (el.matches("[data-file-video]") && el.files[0]) handleVideoFile(el.files[0]);
+      else if (el.matches("[data-file-font]") && el.files[0]) uploadFontFile(el.files[0]);
+      else if (el.matches("[data-file-music]") && el.files[0]) uploadMusicFile(el.files[0]);
+      else if (el.matches("[data-safezone]")) {
+        S.safeZone = el.checked;
+        document.querySelectorAll(".flow-safezone").forEach((n) => { n.hidden = !S.safeZone; });
+      } else if (el.matches("[data-path]") && el.tagName === "SELECT") {
+        afterChange(el.dataset.path, { patchControls: false, fullRerender: false });
+      }
+    });
+
+    document.addEventListener("dragover", (ev) => {
+      const z = ev.target.closest("[data-dropzone]");
+      if (z && !z.classList.contains("is-disabled")) { ev.preventDefault(); z.classList.add("is-over"); }
+    });
+    document.addEventListener("dragleave", (ev) => {
+      const z = ev.target.closest("[data-dropzone]");
+      if (z) z.classList.remove("is-over");
+    });
+    document.addEventListener("drop", (ev) => {
+      const z = ev.target.closest("[data-dropzone]");
+      if (!z) return;
+      ev.preventDefault(); z.classList.remove("is-over");
+      if (z.classList.contains("is-disabled")) { toast(T("toast_write_name_first")); return; }
+      if (ev.dataTransfer.files[0]) handleVideoFile(ev.dataTransfer.files[0]);
+    });
+
+    document.addEventListener("keydown", (ev) => {
+      if ((ev.key === "Enter" || ev.key === " ") && ev.target.matches("[data-dropzone]")) {
+        ev.preventDefault(); ACTIONS["choose-file"]();
+        return;
+      }
+      if (ev.key === "Enter" && ev.target === $("flow-yt-url")) {
+        ytDownload();
+        return;
+      }
+      const tag = ev.target && ev.target.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (ev.target && ev.target.isContentEditable)) {
+        return;
+      }
+      if (!stageVideo || !document.querySelector("[data-stage-canvas]")) return;
+      if (ev.code === "Space" || ev.key === " ") {
+        ev.preventDefault();
+        ACTIONS["stage-play"]();
+      } else if (ev.key === "ArrowLeft") {
+        ev.preventDefault();
+        skipStageBy(-5);
+      } else if (ev.key === "ArrowRight") {
+        ev.preventDefault();
+        skipStageBy(5);
+      }
+    });
+
+    window.addEventListener("popstate", () => {
+      if (S.booted) restoreFromUrlOrSession();
+    });
+
+    $("flow-logo-btn").addEventListener("click", () => loadHome({ push: true }));
+    $("flow-new-btn").addEventListener("click", () => startNewVideo({ push: true }));
+    $("flow-lang-ar").addEventListener("click", () => setLanguage("ar"));
+    $("flow-lang-it").addEventListener("click", () => setLanguage("it"));
+    $("flow-survey-back").addEventListener("click", () => gotoStep(S.step - 1));
+    $("flow-survey-next").addEventListener("click", () => gotoStep(S.step + 1));
+    $("flow-yt-paste").addEventListener("click", ytPaste);
+    $("flow-yt-go").addEventListener("click", ytDownload);
+    $("flow-yt-dest").addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-yt-dest]");
+      if (!btn) return;
+      S.ytDest = btn.dataset.ytDest;
+      for (const b of $("flow-yt-dest").querySelectorAll("[data-yt-dest]")) {
+        b.classList.toggle("is-active", b === btn);
+      }
+    });
+  }
+
+  async function detectBrowserRenderCapability() {
+    if (!BrowserRenderer() || typeof BrowserRenderer().canRenderInBrowser !== "function") return;
+    try {
+      const caps = await BrowserRenderer().canRenderInBrowser();
+      S.browserCaps = { ...caps, checked: true };
+      if (caps.supported) S.renderEngine = "browser";
+      if (S.view === "survey" && S.step === 7) patchStepControls();
+    } catch {
+      S.browserCaps = { supported: false, checked: true };
+    }
+  }
+
+  async function init() {
+    bindEvents();
+    await loadPreferencesFromDisk();
+    applyStaticLabels();
+    // Probe browser WebCodecs capability in parallel with deterministic state restore
+    detectBrowserRenderCapability();
+    await restoreFromUrlOrSession();
+    S.booted = true;
+    saveNavState({ push: false });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();
