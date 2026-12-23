@@ -860,9 +860,9 @@
   }
 
   async function saveFont(file) {
-    if (!file) throw new Error("Seleziona un file font (.ttf o .otf).");
+    if (!file) throw new Error("Seleziona un file font (.ttf, .otf o .woff2).");
     const safeName = sanitizeFileName(file.name || "font.ttf");
-    if (!/\.(ttf|otf)$/i.test(safeName)) throw new Error("Sono supportati solo file .ttf o .otf.");
+    if (!/\.(ttf|otf|woff2)$/i.test(safeName)) throw new Error("Sono supportati solo file .ttf, .otf o .woff2.");
     if (!supportsDirectoryPicker() || workspaceStatus !== "ready") {
       sessionFiles.set(`font:${safeName}`, file);
       return { filename: safeName, size_bytes: file.size };
@@ -889,7 +889,7 @@
     const out = [];
     for (const entry of await iterDirEntries(fontsDir)) {
       if (entry.handle.kind !== "file" || entry.name.startsWith(".")) continue;
-      if (!/\.(ttf|otf)$/i.test(entry.name)) continue;
+      if (!/\.(ttf|otf|woff2)$/i.test(entry.name)) continue;
       out.push({ filename: entry.name, fileHandle: entry.handle });
     }
     return out;

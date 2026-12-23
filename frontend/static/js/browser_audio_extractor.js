@@ -26,27 +26,34 @@
   const PCM_FEED_FRAME_SIZE = 4096;
 
   function activeLang() {
-    if (typeof document !== "undefined" && document.documentElement && document.documentElement.lang === "it") {
-      return "it";
-    }
+    const l = typeof document !== "undefined" && document.documentElement ? document.documentElement.lang : "ar";
+    if (l === "it" || l === "en") return l;
     return "ar";
   }
 
   function msg(key, arg) {
-    const isIt = activeLang() === "it";
+    const lang = activeLang();
+    const isIt = lang === "it";
+    const isEn = lang === "en";
     const dict = {
-      aborted: isIt ? "Estrazione audio annullata." : "تم إلغاء استخراج الصوت.",
-      empty: isIt ? "Il file video è vuoto o non leggibile." : "ملف الفيديو فارغ أو غير قابل للقراءة.",
-      no_audio: isIt ? "Questo video non contiene una traccia audio." : "هذا الفيديو لا يحتوي على مسار صوتي.",
+      aborted: isIt ? "Estrazione audio annullata." : isEn ? "Audio extraction cancelled." : "تم إلغاء استخراج الصوت.",
+      empty: isIt ? "Il file video è vuoto o non leggibile." : isEn ? "The video file is empty or unreadable." : "ملف الفيديو فارغ أو غير قابل للقراءة.",
+      no_audio: isIt ? "Questo video non contiene una traccia audio." : isEn ? "This video does not contain an audio track." : "هذا الفيديو لا يحتوي على مسار صوتي.",
       unsupported_codec: isIt
         ? `Il codec audio di questo video (${arg || "sconosciuto"}) non è supportato dal browser. Converti il file in MP4 (AAC) oppure usa Chrome/Edge desktop.`
-        : `صيغة الصوت في هذا الفيديو (${arg || "غير معروفة"}) غير مدعومة في المتصفح. جرّب ملف MP4 بصوت AAC أو استخدم متصفح Chrome/Edge على الكمبيوتر.`,
+        : isEn
+          ? `The audio codec in this video (${arg || "unknown"}) is not supported by your browser. Convert to MP4 (AAC) or use Chrome/Edge desktop.`
+          : `صيغة الصوت في هذا الفيديو (${arg || "غير معروفة"}) غير مدعومة في المتصفح. جرّب ملف MP4 بصوت AAC أو استخدم متصفح Chrome/Edge على الكمبيوتر.`,
       too_large_fallback: isIt
         ? `Il codec audio (${arg || "sconosciuto"}) non è decodificabile in streaming e il video è troppo grande per il fallback in memoria.`
-        : `صيغة الصوت (${arg || "غير معروفة"}) غير مدعومة للبث المباشر والفيديو كبير جداً للوضع البديل.`,
+        : isEn
+          ? `The audio codec (${arg || "unknown"}) cannot be decoded in streaming mode and the video is too large for memory fallback.`
+          : `صيغة الصوت (${arg || "غير معروفة"}) غير مدعومة للبث المباشر والفيديو كبير جداً للوضع البديل.`,
       demux_failed: isIt
         ? `Impossibile leggere la traccia audio del video (${arg || "demux"}).`
-        : `تعذر قراءة الصوت من ملف الفيديو (${arg || "demux"}).`,
+        : isEn
+          ? `Could not read the audio track from the video (${arg || "demux"}).`
+          : `تعذر قراءة الصوت من ملف الفيديو (${arg || "demux"}).`,
     };
     return dict[key] || String(key);
   }
@@ -458,15 +465,11 @@
     }
 
     const completedChunks = [];
-    const playbackMux = createM4aMuxer(sampleRate);
-    let playbackSamplesEncoded = 0;
-    let playbackTimestampUs = 0;
     let totalInputSamples = 0;
 
     let chunkMux = createM4aMuxer(sampleRate);
     let chunkStartOffsetSec = 0;
     let chunkEncodedSamples = 0;
-    let chunkOverlapCutoffUs = 0;
     let fatalError = null;
     let activeEncoder = null;
 
@@ -474,22 +477,10 @@
       const enc = new window.AudioEncoder({
         output: (encodedChunk, meta) => {
           try {
+            // Whisper-only 32 kbps mono chunks — NEVER reused for preview playback or MP4 export
             chunkMux.muxer.addAudioChunk(encodedChunk, meta);
             chunkMux.packetCount += 1;
             chunkMux.encodedBytes += encodedChunk.byteLength || 0;
-
-            // Only forward non-overlap packets to the continuous playback M4A with monotonic timestamps!
-            if (encodedChunk.timestamp >= chunkOverlapCutoffUs) {
-              const durUs = Math.max(1, Number(encodedChunk.duration) || Math.round((1024 / sampleRate) * 1e6));
-              playbackMux.muxer.addAudioChunk(
-                encodedChunk,
-                playbackMux.packetCount === 0 ? meta : undefined,
-                playbackTimestampUs,
-              );
-              playbackTimestampUs += durUs;
-              playbackMux.packetCount += 1;
-              playbackMux.encodedBytes += encodedChunk.byteLength || 0;
-            }
           } catch (err) {
             fatalError = fatalError || err;
           }
@@ -564,7 +555,6 @@
       const currentEndSec = totalInputSamples / sampleRate;
       chunkStartOffsetSec = Math.max(0, currentEndSec - overlapActualSec);
       chunkEncodedSamples = 0;
-      chunkOverlapCutoffUs = Math.round(overlapActualSec * 1e6);
       chunkMux = createM4aMuxer(sampleRate);
       activeEncoder = openEncoder();
 
@@ -595,7 +585,6 @@
           await encodeRawPcm(block);
           pushRing(block);
           totalInputSamples += take;
-          playbackSamplesEncoded += take;
           cursor += take;
 
           // Check again immediately after encoding so chunk never exceeds 3.5 MB
@@ -630,20 +619,13 @@
           });
         }
 
-        let playbackBlob = null;
-        if (playbackMux.packetCount > 0) {
-          playbackMux.muxer.finalize();
-          playbackBlob = new Blob([playbackMux.target.buffer], { type: "audio/mp4" });
-        } else if (completedChunks.length === 1) {
-          playbackBlob = completedChunks[0].blob;
-        }
-
+        // Compressed 32 kbps mono audio is STRICTLY for Whisper transcription only — never saved for playback/export!
         return {
           chunks: completedChunks,
-          playbackBlob,
+          playbackBlob: null,
+          whisperOnly: true,
           durationSeconds: Number((totalInputSamples / sampleRate).toFixed(3)),
           sampleRate,
-          playbackSamplesEncoded,
         };
       },
 
@@ -819,11 +801,10 @@
       });
       if (onProgress) onProgress({ pct: 20 + Math.round(((idx + 1) / plans.length) * 75), phase: "encoding" });
     }
-    const playbackBlob = chunks.length === 1 ? chunks[0].blob : chunks[0]?.blob || null;
     const dur = Number(decoded.duration.toFixed(3));
     decoded = null;
     if (onProgress) onProgress({ pct: 100, phase: "done" });
-    return { chunks, playbackBlob, durationSeconds: dur, sampleRate: outRate };
+    return { chunks, playbackBlob: null, whisperOnly: true, durationSeconds: dur, sampleRate: outRate };
   }
 
   /* ---------- 5. Main Entry Point: extractAudioChunks ---------- */
@@ -872,7 +853,6 @@
         onProgress,
         abortSignal,
       });
-      await maybePersistPlaybackAudio(fallbackOut.playbackBlob, saveToWorkspace);
       return fallbackOut;
     }
 
@@ -920,7 +900,6 @@
         onProgress,
         abortSignal,
       });
-      await maybePersistPlaybackAudio(fallbackOut.playbackBlob, saveToWorkspace);
       return fallbackOut;
     }
 
@@ -1004,7 +983,6 @@
 
       emit(94, "finalizing");
       const result = await chunker.finalize();
-      await maybePersistPlaybackAudio(result.playbackBlob, saveToWorkspace);
       emit(100, "done");
       return result;
     } finally {

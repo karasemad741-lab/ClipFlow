@@ -242,7 +242,7 @@
       s4_save_style: "+ حفظ هذا الشكل",
       s4_font_label: "نوع الخط",
       s4_font_sample: "أهلاً • Ciao",
-      s4_upload_font: "+ إضافة خط جديد (.ttf / .otf)",
+      s4_upload_font: "+ إضافة خط جديد (.ttf / .otf / .woff2)",
       s4_size_label: "حجم الكتابة",
       s4_size_sm: "صغير",
       s4_size_md: "متوسط",
@@ -308,7 +308,7 @@
       s4_lbl_it: "الإيطالي",
       s4_play_seg: "استمع فوراً لهذه الجملة",
       s4_stop_seg: "إيقاف الاستماع",
-      s4_jump_hint: "اضغط ▶ للاستماع الفوري من الصوت الخفيف، أو اضغط الجملة لرؤيتها على الفيديو.",
+      s4_jump_hint: "اضغط ▶ لتشغيل الفيديو والصوت الأصلي فوراً من هذه الجملة، أو اضغط البطاقة للانتقال إليها.",
 
       p_reels_box: "بنفسجي ريلز",
       p_reels_box_n: "صندوق بنفسجي خلف الكلمة",
@@ -371,10 +371,7 @@
       s7_fill_blur_sub: "تملأ الشاشة بنفس الفيديو بشكل ناعم",
       s7_fill_black: "حواف سوداء",
       s7_fill_black_sub: "إطار أسود كلاسيكي على الجانبين",
-      s7_quality_label: "جودة الفيديو والحجم التقديري",
-      s7_q_preview: "خفيف / سوشيال",
-      s7_q_balanced: "متوازن",
-      s7_q_high: "جودة عالية",
+      s7_hq_sub: "دقة أصلية كاملة بدون ضغط • صوت أصلي نقي",
       s7_est_size: (mb) => `~${mb} MB`,
       s7_engine_label: "طريقة التصدير",
       s7_eng_browser: "التصدير من المتصفح (سريع)",
@@ -403,11 +400,34 @@
       soc_copy_all: "نسخ الكل",
       theme_to_dark: "الوضع الداكن",
       theme_to_light: "الوضع الفاتح",
-      s7_hq_badge: "جودة عالية دائماً (1080p · ≥16 Mbps · 192 kbps)",
+      s7_hq_badge: "جودة فائقة • 1080p",
       rem_time: (d) => `متبقي حوالي ${d}`,
       sec_short: "ث",
       min_short: "د",
       hr_short: "س",
+
+      login_title: "تسجيل الدخول إلى ClipFlow",
+      login_sub: "أدخل اسم المستخدم وكلمة المرور للمتابعة.",
+      login_user_label: "اسم المستخدم",
+      login_user_ph: "أدخل اسم المستخدم",
+      login_pass_label: "كلمة المرور",
+      login_pass_ph: "أدخل كلمة المرور",
+      login_submit: "دخول",
+      login_checking: "جاري التحقق…",
+      login_show_pass: "إظهار كلمة المرور",
+      login_hide_pass: "إخفاء كلمة المرور",
+      login_logout: "خروج",
+      login_logged_out: "تم تسجيل الخروج بنجاح.",
+
+      sp_preview: "معاينة",
+      sp_close: "إغلاق المعاينة",
+      sp_loop: "تكرار",
+      sp_mute: "كتم",
+      sp_unmute: "تشغيل الصوت",
+      sp_no_video: "أعد اختيار ملف الفيديو الأصلي للمعاينة.",
+      font_cat_bilingual: "عربي + لاتيني",
+      font_cat_arabic: "عربي",
+      font_cat_latin: "لاتيني",
 
       web_ws_pick_title: "اختر مجلد الحفظ على جهازك",
       web_ws_pick_sub: "تُحفظ مشاريعك وفيديوهاتك الجاهزة مباشرة على جهازك داخل مجلد منظم، بدون رفع ملفاتك على أي خادم.",
@@ -610,7 +630,7 @@
       s4_save_style: "+ Salva stile",
       s4_font_label: "Carattere (Font)",
       s4_font_sample: "أهلاً • Ciao",
-      s4_upload_font: "+ Carica un nuovo font (.ttf / .otf)",
+      s4_upload_font: "+ Carica un nuovo font (.ttf / .otf / .woff2)",
       s4_size_label: "Grandezza testo",
       s4_size_sm: "Piccolo",
       s4_size_md: "Medio",
@@ -676,7 +696,7 @@
       s4_lbl_it: "Italiano",
       s4_play_seg: "Ascolta subito questa frase",
       s4_stop_seg: "Ferma ascolto",
-      s4_jump_hint: "Premi ▶ per ascoltare subito dall'audio leggero, oppure clicca una frase per vederla sul video.",
+      s4_jump_hint: "Premi ▶ per riprodurre subito video e audio originali da questa frase, oppure clicca una card per saltarci.",
 
       p_reels_box: "Reels Box",
       p_reels_box_n: "Pillola viola dietro la parola",
@@ -739,10 +759,7 @@
       s7_fill_blur_sub: "Riempie i lati in modo elegante",
       s7_fill_black: "Bande nere",
       s7_fill_black_sub: "Classiche bande nere laterali",
-      s7_quality_label: "Qualità e peso stimato",
-      s7_q_preview: "Leggero / Social",
-      s7_q_balanced: "Bilanciato",
-      s7_q_high: "Alta qualità",
+      s7_hq_sub: "Risoluzione nativa senza compressione • Audio originale",
       s7_est_size: (mb) => `~${mb} MB`,
       s7_engine_label: "Motore di esportazione",
       s7_eng_browser: "Rendering nel Browser (Veloce)",
@@ -771,11 +788,34 @@
       soc_copy_all: "Copia Tutto",
       theme_to_dark: "Tema scuro",
       theme_to_light: "Tema chiaro",
-      s7_hq_badge: "Sempre Alta Qualità (1080p · ≥16 Mbps · 192 kbps)",
+      s7_hq_badge: "Alta Qualità • 1080p",
       rem_time: (d) => `Circa ${d} rimasti`,
       sec_short: "sec",
       min_short: "min",
       hr_short: "h",
+
+      login_title: "Accedi a ClipFlow",
+      login_sub: "Inserisci username e password per continuare.",
+      login_user_label: "Username",
+      login_user_ph: "Inserisci username",
+      login_pass_label: "Password",
+      login_pass_ph: "Inserisci password",
+      login_submit: "Accedi",
+      login_checking: "Verifica in corso…",
+      login_show_pass: "Mostra password",
+      login_hide_pass: "Nascondi password",
+      login_logout: "Esci",
+      login_logged_out: "Sessione chiusa.",
+
+      sp_preview: "Anteprima",
+      sp_close: "Chiudi anteprima",
+      sp_loop: "Loop",
+      sp_mute: "Muto",
+      sp_unmute: "Audio",
+      sp_no_video: "Riseleziona il file video originale per l'anteprima.",
+      font_cat_bilingual: "AR + IT",
+      font_cat_arabic: "Arabo",
+      font_cat_latin: "Latino",
 
       web_ws_pick_title: "Scegli la cartella sul tuo PC",
       web_ws_pick_sub: "I tuoi progetti e i video pronti vengono salvati direttamente sul tuo PC in una cartella ordinata, senza salvare file su alcun server.",
@@ -978,7 +1018,7 @@
       s4_save_style: "+ Save style",
       s4_font_label: "Font family",
       s4_font_sample: "أهلاً • Ciao",
-      s4_upload_font: "+ Add custom font (.ttf / .otf)",
+      s4_upload_font: "+ Add custom font (.ttf / .otf / .woff2)",
       s4_size_label: "Subtitle size",
       s4_size_sm: "Small",
       s4_size_md: "Medium",
@@ -1044,7 +1084,7 @@
       s4_lbl_it: "Italian",
       s4_play_seg: "Listen instantly to this line",
       s4_stop_seg: "Stop listening",
-      s4_jump_hint: "Click ▶ for instant audio playback, or click any card to jump on the video.",
+      s4_jump_hint: "Click ▶ to play the original video & audio from this line, or click any card to jump to it.",
 
       p_reels_box: "Reels Purple",
       p_reels_box_n: "Purple pill behind active word",
@@ -1107,10 +1147,7 @@
       s7_fill_blur_sub: "Fills the sides smoothly with blurred video",
       s7_fill_black: "Black bars",
       s7_fill_black_sub: "Classic black side bars",
-      s7_quality_label: "Quality & estimated size",
-      s7_q_preview: "Fast / Social",
-      s7_q_balanced: "Balanced",
-      s7_q_high: "High quality",
+      s7_hq_sub: "Full native resolution • Original uncompressed audio",
       s7_est_size: (mb) => `~${mb} MB`,
       s7_engine_label: "Export engine",
       s7_eng_browser: "Browser Export (Fast)",
@@ -1139,11 +1176,34 @@
       soc_copy_all: "Copy All",
       theme_to_dark: "Dark mode",
       theme_to_light: "Light mode",
-      s7_hq_badge: "Always High Quality (1080p · ≥16 Mbps · 192 kbps)",
+      s7_hq_badge: "High Quality • 1080p",
       rem_time: (d) => `About ${d} remaining`,
       sec_short: "sec",
       min_short: "min",
       hr_short: "h",
+
+      login_title: "Sign in to ClipFlow",
+      login_sub: "Enter your username and password to continue.",
+      login_user_label: "Username",
+      login_user_ph: "Enter username",
+      login_pass_label: "Password",
+      login_pass_ph: "Enter password",
+      login_submit: "Sign in",
+      login_checking: "Signing in…",
+      login_show_pass: "Show password",
+      login_hide_pass: "Hide password",
+      login_logout: "Log out",
+      login_logged_out: "Signed out.",
+
+      sp_preview: "Preview",
+      sp_close: "Close preview",
+      sp_loop: "Loop",
+      sp_mute: "Mute",
+      sp_unmute: "Unmute",
+      sp_no_video: "Re-select the original video file to preview.",
+      font_cat_bilingual: "AR + Latin",
+      font_cat_arabic: "Arabic",
+      font_cat_latin: "Latin",
 
       web_ws_pick_title: "Choose your local save folder",
       web_ws_pick_sub: "Your projects and finished videos are saved directly inside a clean folder on your computer — nothing is stored on any server.",
@@ -1404,9 +1464,14 @@
     ytDest: "pc_mp4",
     ytBusy: false,
     uploadUi: null,
+    webAuth: { checked: false, authenticated: false, username: "" },
     webWorkspace: { status: "uninitialized", folderName: "", fallback: false },
     pendingNavRestore: null,
     diskLastNav: null,
+    shortPreviewClipId: null,
+    shortPreviewLoop: true,
+    shortPreviewMuted: false,
+    shortPreviewVol: 1,
     webStageObjectUrl: null,
     webReviewObjectUrl: null,
     webMusicObjectUrl: null,
@@ -1569,7 +1634,8 @@
       s.crop_offset_percent = null;
     }
     s.background_fill_mode = s.background_fill_mode === "black" ? "black" : "blur";
-    s.quality_preset = s.quality_preset || "high";
+    // Always lock export to maximum quality
+    s.quality_preset = "high";
     s.output_mode = s.output_mode || "full";
     if (typeof s.translate_enabled !== "boolean") {
       s.translate_enabled = s.subtitle_style.language_mode !== "ar_only";
@@ -1749,57 +1815,61 @@
     }
   }
 
-  function preloadAllFontsForCards() {
-    for (const item of S.fontFiles) loadSingleFontEntry(item);
+  function loadFontFamilyLazy(family) {
+    if (!family || typeof window.FontFace !== "function") return Promise.resolve(false);
+    const matches = S.fontFiles.filter((f) => f.family === family);
+    if (!matches.length) return Promise.resolve(false);
+    return Promise.all(matches.map(loadSingleFontEntry)).then((r) => r.some(Boolean));
+  }
+
+  let fontCardObserver = null;
+  function observeLazyFontCards() {
+    if (fontCardObserver) {
+      try { fontCardObserver.disconnect(); } catch { /* ignore */ }
+      fontCardObserver = null;
+    }
+    const cards = document.querySelectorAll(".flow-font-card[data-font-family]");
+    if (!cards.length) return;
+    if (S.settings?.subtitle_style?.font_family) {
+      loadFontFamilyLazy(S.settings.subtitle_style.font_family);
+    }
+    if (typeof window.IntersectionObserver === "function") {
+      fontCardObserver = new window.IntersectionObserver((entries, obs) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const fam = entry.target.dataset.fontFamily;
+          if (fam) loadFontFamilyLazy(fam);
+          obs.unobserve(entry.target);
+        }
+      }, { rootMargin: "120px" });
+      cards.forEach((c) => fontCardObserver.observe(c));
+    } else {
+      // Fallback for environments without IntersectionObserver: load only first 4 visible cards lazily
+      Array.from(cards).slice(0, 4).forEach((c) => {
+        if (c.dataset.fontFamily) loadFontFamilyLazy(c.dataset.fontFamily);
+      });
+    }
   }
 
   /* =====================================================================
-     4. Instant Segment Audio Review (#flow-review-audio on /audio)
+     4. Uncompressed Original-Video Segment Review (Moving Video + Native Audio!)
      ===================================================================== */
+  let reviewPlaySeq = 0;
+
   function reviewAudioEl() {
     return $("flow-review-audio");
   }
 
-  function setWebReviewBlob(blob, cacheTag = "") {
-    const el = reviewAudioEl();
-    if (!el || !blob) return;
-    stopReviewAudio();
-    if (S.webReviewObjectUrl) {
-      try { URL.revokeObjectURL(S.webReviewObjectUrl); } catch { /* ignore */ }
-      S.webReviewObjectUrl = null;
-    }
-    const url = URL.createObjectURL(blob);
-    S.webReviewObjectUrl = url;
-    S.reviewAudioUrl = cacheTag || url;
-    S.reviewAudioReady = false;
-    el.src = url;
-    el.load();
-  }
-
   function preloadReviewAudio(projectId, mediaId) {
+    // In web-vercel we NEVER load compressed 32 kbps Whisper audio for playback —
+    // Text Review plays directly from the original local <video> (sourceFile ObjectURL) at 100% native quality!
+    if (isWebMode()) return;
     const el = reviewAudioEl();
     if (!el || !projectId || !mediaId) return;
-    if (isWebMode() && AudioExtractor()) {
-      const tag = `web:${projectId}:${mediaId}`;
-      if (S.reviewAudioUrl === tag && S.reviewAudioReady) return;
-      (async () => {
-        try {
-          let blob = await AudioExtractor().readPlaybackAudioFromWorkspace(projectId, mediaId, { filename: "review.m4a" });
-          if (!blob) blob = await AudioExtractor().readPlaybackAudioFromWorkspace(projectId, mediaId, { filename: "review.wav" });
-          if (blob && S.projectId === projectId && S.mediaId === mediaId) {
-            setWebReviewBlob(blob, tag);
-          }
-        } catch { /* audio will be saved right after extraction */ }
-      })();
-      return;
-    }
     const url = `/api/projects/${projectId}/source-media/${mediaId}/audio`;
     if (S.reviewAudioUrl === url && S.reviewAudioReady) return;
-    stopReviewAudio();
     S.reviewAudioUrl = url;
     S.reviewAudioReady = false;
-    el.src = url;
-    el.load();
   }
 
   function syncReviewPlayButtons() {
@@ -1812,52 +1882,70 @@
     });
   }
 
-  function stopReviewAudio() {
+  function stopReviewAudio({ pauseVideo = true } = {}) {
+    reviewPlaySeq += 1;
     const el = reviewAudioEl();
     if (el && !el.paused) {
       try { el.pause(); } catch { /* ignore */ }
     }
+    const wasReviewPlaying = Boolean(S.reviewSegId);
     S.reviewSegId = null;
     S.reviewSegEnd = null;
+    if (pauseVideo && wasReviewPlaying && stageVideo && !stageVideo.paused) {
+      try { stageVideo.pause(); } catch { /* ignore */ }
+    }
     syncReviewPlayButtons();
   }
 
-  function playReviewSegment(seg) {
+  async function playReviewSegment(seg) {
     if (!seg) return;
-    const el = reviewAudioEl();
-    // Clicking the same active segment toggles Stop
-    if (S.reviewSegId === seg.id && el && !el.paused) {
-      stopReviewAudio();
+    // Clicking the currently-playing segment toggles Stop/Pause cleanly
+    if (S.reviewSegId === seg.id && stageVideo && !stageVideo.paused) {
+      stopReviewAudio({ pauseVideo: true });
       return;
     }
 
-    // Pause main video immediately (ZERO double audio!)
-    if (stageVideo && !stageVideo.paused) {
-      try { stageVideo.pause(); } catch { /* ignore */ }
+    ShortPreview.stop();
+    const el = reviewAudioEl();
+    if (el && !el.paused) {
+      try { el.pause(); } catch { /* ignore */ }
     }
-    // Silently align visual video frame + canvas subtitle in parallel
-    seekStageTo(Number(seg.start) + 0.05, { play: false, silent: true });
+    clearFfmpegOverlayDom();
 
-    if (el && S.reviewAudioUrl) {
-      S.reviewSegId = seg.id;
-      S.reviewSegEnd = Number(seg.end);
+    if (!stageVideo) {
+      mountLiveStageIfPresent();
+    }
+    if (!stageVideo || !stageVideo.src) {
+      toast(T("sp_no_video"));
+      return;
+    }
+
+    const seq = ++reviewPlaySeq;
+    const startSec = Math.max(0, Number(seg.start) || 0);
+    const endSec = Math.max(startSec + 0.15, Number(seg.end) || (startSec + 2));
+
+    S.reviewSegId = seg.id;
+    S.reviewSegEnd = endSec;
+    syncReviewPlayButtons();
+
+    // Play directly on the original <video> element with full uncompressed native audio + moving frames!
+    stageVideo.muted = false;
+    const muteBtn = document.querySelector("[data-stage-mute-btn]");
+    if (muteBtn) muteBtn.textContent = "🔊";
+    try {
+      stageVideo.currentTime = startSec;
+    } catch { /* metadata loading */ }
+    CanvasLoop.markDirty();
+
+    try {
+      await stageVideo.play();
+      if (seq !== reviewPlaySeq) return;
+      syncStagePlayBtn();
       syncReviewPlayButtons();
-      try {
-        el.currentTime = Math.max(0, Number(seg.start) || 0);
-        const p = el.play();
-        if (p && typeof p.catch === "function") {
-          p.catch(() => {
-            // Smooth fallback to video if /audio is not ready yet
-            stopReviewAudio();
-            seekStageTo(Number(seg.start) + 0.05, { play: true });
-          });
-        }
-      } catch {
-        stopReviewAudio();
-        seekStageTo(Number(seg.start) + 0.05, { play: true });
+    } catch {
+      if (seq === reviewPlaySeq) {
+        stopReviewAudio({ pauseVideo: false });
       }
-    } else {
-      seekStageTo(Number(seg.start) + 0.05, { play: true });
     }
   }
 
@@ -1980,8 +2068,158 @@
   }
 
   /* =====================================================================
-     5b. Web/Vercel Mode Orchestrator (Direct Same-Origin + Local Folder + Client AI)
+     5b. Web/Vercel Mode Orchestrator (Username+Password Auth + Local Folder + Client AI)
      ===================================================================== */
+  async function checkWebAuthStatus() {
+    if (!isWebMode() || !runtimeFeatures().login_auth) {
+      S.webAuth = { checked: true, authenticated: true, username: "" };
+      renderWebTopbarControls();
+      return S.webAuth;
+    }
+    try {
+      const res = await fetch("/api/auth", {
+        method: "GET",
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (res.ok) {
+        const data = await res.json();
+        S.webAuth = {
+          checked: true,
+          authenticated: Boolean(data && data.authenticated),
+          username: String(data?.username || ""),
+        };
+      } else {
+        S.webAuth = { checked: true, authenticated: false, username: "" };
+      }
+    } catch {
+      S.webAuth = { checked: true, authenticated: false, username: "" };
+    }
+    renderWebTopbarControls();
+    return S.webAuth;
+  }
+
+  function renderWebTopbarControls() {
+    const rightEl = document.querySelector(".flow-topbar-r");
+    if (!rightEl) return;
+    let btn = rightEl.querySelector("[data-web-logout-btn]");
+    const showLogout = isWebMode() && runtimeFeatures().login_auth && S.webAuth.authenticated;
+    if (!showLogout) {
+      if (btn) btn.remove();
+      return;
+    }
+    if (!btn) {
+      btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "flow-web-logout-btn";
+      btn.dataset.webLogoutBtn = "1";
+      btn.dataset.action = "web-logout";
+      rightEl.appendChild(btn);
+    }
+    btn.innerHTML = `${ICONS.logOut}<span>${esc(T("login_logout"))}</span>`;
+    btn.title = S.webAuth.username ? `${T("login_logout")} (${S.webAuth.username})` : T("login_logout");
+  }
+
+  function closeWebLoginModal() {
+    const modal = document.querySelector("[data-web-login-modal]");
+    if (modal) modal.remove();
+  }
+
+  function showWebLoginModal(errMsg = "") {
+    if (!isWebMode() || !runtimeFeatures().login_auth) return;
+    const prevUser = document.querySelector("[data-web-login-user]")?.value || "";
+    closeWebLoginModal();
+    const wrap = document.createElement("div");
+    wrap.className = "flow-login-backdrop";
+    wrap.dataset.webLoginModal = "1";
+    wrap.innerHTML = `<div class="flow-login-card" role="dialog" aria-modal="true" aria-labelledby="flow-login-heading">
+      <div class="flow-login-head">
+        ${iconBadge("lock")}
+        <h2 id="flow-login-heading">${esc(T("login_title"))}</h2>
+        <p>${esc(T("login_sub"))}</p>
+      </div>
+      <form class="flow-login-form" data-web-login-form novalidate>
+        <label class="flow-field">
+          <span>${esc(T("login_user_label"))}</span>
+          <input type="text" data-web-login-user autocomplete="username" placeholder="${esc(T("login_user_ph"))}" value="${esc(prevUser)}" required>
+        </label>
+        <label class="flow-field">
+          <span>${esc(T("login_pass_label"))}</span>
+          <div class="flow-pass-wrap">
+            <input type="password" data-web-login-pass autocomplete="current-password" placeholder="${esc(T("login_pass_ph"))}" required>
+            <button type="button" class="flow-pass-toggle" data-action="toggle-login-pass" aria-label="${esc(T("login_show_pass"))}" title="${esc(T("login_show_pass"))}">${ICONS.eye}</button>
+          </div>
+        </label>
+        <p class="flow-login-err" data-web-login-error ${errMsg ? "" : "hidden"}>${esc(errMsg)}</p>
+        <button type="submit" class="flow-btn flow-btn-primary flow-btn-lg flow-btn-full" data-web-login-submit>${ICONS.lock}<span>${esc(T("login_submit"))}</span></button>
+      </form>
+    </div>`;
+    document.body.appendChild(wrap);
+    const focusEl = prevUser
+      ? wrap.querySelector("[data-web-login-pass]")
+      : wrap.querySelector("[data-web-login-user]");
+    if (focusEl) window.setTimeout(() => focusEl.focus(), 20);
+  }
+
+  async function submitWebLogin(username, password) {
+    const errEl = document.querySelector("[data-web-login-error]");
+    const btn = document.querySelector("[data-web-login-submit]");
+    if (errEl) { errEl.hidden = true; errEl.textContent = ""; }
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = `${ICONS.loader}<span>${esc(T("login_checking"))}</span>`;
+    }
+    try {
+      const res = await fetch("/api/auth", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: String(username || "").trim(), password: String(password || "") }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.authenticated) {
+        if (errEl) {
+          errEl.textContent = data.detail || (S.lang === "ar" ? "بيانات الدخول غير صحيحة." : S.lang === "en" ? "Invalid username or password." : "Username o password non corretti.");
+          errEl.hidden = false;
+        }
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = `${ICONS.lock}<span>${esc(T("login_submit"))}</span>`;
+        }
+        return false;
+      }
+      S.webAuth = { checked: true, authenticated: true, username: String(data.username || username || "").trim() };
+      closeWebLoginModal();
+      renderWebTopbarControls();
+      return true;
+    } catch {
+      if (errEl) {
+        errEl.textContent = S.lang === "ar" ? "تعذر الاتصال بالخادم." : S.lang === "en" ? "Unable to reach server." : "Impossibile contattare il server.";
+        errEl.hidden = false;
+      }
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = `${ICONS.lock}<span>${esc(T("login_submit"))}</span>`;
+      }
+      return false;
+    }
+  }
+
+  async function webLogout() {
+    try {
+      await fetch("/api/auth", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "logout" }),
+      });
+    } catch { /* ignore */ }
+    S.webAuth = { checked: true, authenticated: false, username: "" };
+    renderWebTopbarControls();
+    toast(T("login_logged_out"));
+    showWebLoginModal();
+  }
+
   async function syncWebWorkspaceState() {
     if (!isWebMode() || !FSStore()) return { status: "ready", folderName: "" };
     const ws = FSStore().getWorkspaceState();
@@ -2096,6 +2334,12 @@
         headers["Content-Type"] = "application/json";
       }
       const res = await fetch(url, { ...options, headers, credentials: "same-origin" });
+      if (res.status === 401) {
+        S.webAuth = { checked: true, authenticated: false, username: "" };
+        renderWebTopbarControls();
+        showWebLoginModal();
+        throw await errorFrom(res);
+      }
       if (res.status === 429 && attempt < max429Retries) {
         let waitSec = 3 * (2 ** attempt);
         const hdr = res.headers.get("Retry-After");
@@ -2206,7 +2450,6 @@
       lang: S.lang,
       maxChunkBytes: AudioExtractor().DEFAULT_MAX_CHUNK_BYTES,
       overlapSeconds: AudioExtractor().DEFAULT_OVERLAP_SECONDS,
-      saveToWorkspace: { projectId, mediaId },
       onProgress: (p) => {
         entry.trPhase = "extracting_audio";
         entry.trPct = Math.max(3, Math.round((p.pct || 0) * 0.35));
@@ -2214,37 +2457,38 @@
       },
     });
 
-    if (extracted.playbackBlob && S.projectId === projectId && S.mediaId === mediaId) {
-      setWebReviewBlob(extracted.playbackBlob, `web:${projectId}:${mediaId}`);
-    }
-
     const chunks = extracted.chunks || [];
     if (!chunks.length) {
-      throw new Error(S.lang === "ar" ? "لم يتم العثور على صوت داخل هذا الفيديو." : "Nessuna traccia audio rilevata nel video.");
+      throw new Error(S.lang === "ar" ? "لم يتم العثور على صوت داخل هذا الفيديو." : S.lang === "en" ? "No audio track detected in this video." : "Nessuna traccia audio rilevata nel video.");
     }
 
     const chunkResults = [];
-    for (let i = 0; i < chunks.length; i += 1) {
-      const ch = chunks[i];
-      entry.trPhase = "transcribing";
-      entry.trPct = Math.round(35 + (i / chunks.length) * 58);
-      entry.trEta = T("web_tr_chunk", i + 1, chunks.length);
-      updateBgUi();
+    try {
+      for (let i = 0; i < chunks.length; i += 1) {
+        const ch = chunks[i];
+        entry.trPhase = "transcribing";
+        entry.trPct = Math.round(35 + (i / chunks.length) * 58);
+        entry.trEta = T("web_tr_chunk", i + 1, chunks.length);
+        updateBgUi();
 
-      const fd = new FormData();
-      fd.append("file", ch.blob, ch.filename || `chunk-${i}.m4a`);
-      fd.append("language", "ar");
-      const resp = await webFetchJson("/api/transcribe-chunk", { method: "POST", body: fd });
-      chunkResults.push({
-        startOffset: ch.startOffset,
-        endOffset: ch.endOffset,
-        segments: resp.segments || [],
-        words: resp.words || [],
-        language: resp.language || "ar",
-        duration: resp.duration || ch.duration,
-      });
-      // Release encoded blob reference immediately after chunk upload
-      ch.blob = null;
+        const fd = new FormData();
+        fd.append("file", ch.blob, ch.filename || `chunk-${i}.m4a`);
+        fd.append("language", "ar");
+        const resp = await webFetchJson("/api/transcribe-chunk", { method: "POST", body: fd });
+        chunkResults.push({
+          startOffset: ch.startOffset,
+          endOffset: ch.endOffset,
+          segments: resp.segments || [],
+          words: resp.words || [],
+          language: resp.language || "ar",
+          duration: resp.duration || ch.duration,
+        });
+        // Release temporary 32 kbps Whisper chunk immediately — NEVER saved or reused!
+        ch.blob = null;
+      }
+    } finally {
+      for (const ch of chunks) ch.blob = null;
+      extracted.chunks = [];
     }
 
     entry.trPct = 96;
@@ -2884,6 +3128,12 @@
     share: ico('<path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/>'),
     bookmark: ico('<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>'),
     moreVertical: ico('<circle cx="12" cy="5" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="19" r="1.2" fill="currentColor"/>'),
+    lock: ico('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
+    logOut: ico('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>'),
+    eye: ico('<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>'),
+    eyeOff: ico('<path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/>'),
+    repeat: ico('<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>'),
+    volume2: ico('<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>'),
   };
   const ICO = ICONS;
   const STEP_ICONS = {
@@ -3137,6 +3387,12 @@
     $("flow-survey-back").textContent = T("btn_back");
     $("flow-survey-next").textContent = T("btn_next");
     renderWebReconnectBar();
+    renderWebTopbarControls();
+    if (document.querySelector("[data-web-login-modal]")) {
+      const curErr = document.querySelector("[data-web-login-error]");
+      const msg = curErr && !curErr.hidden ? curErr.textContent : "";
+      showWebLoginModal(msg);
+    }
   }
 
   function applyLanguage() {
@@ -3168,6 +3424,7 @@
 
   function showView(name, { push = false } = {}) {
     CanvasLoop.stop();
+    ShortPreview.stop();
     stopReviewAudio();
     if (name !== "hub") clearHubBlobUrl();
     if (name === "home") {
@@ -3175,6 +3432,7 @@
       clearFfmpegCheck();
       clearMixUrl();
       S.localFile = null;
+      S.shortPreviewClipId = null;
     }
     hideBootLoader();
     S.view = name;
@@ -3362,6 +3620,7 @@
         S.projectId = project.id; S.project = project; S.draftName = project.name;
         const media = (project.source_media || [])[project.source_media.length - 1] || null;
         S.mediaId = media ? media.id : null; S.media = media;
+        S.localFile = await FSStore().getSourceVideoFile(projectId).catch(() => null);
         if (media) preloadReviewAudio(project.id, media.id);
         const [rawSettings, fsRenders, rawShorts] = await Promise.all([
           FSStore().readJson(projectId, "_dati_app/settings.json").catch(() => null),
@@ -3386,6 +3645,7 @@
         S.projectId = project.id; S.project = project; S.draftName = project.name;
         const media = (project.source_media || [])[project.source_media.length - 1] || null;
         S.mediaId = media ? media.id : null; S.media = media;
+        S.localFile = await FSStore().getSourceVideoFile(projectId).catch(() => null);
         if (media) preloadReviewAudio(project.id, media.id);
         const [rawSettings, serverRenders, localRenders, rawShorts] = await Promise.all([
           api(`/api/projects/${projectId}/settings`).catch(() => null),
@@ -3488,10 +3748,16 @@
       : `<p class="flow-muted">${esc(T("hub_renders_empty"))}</p>`;
 
     const shortsHtml = shorts.length
-      ? shorts.map((c) => `<div class="flow-row">
-          <div><strong>${fmtClock(c.start_seconds)} – ${fmtClock(c.end_seconds)}</strong> <span class="flow-muted">${esc(c.title_hook)}</span></div>
-          <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="hub-social" data-id="${c.id}">${ICONS.tag}<span>${esc(T("hub_show_social"))}</span></button>
-        </div>`).join("")
+      ? shorts.map((c) => {
+          const isPrev = S.shortPreviewClipId === c.id;
+          return `<div class="flow-row${isPrev ? " is-active" : ""}">
+            <div><strong>${fmtClock(c.start_seconds)} – ${fmtClock(c.end_seconds)}</strong> <span class="flow-muted">${esc(c.title_hook)}</span></div>
+            <div class="flow-row-actions">
+              <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="preview-short" data-id="${c.id}">${isPrev ? ICONS.square : ICONS.play}<span>${esc(isPrev ? T("sp_close") : T("sp_preview"))}</span></button>
+              <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="hub-social" data-id="${c.id}">${ICONS.tag}<span>${esc(T("hub_show_social"))}</span></button>
+            </div>
+          </div>${isPrev ? shortPreviewPlayerHtml(c) : ""}`;
+        }).join("")
       : `<p class="flow-muted">${esc(T("hub_shorts_empty"))}</p>`;
 
     const backIco = S.lang === "ar" ? ICONS.arrowForward : ICONS.arrowBack;
@@ -3522,6 +3788,7 @@
           <div class="flow-panel"><h3 class="flow-lbl-with-icon">${ICONS.sparkles}<span>${esc(T("hub_shorts_title"))}</span></h3>${shortsHtml}</div>
         </div>
       </div>`;
+    ShortPreview.mount();
   }
 
   /* ---------- Social Pack & YouTube Tags ---------- */
@@ -3819,8 +4086,9 @@
     clearFfmpegCheck();
     clearRenderResult();
     clearMixUrl();
+    ShortPreview.stop();
     stopReviewAudio();
-    S.activeClip = null; S.step4Mode = "style"; S.textSearch = ""; S.textSaveState = "saved";
+    S.activeClip = null; S.shortPreviewClipId = null; S.step4Mode = "style"; S.textSearch = ""; S.textSaveState = "saved";
     S.social = null; S.renderJob = null; S.jobUi = {}; S.uploadUi = null;
   }
   async function loadTracks() {
@@ -3869,6 +4137,7 @@
     if (S.step === 4) {
       host.innerHTML = step4LeftColumnHtml();
       if (S.step4Mode === "texts") syncReviewPlayButtons();
+      else observeLazyFontCards();
     } else if (S.step === 5) {
       host.innerHTML = step5LeftColumnHtml();
     } else if (S.step === 7) {
@@ -3883,6 +4152,7 @@
 
   function renderSurvey() {
     CanvasLoop.stop();
+    ShortPreview.stop();
     $("flow-survey-label").textContent = T("step_of", S.step);
     $("flow-survey-bar").style.width = `${(S.step / 7) * 100}%`;
     $("flow-survey-dots").innerHTML = [1, 2, 3, 4, 5, 6, 7].map((n) => {
@@ -3906,9 +4176,12 @@
     refreshUploadUi();
     updateBgUi();
     mountLiveStageIfPresent();
+    if (S.step === 2) {
+      ShortPreview.mount();
+    }
     if (S.step === 4) {
-      preloadAllFontsForCards();
       if (S.step4Mode === "texts") syncReviewPlayButtons();
+      else observeLazyFontCards();
     }
   }
 
@@ -4271,8 +4544,31 @@
       stageVideo.playsInline = true;
       stageVideo.preload = "auto";
       stageVideo.crossOrigin = "same-origin";
-      stageVideo.addEventListener("play", () => { stopReviewAudio(); syncStagePlayBtn(); CanvasLoop.markDirty(); });
-      stageVideo.addEventListener("pause", () => { syncStagePlayBtn(); CanvasLoop.markDirty(); });
+      stageVideo.addEventListener("play", () => {
+        const el = reviewAudioEl();
+        if (el && !el.paused) { try { el.pause(); } catch { /* ignore */ } }
+        ShortPreview.stop();
+        syncStagePlayBtn();
+        CanvasLoop.markDirty();
+      });
+      stageVideo.addEventListener("pause", () => {
+        if (S.reviewSegId) {
+          S.reviewSegId = null;
+          S.reviewSegEnd = null;
+          syncReviewPlayButtons();
+        }
+        syncStagePlayBtn();
+        CanvasLoop.markDirty();
+      });
+      stageVideo.addEventListener("timeupdate", () => {
+        if (S.reviewSegId && S.reviewSegEnd != null && !stageVideo.paused && stageVideo.currentTime >= S.reviewSegEnd) {
+          try { stageVideo.pause(); } catch { /* ignore */ }
+          S.reviewSegId = null;
+          S.reviewSegEnd = null;
+          syncReviewPlayButtons();
+          syncStagePlayBtn();
+        }
+      });
       stageVideo.addEventListener("loadedmetadata", () => {
         applySmartInitialStageSeek();
         if (S.view === "survey" && S.step === 7) patchStepControls();
@@ -4361,7 +4657,14 @@
         }
         const { lo, hi, dur } = trimWindow();
         let cur = stageVideo && Number.isFinite(stageVideo.currentTime) ? stageVideo.currentTime : lo;
-        if (stageVideo && !stageVideo.paused && cur >= hi) {
+        // Frame-accurate auto-stop when playing a Text Review timestamp segment directly on <video>
+        if (S.reviewSegId && S.reviewSegEnd != null && stageVideo && !stageVideo.paused && cur >= S.reviewSegEnd) {
+          try { stageVideo.pause(); } catch { /* ignore */ }
+          S.reviewSegId = null;
+          S.reviewSegEnd = null;
+          syncReviewPlayButtons();
+          syncStagePlayBtn();
+        } else if (stageVideo && !stageVideo.paused && cur >= hi) {
           stageVideo.currentTime = lo;
           cur = lo;
         }
@@ -4614,6 +4917,195 @@
     }
   }
 
+  /* --- Integrated AI Short Video + Original Audio Preview Player ([start, end]) --- */
+  const ShortPreview = {
+    videoEl: null,
+    clip: null,
+    listeners: [],
+    scrubbing: false,
+    resolveSourceUrl() {
+      if (isWebMode()) {
+        if (!S.localFile) return "";
+        const key = `web-file:${S.projectId}:${S.mediaId}:${S.localFile.name}:${S.localFile.size}:${S.localFile.lastModified}`;
+        if (stageSrc !== key || !S.webStageObjectUrl) {
+          if (S.webStageObjectUrl) {
+            try { URL.revokeObjectURL(S.webStageObjectUrl); } catch { /* ignore */ }
+          }
+          S.webStageObjectUrl = URL.createObjectURL(S.localFile);
+          stageSrc = key;
+        }
+        return S.webStageObjectUrl;
+      }
+      if (!S.projectId || !S.mediaId) return "";
+      return `/api/projects/${S.projectId}/source-media/${S.mediaId}/stream`;
+    },
+    stop() {
+      if (this.videoEl) {
+        try { this.videoEl.pause(); } catch { /* ignore */ }
+        for (const [ev, fn] of this.listeners) {
+          try { this.videoEl.removeEventListener(ev, fn); } catch { /* ignore */ }
+        }
+      }
+      this.listeners = [];
+      this.videoEl = null;
+      this.clip = null;
+      this.scrubbing = false;
+    },
+    syncUi() {
+      const v = this.videoEl;
+      const c = this.clip;
+      if (!v || !c) return;
+      const start = Math.max(0, Number(c.start_seconds) || 0);
+      const end = Math.max(start + 0.5, Number(c.end_seconds) || (start + 30));
+      const dur = Math.max(0.5, end - start);
+      const cur = Number.isFinite(v.currentTime) ? v.currentTime : start;
+      const rel = Math.max(0, Math.min(dur, cur - start));
+      const pct = Math.max(0, Math.min(100, (rel / dur) * 100));
+      const fill = document.querySelector("[data-sp-fill]");
+      const time = document.querySelector("[data-sp-time]");
+      const playBtn = document.querySelector("[data-sp-play-btn]");
+      const muteBtn = document.querySelector("[data-sp-mute-btn]");
+      const loopBtn = document.querySelector("[data-sp-loop-btn]");
+      if (fill) fill.style.width = `${pct.toFixed(2)}%`;
+      if (time) time.textContent = `${fmtClock(rel)} / ${fmtClock(dur)}`;
+      if (playBtn) {
+        playBtn.innerHTML = v.paused ? `${ICONS.play}` : `${ICONS.pause}`;
+        playBtn.setAttribute("aria-label", v.paused ? T("player_play") : T("player_pause"));
+      }
+      if (muteBtn) {
+        muteBtn.innerHTML = v.muted || v.volume === 0 ? ICONS.volumeX : ICONS.volume2;
+        muteBtn.title = v.muted ? T("sp_unmute") : T("sp_mute");
+      }
+      if (loopBtn) {
+        loopBtn.classList.toggle("is-active", Boolean(S.shortPreviewLoop));
+      }
+    },
+    mount() {
+      this.stop();
+      const v = document.querySelector("[data-short-preview-video]");
+      if (!v) return;
+      const clipId = v.dataset.clipId;
+      const list = S.view === "hub" && S.hub ? (S.hub.shorts || []) : (S.shorts || []);
+      const clip = list.find((c) => String(c.id) === String(clipId));
+      if (!clip) return;
+      const srcUrl = this.resolveSourceUrl();
+      if (!srcUrl) return;
+
+      this.videoEl = v;
+      this.clip = clip;
+      const start = Math.max(0, Number(clip.start_seconds) || 0);
+      const end = Math.max(start + 0.5, Number(clip.end_seconds) || (start + 30));
+
+      v.muted = Boolean(S.shortPreviewMuted);
+      v.volume = Number.isFinite(S.shortPreviewVol) ? S.shortPreviewVol : 1;
+
+      const onMeta = () => {
+        try { v.currentTime = start; } catch { /* ignore */ }
+        this.syncUi();
+      };
+      const onTime = () => {
+        if (!v.paused && v.currentTime >= end) {
+          if (S.shortPreviewLoop) {
+            try { v.currentTime = start; } catch { /* ignore */ }
+          } else {
+            try { v.pause(); v.currentTime = end; } catch { /* ignore */ }
+          }
+        }
+        this.syncUi();
+      };
+      const onState = () => this.syncUi();
+
+      const pairs = [
+        ["loadedmetadata", onMeta],
+        ["timeupdate", onTime],
+        ["play", onState],
+        ["pause", onState],
+        ["volumechange", onState],
+      ];
+      for (const [ev, fn] of pairs) {
+        v.addEventListener(ev, fn);
+        this.listeners.push([ev, fn]);
+      }
+      if (v.getAttribute("src") !== srcUrl) {
+        v.src = srcUrl;
+        v.load();
+      } else if (v.readyState >= 1) {
+        onMeta();
+      }
+      this.syncUi();
+    },
+    togglePlay() {
+      const v = this.videoEl;
+      const c = this.clip;
+      if (!v || !c) return;
+      const start = Math.max(0, Number(c.start_seconds) || 0);
+      const end = Math.max(start + 0.5, Number(c.end_seconds) || (start + 30));
+      if (v.paused) {
+        if (stageVideo && !stageVideo.paused) { try { stageVideo.pause(); } catch { /* ignore */ } }
+        if (v.currentTime < start || v.currentTime >= end - 0.05) {
+          try { v.currentTime = start; } catch { /* ignore */ }
+        }
+        v.play().catch(() => {});
+      } else {
+        v.pause();
+      }
+      this.syncUi();
+    },
+    seekFraction(frac) {
+      const v = this.videoEl;
+      const c = this.clip;
+      if (!v || !c) return;
+      const start = Math.max(0, Number(c.start_seconds) || 0);
+      const end = Math.max(start + 0.5, Number(c.end_seconds) || (start + 30));
+      const clamped = Math.max(0, Math.min(1, Number(frac) || 0));
+      try { v.currentTime = start + clamped * (end - start); } catch { /* ignore */ }
+      this.syncUi();
+    },
+  };
+
+  function shortPreviewPlayerHtml(clip) {
+    if (!clip) return "";
+    const start = Math.max(0, Number(clip.start_seconds) || 0);
+    const end = Math.max(start + 0.5, Number(clip.end_seconds) || (start + 30));
+    const dur = Math.max(0.5, end - start);
+    const hasSrc = Boolean(ShortPreview.resolveSourceUrl());
+    if (!hasSrc) {
+      return `<div class="flow-short-player">
+        <div class="flow-sp-head">
+          <strong>${fmtClock(start)} – ${fmtClock(end)} · ${esc(clip.title_hook || "")}</strong>
+          <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="sp-close">${esc(T("sp_close"))}</button>
+        </div>
+        <p class="flow-muted" style="margin:0">${esc(T("sp_no_video"))}</p>
+        ${isWebMode() ? `<button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="web-reselect-video">${ICONS.upload}<span>${esc(T("web_reselect_video"))}</span></button>` : ""}
+      </div>`;
+    }
+    return `<div class="flow-short-player" data-short-player-box>
+      <div class="flow-sp-head">
+        <strong>${fmtClock(start)} – ${fmtClock(end)} · ${esc(clip.title_hook || "")}</strong>
+        <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="sp-close">${esc(T("sp_close"))}</button>
+      </div>
+      <div class="flow-sp-video-wrap">
+        <video class="flow-sp-video" data-short-preview-video data-clip-id="${esc(clip.id)}" playsinline preload="metadata"></video>
+      </div>
+      <div class="flow-sp-controls">
+        <div class="flow-sp-scrub" data-sp-scrub role="slider" tabindex="0" aria-label="Short preview timeline">
+          <div class="flow-sp-track"><div class="flow-sp-fill" data-sp-fill></div></div>
+        </div>
+        <div class="flow-sp-row">
+          <div class="flow-sp-group">
+            <button type="button" class="flow-sp-btn" data-action="sp-play" data-sp-play-btn aria-label="${esc(T("player_play"))}">${ICONS.play}</button>
+            <span class="flow-sp-time" data-sp-time>00:00 / ${fmtClock(dur)}</span>
+          </div>
+          <div class="flow-sp-group">
+            <button type="button" class="flow-sp-btn${S.shortPreviewLoop ? " is-active" : ""}" data-action="sp-loop" data-sp-loop-btn>${ICONS.repeat}<span>${esc(T("sp_loop"))}</span></button>
+            <button type="button" class="flow-sp-btn" data-action="sp-mute" data-sp-mute-btn aria-label="${esc(S.shortPreviewMuted ? T("sp_unmute") : T("sp_mute"))}">${S.shortPreviewMuted ? ICONS.volumeX : ICONS.volume2}</button>
+            <input type="range" class="flow-sp-vol" data-sp-vol min="0" max="1" step="0.05" value="${S.shortPreviewMuted ? 0 : S.shortPreviewVol}" aria-label="Volume">
+          </div>
+        </div>
+      </div>
+    </div>`;
+  }
+
   /* --- Step 2: Full Video or AI Short / Manual Trim --- */
   function step2Mode() {
     const st = S.settings;
@@ -4622,16 +5114,21 @@
     if (mode === "short") {
       const durs = [30, 45, 60, 90].map((d) => `<button type="button" class="flow-pill${S.shortDuration === d ? " is-active" : ""}" data-action="short-dur" data-value="${d}">${d} ${T("sec_short")}</button>`).join("");
       const list = S.shorts.length
-        ? S.shorts.map((c) => `<div class="flow-row${S.activeClip && S.activeClip.id === c.id ? " is-active" : ""}">
-            <button type="button" class="flow-pickrow" data-action="use-short" data-id="${c.id}">
-              <strong>${fmtClock(c.start_seconds)} – ${fmtClock(c.end_seconds)}</strong>
-              <span class="flow-muted"> · ${esc(c.title_hook)}</span>
-            </button>
-            <div class="flow-row-actions">
-              <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="use-short" data-id="${c.id}">${esc(S.activeClip && S.activeClip.id === c.id ? T("s2_selected") : T("s2_use_short"))}</button>
-              <button type="button" class="flow-btn flow-btn-danger flow-btn-sm" data-action="delete-short" data-id="${c.id}">${esc(T("btn_delete"))}</button>
-            </div>
-          </div>`).join("")
+        ? S.shorts.map((c) => {
+            const isSel = S.activeClip && S.activeClip.id === c.id;
+            const isPrev = S.shortPreviewClipId === c.id;
+            return `<div class="flow-row${isSel ? " is-active" : ""}">
+              <button type="button" class="flow-pickrow" data-action="use-short" data-id="${c.id}">
+                <strong>${fmtClock(c.start_seconds)} – ${fmtClock(c.end_seconds)}</strong>
+                <span class="flow-muted"> · ${esc(c.title_hook)}</span>
+              </button>
+              <div class="flow-row-actions">
+                <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="preview-short" data-id="${c.id}">${isPrev ? ICONS.square : ICONS.play}<span>${esc(isPrev ? T("sp_close") : T("sp_preview"))}</span></button>
+                <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="use-short" data-id="${c.id}">${esc(isSel ? T("s2_selected") : T("s2_use_short"))}</button>
+                <button type="button" class="flow-btn flow-btn-danger flow-btn-sm" data-action="delete-short" data-id="${c.id}">${esc(T("btn_delete"))}</button>
+              </div>
+            </div>${isPrev ? shortPreviewPlayerHtml(c) : ""}`;
+          }).join("")
         : `<p class="flow-muted">${esc(T("s2_shorts_empty"))}</p>`;
       detail = `<div class="flow-panel">
         <div class="flow-field"><span>${esc(T("s2_short_dur_q"))}</span><div class="flow-pills">${durs}</div></div>
@@ -4707,6 +5204,7 @@
         await FSStore().writeJson(S.projectId, "_dati_app/shorts_history.json", updatedHistory);
         await loadShorts();
         applyClip(storedClip);
+        S.shortPreviewClipId = storedClip.id;
         setJob("short", null);
         toast(T("toast_short_found"), true);
         S.busy = null; renderSurvey();
@@ -4721,7 +5219,10 @@
         setJob("short", { pct: 40 + (j.progress || 0) * 0.6, label: T("s2_searching"), meta: fmtRemaining(j) });
       }, 650);
       await loadShorts();
-      if (done.clip) applyClip(done.clip);
+      if (done.clip) {
+        applyClip(done.clip);
+        S.shortPreviewClipId = done.clip.id;
+      }
       setJob("short", null);
       toast(T("toast_short_found"), true);
     } catch (err) {
@@ -4848,15 +5349,34 @@
       ];
       const bgCards = boxDefs.map(([v, l, mini]) => `<button type="button" class="flow-opt flow-opt-compact${bm === v ? " is-active" : ""}" data-pick-path="subtitle_style.box_mode" data-pick-value="${v}" data-pick-type="str">${mini}<strong>${esc(l)}</strong></button>`).join("");
 
-      const fontCards = families.map((fam) => {
+      const fontMetaMap = new Map();
+      for (const item of S.fontFiles) {
+        if (!item || !item.family) continue;
+        if (!fontMetaMap.has(item.family)) {
+          fontMetaMap.set(item.family, {
+            family: item.family,
+            name: item.name || item.family,
+            category: item.category || "bilingual",
+          });
+        }
+      }
+      if (!fontMetaMap.size) {
+        const fallbackFam = st.font_family || "Cairo";
+        fontMetaMap.set(fallbackFam, { family: fallbackFam, name: fallbackFam, category: "bilingual" });
+      }
+      const fontCards = [...fontMetaMap.values()].map((meta) => {
+        const fam = meta.family;
         const active = fam === st.font_family;
         const safeFam = esc(fam);
-        return `<button type="button" class="flow-font-card${active ? " is-active" : ""}" data-pick-path="subtitle_style.font_family" data-pick-value="${safeFam}" data-pick-type="str">
+        const safeName = esc(meta.name || fam);
+        const catKey = meta.category === "latin" ? "font_cat_latin" : meta.category === "arabic" ? "font_cat_arabic" : "font_cat_bilingual";
+        const sampleText = meta.category === "latin" ? "Ciao • Hello" : T("s4_font_sample");
+        return `<button type="button" class="flow-font-card${active ? " is-active" : ""}" data-font-family="${safeFam}" data-pick-path="subtitle_style.font_family" data-pick-value="${safeFam}" data-pick-type="str">
           <div class="flow-font-card-top">
-            <span class="flow-font-badge">Aa / أب</span>
+            <span class="flow-font-cat-pill">${esc(T(catKey))}</span>
           </div>
-          <div class="flow-font-sample" style="font-family:'${safeFam}','Cairo',sans-serif">${esc(T("s4_font_sample"))}</div>
-          <span class="flow-font-name">${safeFam}</span>
+          <div class="flow-font-sample" style="font-family:'${safeFam}','Cairo',sans-serif">${esc(sampleText)}</div>
+          <span class="flow-font-name">${safeName}</span>
         </button>`;
       }).join("");
 
@@ -4926,7 +5446,7 @@
               <span>${esc(T("s4_upload_font"))}</span>
             </button>
           </div>
-          <input type="file" data-file-font accept=".ttf,.otf" hidden>
+          <input type="file" data-file-font accept=".ttf,.otf,.woff2" hidden>
         </div>
 
         <!-- Card 3: Size, Fixed Title Size, Words, Position, Bold & Punctuation -->
@@ -5419,17 +5939,6 @@
         </div>`
       : "";
 
-    const curQuality = st.quality_preset || "high";
-    const qualityCards = [
-      ["preview", "feather", T("s7_q_preview")],
-      ["balanced", "gauge", T("s7_q_balanced")],
-      ["high", "gem", T("s7_q_high")],
-    ].map(([q, ic, lbl]) => `<button type="button" class="flow-quality-btn${curQuality === q ? " is-active" : ""}" data-pick-path="quality_preset" data-pick-value="${q}" data-pick-type="str">
-      ${iconBadge(ic, { indigo: curQuality === q, small: true })}
-      <strong>${esc(lbl)}</strong>
-      <span class="flow-quality-est">${esc(T("s7_est_size", estimateClipSizeMb(q)))}</span>
-    </button>`).join("");
-
     const brSupported = Boolean(S.browserCaps && S.browserCaps.supported);
     const engineChoice = brSupported && runtimeFeatures().server_render
       ? `<div class="flow-panel">
@@ -5480,12 +5989,9 @@
       </div>` : ""}
       ${bgFillPanel}
       <div class="flow-panel">
-        <div class="flow-field" style="margin-bottom:0">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-            <span class="flow-lbl-with-icon">${ICONS.gem}<span>${esc(T("s7_quality_label"))}</span></span>
-            <span class="flow-badge-ready">${ICONS.gem}<span>${esc(T("s7_hq_badge"))}</span></span>
-          </div>
-          <div class="flow-quality-grid">${qualityCards}</div>
+        <div class="flow-hq-summary">
+          <span class="flow-badge-ready">${ICONS.gem}<span>${esc(T("s7_hq_badge"))}</span></span>
+          <span class="flow-hq-meta"><span>${esc(T("s7_hq_sub"))}</span> · <b>${esc(T("s7_est_size", estimateClipSizeMb("high")))}</b></span>
         </div>
       </div>
       ${engineChoice}
@@ -5616,14 +6122,8 @@
       }
       S.localFile = sourceFile;
 
-      let audioBlob = null;
-      if (AudioExtractor()) {
-        audioBlob = await AudioExtractor().readPlaybackAudioFromWorkspace(S.projectId, S.mediaId, { filename: "review.m4a" }).catch(() => null);
-        if (!audioBlob) {
-          audioBlob = await AudioExtractor().readPlaybackAudioFromWorkspace(S.projectId, S.mediaId, { filename: "review.wav" }).catch(() => null);
-        }
-      }
-
+      // NEVER pass Whisper 32 kbps compressed audio to MP4 export!
+      // BrowserRenderer extracts/passthroughs original uncompressed audio directly from sourceFile.
       let musicBlob = null;
       if (music.enabled && music.track_id) {
         const tr = S.tracks.find((x) => x.id === music.track_id);
@@ -5640,7 +6140,6 @@
 
       renderOpts = {
         sourceFile,
-        audioBlob,
         musicBlob,
         writableStream: streamSpec ? streamSpec.writable : null,
         outputFilename: streamSpec ? streamSpec.filename : targetFilename,
@@ -5648,7 +6147,7 @@
         cropPosition: st.crop_position,
         cropOffsetPercent: st.crop_offset_percent,
         backgroundFillMode: st.background_fill_mode === "black" ? "black" : "blur",
-        qualityPreset: st.quality_preset || "high",
+        qualityPreset: "high",
         styleOptions: st.subtitle_style,
         titleOverlay: title.enabled && String(title.text).trim() ? { ...title, text: String(title.text).trim() } : null,
         backgroundMusic: music.enabled && music.track_id ? music : null,
@@ -5668,7 +6167,7 @@
         cropPosition: st.crop_position,
         cropOffsetPercent: st.crop_offset_percent,
         backgroundFillMode: st.background_fill_mode === "black" ? "black" : "blur",
-        qualityPreset: st.quality_preset || "high",
+        qualityPreset: "high",
         styleOptions: st.subtitle_style,
         titleOverlay: title.enabled && String(title.text).trim() ? { ...title, text: String(title.text).trim() } : null,
         backgroundMusic: music.enabled && music.track_id ? music : null,
@@ -5702,7 +6201,7 @@
         await FSStore().saveRenderManifest(S.projectId, streamSpec.filename, {
           aspect_ratio: st.aspect_ratio || "9:16",
           output_mode: st.output_mode || "full",
-          quality_preset: st.quality_preset || "balanced",
+          quality_preset: "high",
           size_bytes: out.sizeBytes || 0,
           duration_seconds: out.durationSeconds || 0,
         }).catch(() => {});
@@ -5747,7 +6246,7 @@
         fd.append("file", out.blob, out.filename || "clipflow-video.mp4");
         fd.append("aspect_ratio", st.aspect_ratio || "9:16");
         fd.append("output_mode", st.output_mode || "full");
-        fd.append("quality_preset", st.quality_preset || "balanced");
+        fd.append("quality_preset", "high");
         if (S.mediaId) fd.append("source_media_id", S.mediaId);
         if (trimStart != null) fd.append("trim_start_seconds", String(trimStart));
         if (trimEnd != null) fd.append("trim_end_seconds", String(trimEnd));
@@ -6164,7 +6663,8 @@
           const file = await fh.getFile();
           S.localFile = file;
           stageSrc = "";
-          renderSurvey();
+          if (S.view === "hub") renderHub();
+          else renderSurvey();
           return;
         }
       } catch (err) {
@@ -6177,7 +6677,8 @@
         if (inp.files && inp.files[0]) {
           S.localFile = inp.files[0];
           stageSrc = "";
-          renderSurvey();
+          if (S.view === "hub") renderHub();
+          else renderSurvey();
         }
       };
       inp.click();
@@ -6217,8 +6718,56 @@
     "short-dur": (el) => { S.shortDuration = Number(el.dataset.value); renderSurvey(); },
     "find-short": () => findShort(),
     "use-short": (el) => { const c = S.shorts.find((x) => x.id === el.dataset.id); if (c) { applyClip(c); renderSurvey(); } },
+    "web-logout": () => webLogout(),
+    "toggle-login-pass": (el) => {
+      const inp = document.querySelector("[data-web-login-pass]");
+      if (!inp) return;
+      const show = inp.type === "password";
+      inp.type = show ? "text" : "password";
+      el.innerHTML = show ? ICONS.eyeOff : ICONS.eye;
+      const lbl = show ? T("login_hide_pass") : T("login_show_pass");
+      el.setAttribute("aria-label", lbl);
+      el.title = lbl;
+    },
+    "preview-short": (el) => {
+      const id = el.dataset.id;
+      const same = S.shortPreviewClipId === id;
+      ShortPreview.stop();
+      S.shortPreviewClipId = same ? null : id;
+      if (S.view === "hub") renderHub();
+      else renderSurvey();
+    },
+    "sp-close": () => {
+      ShortPreview.stop();
+      S.shortPreviewClipId = null;
+      if (S.view === "hub") renderHub();
+      else renderSurvey();
+    },
+    "sp-play": () => ShortPreview.togglePlay(),
+    "sp-loop": () => {
+      S.shortPreviewLoop = !S.shortPreviewLoop;
+      ShortPreview.syncUi();
+    },
+    "sp-mute": () => {
+      const v = ShortPreview.videoEl;
+      S.shortPreviewMuted = !S.shortPreviewMuted;
+      if (v) {
+        v.muted = S.shortPreviewMuted;
+        if (!S.shortPreviewMuted && v.volume === 0) {
+          v.volume = 0.85;
+          S.shortPreviewVol = 0.85;
+        }
+      }
+      const volEl = document.querySelector("[data-sp-vol]");
+      if (volEl) volEl.value = String(S.shortPreviewMuted ? 0 : S.shortPreviewVol);
+      ShortPreview.syncUi();
+    },
     "delete-short": async (el) => {
       try {
+        if (S.shortPreviewClipId === el.dataset.id) {
+          ShortPreview.stop();
+          S.shortPreviewClipId = null;
+        }
         if (isWebMode() && FSStore()) {
           const all = (await FSStore().readJson(S.projectId, "_dati_app/shorts_history.json").catch(() => [])) || [];
           const kept = all.filter((c) => String(c.id) !== String(el.dataset.id));
@@ -6405,7 +6954,7 @@
     "stage-skip": (el) => skipStageBy(Number(el.dataset.delta || 0)),
     "stage-play": () => {
       if (!stageVideo) return;
-      stopReviewAudio();
+      stopReviewAudio({ pauseVideo: false });
       clearFfmpegOverlayDom();
       if (stageVideo.paused) {
         const { lo, hi } = trimWindow();
@@ -6486,8 +7035,37 @@
       }
     });
 
-    // Smooth custom LTR seek bar pointer scrubbing + hover tooltip
+    // Username + Password Login form submission (Enter or button click)
+    document.addEventListener("submit", (ev) => {
+      const form = ev.target && ev.target.closest ? ev.target.closest("[data-web-login-form]") : null;
+      if (!form) return;
+      ev.preventDefault();
+      const userEl = form.querySelector("[data-web-login-user]");
+      const passEl = form.querySelector("[data-web-login-pass]");
+      submitWebLogin(userEl ? userEl.value : "", passEl ? passEl.value : "");
+    });
+
+    // Lazy on-demand font loading when hovering or focusing any font card
+    document.addEventListener("pointerenter", (ev) => {
+      const card = ev.target && ev.target.closest ? ev.target.closest(".flow-font-card[data-font-family]") : null;
+      if (card && card.dataset.fontFamily) loadFontFamilyLazy(card.dataset.fontFamily);
+    }, true);
+    document.addEventListener("focusin", (ev) => {
+      const card = ev.target && ev.target.closest ? ev.target.closest(".flow-font-card[data-font-family]") : null;
+      if (card && card.dataset.fontFamily) loadFontFamilyLazy(card.dataset.fontFamily);
+    });
+
+    // Smooth custom LTR seek bar pointer scrubbing + Short preview scrub + hover tooltip
     document.addEventListener("pointerdown", (ev) => {
+      const spWrap = ev.target.closest("[data-sp-scrub]");
+      if (spWrap) {
+        ev.preventDefault();
+        ShortPreview.scrubbing = true;
+        if (spWrap.setPointerCapture) spWrap.setPointerCapture(ev.pointerId);
+        const rect = spWrap.getBoundingClientRect();
+        ShortPreview.seekFraction((ev.clientX - rect.left) / Math.max(1, rect.width));
+        return;
+      }
       const wrap = ev.target.closest("[data-seek-wrap]");
       if (!wrap) return;
       ev.preventDefault();
@@ -6500,6 +7078,14 @@
       if (tip) { tip.hidden = false; tip.style.left = `${(pos.frac * 100).toFixed(2)}%`; tip.textContent = fmtClock(pos.rel); }
     });
     document.addEventListener("pointermove", (ev) => {
+      if (ShortPreview.scrubbing) {
+        const spWrap = document.querySelector("[data-sp-scrub]");
+        if (spWrap) {
+          const rect = spWrap.getBoundingClientRect();
+          ShortPreview.seekFraction((ev.clientX - rect.left) / Math.max(1, rect.width));
+        }
+        return;
+      }
       const wrap = ev.target.closest("[data-seek-wrap]") || (isScrubbing ? document.querySelector("[data-seek-wrap]") : null);
       if (!wrap) return;
       const pos = seekPositionFromPointer(wrap, ev.clientX);
@@ -6508,6 +7094,9 @@
       if (isScrubbing) seekStageTo(pos.abs, { play: false });
     });
     document.addEventListener("pointerup", () => {
+      if (ShortPreview.scrubbing) {
+        ShortPreview.scrubbing = false;
+      }
       if (!isScrubbing) return;
       isScrubbing = false;
       const wrap = document.querySelector("[data-seek-wrap]");
@@ -6584,6 +7173,15 @@
       } else if (el.matches("[data-text-search]")) {
         S.textSearch = el.value;
         filterTextCardsInPlace();
+      } else if (el.matches("[data-sp-vol]")) {
+        const vol = Math.max(0, Math.min(1, Number(el.value) || 0));
+        S.shortPreviewVol = vol;
+        S.shortPreviewMuted = vol === 0;
+        if (ShortPreview.videoEl) {
+          ShortPreview.videoEl.volume = vol;
+          ShortPreview.videoEl.muted = vol === 0;
+        }
+        ShortPreview.syncUi();
       } else if (el.matches("[data-seg-id]")) {
         const seg = S.textsDoc && S.textsDoc.segments.find((x) => x.id === el.dataset.segId);
         if (seg) {
@@ -6704,6 +7302,9 @@
       await FSStore().restoreWorkspaceHandle().catch(() => null);
       await syncWebWorkspaceState();
     }
+    if (web && runtimeFeatures().login_auth) {
+      await checkWebAuthStatus();
+    }
     await loadPreferencesFromDisk();
     applyTheme(S.theme, { persist: false });
     applyStaticLabels();
@@ -6711,6 +7312,10 @@
     detectBrowserRenderCapability();
     await restoreFromUrlOrSession();
     renderWebReconnectBar();
+    renderWebTopbarControls();
+    if (web && runtimeFeatures().login_auth && !S.webAuth.authenticated) {
+      showWebLoginModal();
+    }
     S.booted = true;
     saveNavState({ push: false });
   }

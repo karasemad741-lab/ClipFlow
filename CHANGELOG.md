@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026-12-23 (`web-vercel` — Login Username+Password 30gg, Fix Critico Audio Non Compresso + Video Live in Revisione, Export Sempre Max Qualità, Preview Player AI Shorts, 12 Font OFL Lazy & Dark Mode Edit Text)
+
+- **1. Login con Username e Password personalizzati (`api/_auth.py`, `api/auth.py`, `api/runtime_info.py`, `runtime_adapter.js`, `studio_flow.js`, `style.css`):**
+  - Riattivata l'autenticazione stateless su Vercel tramite `CLIPFLOW_USERNAME`, `CLIPFLOW_PASSWORD` e `SESSION_SECRET` (`hmac.compare_digest` in tempo costante, HTTP `503` se una delle 3 variabili manca), cookie `clipflow_session` firmato HMAC-SHA256 con scadenza **30 giorni** (`HttpOnly; Secure; SameSite=Lax; Path=/`, `CLIPFLOW_ALLOW_INSECURE_COOKIE=1` solo per test HTTP locali).
+  - Protetti con `require_auth` (`401` + Same-Origin `403`) tutti gli endpoint AI (`transcribe_chunk`, `translate_batch`, `find_short`); `GET /api/runtime-info` restituisce `{ mode: "web-vercel", features: { youtube: false, server_render: false, open_folder: false, login_auth: true } }` (zero YouTube in `web-vercel`).
+  - Aggiunta schermata modale di login minimal (Light & Dark Mode, `AR | IT | EN`) con Username, Password, toggle mostra/nascondi occhio, invio con `Enter`, errori chiari e pulsante discreto Logout in topbar.
+- **2. Fix Critico Audio — Zero Compressione nei Timestamp e nell'Export MP4 + Video in Movimento (`browser_audio_extractor.js`, `browser_renderer.js`, `studio_flow.js`):**
+  - Isolati i chunk AAC mono 32 kbps di `browser_audio_extractor.js` **esclusivamente** per Groq Whisper (`playbackBlob: null`, `whisperOnly: true`, memoria rilasciata subito e mai salvati in `_dati_app/audio/`).
+  - **Revisione Testi:** cliccando `▶` su una frase/timestamp riproduce direttamente il `<video>` del file sorgente originale (`sourceFile` ObjectURL) a qualità audio nativa con anteprima video e sottotitoli in movimento, fermandosi automaticamente a `segment.end`.
+  - **Export MP4 (`browser_renderer.js`):** rimosso ogni uso di `audioBlob` Whisper; `demuxMp4FileInChunks` estrae video + traccia audio originale in un unico passaggio chunked `file.slice`; applica **passthrough AAC diretto** (copia bit-esatta zero ricompressione) quando non c'è musica/ducking e il sorgente è AAC, oppure decodifica WebCodecs `AudioDecoder` dei sample originali + mix/ducking + ricodifica stereo 48 kHz a **`256 kbps`** (fallback `192 kbps`).
+- **3. Rimozione Selettore Qualità (Export Sempre Bloccato alla Massima Qualità) (`studio_flow.js`, `browser_renderer.js`, `style.css`):**
+  - Eliminata la griglia di scelta qualità al Passo 7; export sempre bloccato a risoluzione nativa `1080p`, `imageSmoothingQuality = "high"`, `>= 16 Mbps` @30fps / `>= 24 Mbps` @60fps, H.264 High Profile + `prefer-hardware` e audio originale/256k stereo, mostrando solo un badge fisso informativo (`.flow-hq-summary`).
+- **4. Player Integrato Video + Audio Originale per AI Shorts (`studio_flow.js`, `style.css`):**
+  - Aggiunto player inline `ShortPreview` sia sul risultato AI Short e lista al Passo 2 sia nella Scheda Progetto: riproduce il `sourceFile` originale strettamente in `[start_seconds, end_seconds]` con audio non compresso, Play/Pausa, barra di avanzamento relativa (`00:00 / 00:42`), Loop ON/OFF, Volume/Muto e cleanup completo dei listener al cambio vista.
+- **5. Pacchetto 12 Font OFL Statici + Caricamento Lazy On-Demand + Upload `.ttf`/`.otf`/`.woff2` (`fonts/`, `scripts/build_vercel_public.py`, `fs_workspace_store.js`, `studio_flow.js`):**
+  - Aggiunti 10 font OFL statici verificati in `fonts/` (`Tajawal-Bold`, `Almarai-ExtraBold`, `Alexandria-Bold`, `IBMPlexSansArabic-Bold`, `ReadexPro-Bold`, `Rubik-Bold`, `Montserrat-ExtraBold`, `Poppins-Bold`, `BebasNeue-Regular`, `Anton-Regular`) accanto a `Cairo-Regular` e `Cairo-Bold`.
+  - Aggiornato `scripts/build_vercel_public.py` (100% stdlib) per generare `public/api/fonts/index.json` con `{ filename, name, family, bold, category }` (`bilingual`/`latin`).
+  - Caricamento `FontFace` lazy on-demand tramite `IntersectionObserver` + hover/focus/selezione, badge categoria e supporto upload custom `.ttf`, `.otf` e `.woff2` in `I Miei Font/`.
+- **6. Fix Completo Dark Mode in Modifica Testi (`style.css`):**
+  - Sostituiti tutti i colori chiari hardcoded nelle card, textarea, input, badge e pulsanti della sezione Modifica Testi con variabili CSS tematiche (`--f-input-bg`, `--f-input-border`, `--f-seg-active-bg`, `--f-green-text`, `--f-danger-border`).
+- **7. Test & Verifiche (`tests/test_vercel_api.py`, `tests/test_frontend_sync.js`, `tests/test_web_audio_chunking.js`):**
+  - AUTO: branch `web-vercel`, `node --check` su tutti i 7 JS, DOM 1:1 (`HTML_IDs=43 Ref_IDs=41 Duplicate=[] Missing=[]`), `node .\tests\test_frontend_sync.js`, `node .\tests\test_web_audio_chunking.js`, `compileall`, dry-run `scripts\build_vercel_public.py` (`11 static files, 12 font files`) e **155 test unittest Python** (`Ran 155 tests in 68.393s OK`) — tutti PASS.
+
 ## 2026-12-23 (`web-vercel` — Rifinitura Post-Deploy: Accesso Diretto Same-Origin, Reload Esatto, Titolo Fisso Ridimensionabile, Tag Bilingui AR+IT, Export Sempre Alta Qualità, Template Stile, Overlay Shorts/TikTok, Dark Mode & Inglese)
 
 - **1. Rimozione PIN (accesso diretto) + sicurezza Same-Origin (`api/_auth.py`, `api/auth.py`, `api/runtime_info.py`, `runtime_adapter.js`, `studio_flow.js`, `style.css`):**

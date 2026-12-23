@@ -13,7 +13,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 COOKIE_NAME = "clipflow_session"
-SESSION_TTL_SECONDS = 7 * 24 * 60 * 60
+SESSION_TTL_SECONDS = 30 * 24 * 60 * 60  # 30 days
 DEFAULT_WHISPER_MODEL = "whisper-large-v3-turbo"
 DEFAULT_LLM_CHAIN = (
     "groq:openai/gpt-oss-120b,"
@@ -31,8 +31,12 @@ _BOUNDARY_RE = re.compile(r'boundary=(?:"([^"]+)"|([^;\s]+))', re.IGNORECASE)
 _DISP_PARAM_RE = re.compile(r'([A-Za-z0-9_-]+)=(?:"([^"]*)"|([^;\s]*))')
 
 
-def get_pin() -> str:
-    return os.environ.get("CLIPFLOW_PIN", "").strip()
+def get_username() -> str:
+    return os.environ.get("CLIPFLOW_USERNAME", "").strip()
+
+
+def get_password() -> str:
+    return os.environ.get("CLIPFLOW_PASSWORD", "").strip()
 
 
 def get_session_secret() -> str:
@@ -56,7 +60,7 @@ def allow_insecure_cookie() -> bool:
 
 
 def is_auth_configured() -> bool:
-    return bool(get_pin() and get_session_secret())
+    return bool(get_username() and get_password() and get_session_secret())
 
 
 def get_llm_chain() -> list[tuple[str, str]]:
@@ -86,21 +90,22 @@ def get_llm_chain() -> list[tuple[str, str]]:
     return targets
 
 
-def verify_pin(pin: Any) -> tuple[bool, str | None, int]:
-    expected_pin = get_pin()
+def verify_credentials(username: Any, password: Any) -> tuple[bool, str | None, int]:
+    expected_user = get_username()
+    expected_pass = get_password()
     session_secret = get_session_secret()
-    if not expected_pin or not session_secret:
+    if not expected_user or not expected_pass or not session_secret:
         return (
             False,
-            "Configurazione server incompleta: imposta CLIPFLOW_PIN e SESSION_SECRET su Vercel.",
+            "Configurazione server incompleta: imposta CLIPFLOW_USERNAME, CLIPFLOW_PASSWORD e SESSION_SECRET su Vercel.",
             503,
         )
-    if not isinstance(pin, str) or not pin.strip():
-        return (False, "Inserisci il PIN di accesso.", 400)
-    provided = pin.strip().encode("utf-8")
-    expected = expected_pin.encode("utf-8")
-    if not hmac.compare_digest(provided, expected):
-        return (False, "PIN non corretto.", 401)
+    if not isinstance(username, str) or not username.strip() or not isinstance(password, str) or not password:
+        return (False, "Inserisci username e password.", 400)
+    user_ok = hmac.compare_digest(username.strip().encode("utf-8"), expected_user.encode("utf-8"))
+    pass_ok = hmac.compare_digest(password.encode("utf-8"), expected_pass.encode("utf-8"))
+    if not (user_ok and pass_ok):
+        return (False, "Username o password non corretti.", 401)
     return (True, None, 200)
 
 
@@ -269,7 +274,7 @@ def require_auth(
     *,
     now: int | None = None,
 ) -> tuple[bool, int, dict[str, Any]]:
-    """Direct access (PIN disabled by default) with lightweight same-origin check."""
+    """Enforces Same-Origin check (403) + valid 30-day HMAC session cookie (401)."""
     same_ok, err_msg = is_same_origin_request(headers)
     if not same_ok:
         return (
@@ -277,11 +282,31 @@ def require_auth(
             403,
             {
                 "authenticated": False,
-                "pin_required": False,
+                "auth_required": True,
                 "detail": err_msg or "Richiesta cross-origin non consentita.",
             },
         )
-    return (True, 200, {"authenticated": True, "pin_required": False})
+    session_secret = get_session_secret()
+    token = extract_cookie_token(headers)
+    if not is_auth_configured() or not verify_session_token(token, session_secret, now=now):
+        return (
+            False,
+            401,
+            {
+                "authenticated": False,
+                "auth_required": True,
+                "detail": "Accesso richiesto. Effettua il login.",
+            },
+        )
+    return (
+        True,
+        200,
+        {
+            "authenticated": True,
+            "auth_required": True,
+            "username": get_username(),
+        },
+    )
 
 
 def parse_content_length(headers: Any) -> int | None:

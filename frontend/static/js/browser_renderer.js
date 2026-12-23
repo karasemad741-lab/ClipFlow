@@ -173,6 +173,69 @@
     return undefined;
   }
 
+  function findAudioDecoderSpecificInfo(node) {
+    if (!node || typeof node !== "object") return null;
+    if (node.tag === 5 && node.data && node.data.byteLength > 0) {
+      return new Uint8Array(node.data);
+    }
+    if (Array.isArray(node.descs)) {
+      for (const child of node.descs) {
+        const found = findAudioDecoderSpecificInfo(child);
+        if (found) return found;
+      }
+    }
+    return null;
+  }
+
+  function extractAudioCodecDescription(mp4boxFile, trackId) {
+    if (!mp4boxFile || typeof mp4boxFile.getTrackById !== "function" || trackId == null) return undefined;
+    const trak = mp4boxFile.getTrackById(trackId);
+    const entries = trak?.mdia?.minf?.stbl?.stsd?.entries || [];
+    for (const entry of entries) {
+      if (entry.esds && entry.esds.esd) {
+        const dsi = findAudioDecoderSpecificInfo(entry.esds.esd);
+        if (dsi && dsi.byteLength > 0) return dsi;
+      }
+      if (entry.dOps && typeof entry.dOps.write === "function") {
+        const DataStreamCtor = window.DataStream || (window.MP4Box && window.MP4Box.DataStream);
+        if (DataStreamCtor) {
+          const stream = new DataStreamCtor(undefined, 0, DataStreamCtor.BIG_ENDIAN);
+          entry.dOps.write(stream);
+          const len = Math.max(0, (stream.position || stream.byteLength || stream.buffer.byteLength) - 8);
+          if (len > 0) return new Uint8Array(stream.buffer, 8, len);
+        }
+      }
+    }
+    return undefined;
+  }
+
+  function isAacCodec(codec) {
+    return /^mp4a\.40\./i.test(String(codec || "").trim());
+  }
+
+  function canPassthroughAudioTrack({ audioTrack, audioSamples, hasMusic }) {
+    if (hasMusic) return false;
+    if (!audioTrack || !isAacCodec(audioTrack.codec)) return false;
+    if (!Array.isArray(audioSamples) || audioSamples.length === 0) return false;
+    return typeof window.EncodedAudioChunk === "function";
+  }
+
+  function sliceAudioSamplesForClip(audioSamples, audioTimescale, clipStart, clipEnd) {
+    if (!Array.isArray(audioSamples) || !audioSamples.length) return [];
+    const ts = Math.max(1, Number(audioTimescale) || 48000);
+    const out = [];
+    for (const s of audioSamples) {
+      if (!s || !s.data) continue;
+      const startSec = (Number(s.cts) || 0) / ts;
+      const durSec = Math.max(0, (Number(s.duration) || 0) / ts);
+      const endSec = startSec + durSec;
+      if (endSec <= clipStart + 0.001) continue;
+      if (startSec >= clipEnd - 0.001) break;
+      out.push(s);
+    }
+    return out;
+  }
+
   const DEFAULT_DEMUX_CHUNK_BYTES = 4 * 1024 * 1024; // 4 MB chunks (2-4 MB window)
   const DEFAULT_MUX_CHUNK_BYTES = 4 * 1024 * 1024;
 
@@ -180,7 +243,9 @@
     return new Promise((resolve, reject) => {
       const mp4box = window.MP4Box.createFile();
       let videoTrack = null;
+      let audioTrack = null;
       const samples = [];
+      const audioSamples = [];
       let settled = false;
 
       const finish = (err) => {
@@ -195,6 +260,9 @@
             samples,
             description: extractCodecDescription(mp4box, videoTrack.id),
             rotation: extractTrackRotation(videoTrack, trak),
+            audioTrack,
+            audioSamples,
+            audioDescription: audioTrack ? extractAudioCodecDescription(mp4box, audioTrack.id) : undefined,
           });
         }
       };
@@ -205,17 +273,27 @@
 
       mp4box.onReady = (info) => {
         videoTrack = (info.videoTracks && info.videoTracks[0]) || null;
+        audioTrack = (info.audioTracks && info.audioTracks[0]) || null;
         if (!videoTrack) {
           finish(new BrowserRenderError("Nessuna traccia video MP4 trovata.", { unsupported: true }));
           return;
         }
         mp4box.setExtractionOptions(videoTrack.id, null, { nbSamples: Math.max(1000, videoTrack.nb_samples || 10000) });
+        if (audioTrack) {
+          mp4box.setExtractionOptions(audioTrack.id, null, { nbSamples: Math.max(1000, audioTrack.nb_samples || 10000) });
+        }
         mp4box.start();
       };
 
-      mp4box.onSamples = (_id, _user, batch) => {
-        for (const s of batch) samples.push(s);
-        if (videoTrack && samples.length >= videoTrack.nb_samples) {
+      mp4box.onSamples = (trackId, _user, batch) => {
+        if (videoTrack && trackId === videoTrack.id) {
+          for (const s of batch) samples.push(s);
+        } else if (audioTrack && trackId === audioTrack.id) {
+          for (const s of batch) audioSamples.push(s);
+        }
+        const vidDone = Boolean(videoTrack && videoTrack.nb_samples > 0 && samples.length >= videoTrack.nb_samples);
+        const audDone = !audioTrack || !audioTrack.nb_samples || audioSamples.length >= audioTrack.nb_samples;
+        if (vidDone && audDone) {
           finish(null);
         }
       };
@@ -237,6 +315,7 @@
 
   /**
    * Low-RAM chunked MP4 demuxer using File/Blob.slice(offset, offset + chunkSize).
+   * Extracts BOTH video AND original uncompressed audio tracks in a single streaming pass.
    * Never loads the full MP4 into RAM via file.arrayBuffer().
    */
   async function demuxMp4FileInChunks(fileOrBlob, {
@@ -254,7 +333,9 @@
     const safeChunk = Math.max(256 * 1024, Math.min(4 * 1024 * 1024, Number(chunkSize) || DEFAULT_DEMUX_CHUNK_BYTES));
     const mp4box = window.MP4Box.createFile();
     let videoTrack = null;
+    let audioTrack = null;
     const samples = [];
+    const audioSamples = [];
     let mp4Error = null;
     let complete = false;
 
@@ -267,6 +348,7 @@
 
     mp4box.onReady = (info) => {
       videoTrack = (info.videoTracks && info.videoTracks[0]) || null;
+      audioTrack = (info.audioTracks && info.audioTracks[0]) || null;
       if (!videoTrack) {
         mp4Error = new BrowserRenderError("Nessuna traccia video MP4 trovata.", { unsupported: true });
         return;
@@ -274,12 +356,23 @@
       mp4box.setExtractionOptions(videoTrack.id, null, {
         nbSamples: Math.max(1000, videoTrack.nb_samples || 10000),
       });
+      if (audioTrack) {
+        mp4box.setExtractionOptions(audioTrack.id, null, {
+          nbSamples: Math.max(1000, audioTrack.nb_samples || 10000),
+        });
+      }
       mp4box.start();
     };
 
-    mp4box.onSamples = (_id, _user, batch) => {
-      for (const s of batch) samples.push(s);
-      if (videoTrack && videoTrack.nb_samples > 0 && samples.length >= videoTrack.nb_samples) {
+    mp4box.onSamples = (trackId, _user, batch) => {
+      if (videoTrack && trackId === videoTrack.id) {
+        for (const s of batch) samples.push(s);
+      } else if (audioTrack && trackId === audioTrack.id) {
+        for (const s of batch) audioSamples.push(s);
+      }
+      const vidDone = Boolean(videoTrack && videoTrack.nb_samples > 0 && samples.length >= videoTrack.nb_samples);
+      const audDone = !audioTrack || !audioTrack.nb_samples || audioSamples.length >= audioTrack.nb_samples;
+      if (vidDone && audDone) {
         complete = true;
       }
     };
@@ -322,6 +415,9 @@
       description: extractCodecDescription(mp4box, videoTrack.id),
       rotation: extractTrackRotation(videoTrack, trak),
       chunksRead,
+      audioTrack,
+      audioSamples,
+      audioDescription: audioTrack ? extractAudioCodecDescription(mp4box, audioTrack.id) : undefined,
     };
   }
 
@@ -533,8 +629,148 @@
     }
   }
 
+  /**
+   * Decodes original source audio samples in [clipStart, clipEnd] directly via WebCodecs AudioDecoder
+   * into an uncompressed stereo AudioBuffer (zero Whisper 32 kbps proxy, zero whole-video arrayBuffer()).
+   */
+  async function decodeOriginalAudioSamplesToBuffer({
+    audioTrack,
+    audioSamples,
+    audioDescription,
+    clipStart,
+    clipEnd,
+    signal,
+  }) {
+    if (
+      !audioTrack
+      || !Array.isArray(audioSamples)
+      || !audioSamples.length
+      || typeof window.AudioDecoder !== "function"
+      || typeof window.EncodedAudioChunk !== "function"
+    ) {
+      return null;
+    }
+    const sr = Math.max(8000, Number(audioTrack.audio?.sample_rate || audioTrack.timescale || 48000));
+    const chCount = Math.max(1, Math.min(2, Number(audioTrack.audio?.channel_count || 2)));
+    const decCfg = {
+      codec: audioTrack.codec || "mp4a.40.2",
+      sampleRate: sr,
+      numberOfChannels: Number(audioTrack.audio?.channel_count || chCount),
+      ...(audioDescription ? { description: audioDescription } : {}),
+    };
+    let sup = null;
+    try { sup = await window.AudioDecoder.isConfigSupported(decCfg); } catch { sup = null; }
+    if (!sup || !sup.supported) return null;
+
+    const audioTs = Math.max(1, Number(audioTrack.timescale || sr));
+    const sliced = sliceAudioSamplesForClip(audioSamples, audioTs, Math.max(0, clipStart - 0.12), clipEnd + 0.12);
+    if (!sliced.length) return null;
+
+    const pcmChunks = [];
+    let totalFrames = 0;
+    let decodedRate = sr;
+    let firstDecodedStartSec = null;
+    let decErr = null;
+
+    const decoder = new window.AudioDecoder({
+      output: (audioData) => {
+        try {
+          if (decErr) return;
+          const frames = audioData.numberOfFrames;
+          const srcCh = Math.max(1, audioData.numberOfChannels || 1);
+          const fmt = String(audioData.format || "f32-planar");
+          decodedRate = audioData.sampleRate || sr;
+          if (firstDecodedStartSec === null) {
+            firstDecodedStartSec = Math.max(0, (Number(audioData.timestamp) || 0) / 1e6);
+          }
+
+          const left = new Float32Array(frames);
+          const right = new Float32Array(frames);
+
+          const scale = fmt.startsWith("s16") ? 1 / 32768
+            : fmt.startsWith("s32") ? 1 / 2147483648
+              : fmt.startsWith("u8") ? 1 / 128
+                : 1;
+          const bias = fmt.startsWith("u8") ? -128 : 0;
+          const Ctor = fmt.startsWith("s16") ? Int16Array
+            : fmt.startsWith("s32") ? Int32Array
+              : fmt.startsWith("u8") ? Uint8Array
+                : Float32Array;
+
+          if (fmt.endsWith("-planar")) {
+            const tmpL = new Ctor(frames);
+            audioData.copyTo(tmpL, { planeIndex: 0 });
+            for (let i = 0; i < frames; i += 1) left[i] = (tmpL[i] + bias) * scale;
+            if (srcCh > 1) {
+              const tmpR = new Ctor(frames);
+              audioData.copyTo(tmpR, { planeIndex: 1 });
+              for (let i = 0; i < frames; i += 1) right[i] = (tmpR[i] + bias) * scale;
+            } else {
+              right.set(left);
+            }
+          } else {
+            const inter = new Ctor(frames * srcCh);
+            audioData.copyTo(inter, { planeIndex: 0 });
+            for (let i = 0; i < frames; i += 1) {
+              const base = i * srcCh;
+              left[i] = (inter[base] + bias) * scale;
+              right[i] = srcCh > 1 ? (inter[base + 1] + bias) * scale : left[i];
+            }
+          }
+          pcmChunks.push({ left, right, frames });
+          totalFrames += frames;
+        } catch (err) {
+          decErr = decErr || err;
+        } finally {
+          try { audioData.close(); } catch { /* ignore */ }
+        }
+      },
+      error: (err) => { decErr = decErr || err; },
+    });
+
+    try {
+      decoder.configure(decCfg);
+      for (let i = 0; i < sliced.length; i += 1) {
+        checkAborted(signal);
+        if (decErr) break;
+        while (decoder.decodeQueueSize > 16) {
+          checkAborted(signal);
+          await sleep(4);
+        }
+        const s = sliced[i];
+        const chunk = new window.EncodedAudioChunk({
+          type: s.is_sync === false ? "delta" : "key",
+          timestamp: Math.round(((Number(s.cts) || 0) / audioTs) * 1e6),
+          duration: Math.round(((Number(s.duration) || 0) / audioTs) * 1e6),
+          data: s.data,
+        });
+        decoder.decode(chunk);
+      }
+      await decoder.flush();
+    } finally {
+      try { if (decoder.state !== "closed") decoder.close(); } catch { /* ignore */ }
+    }
+
+    if (decErr || totalFrames <= 0) return null;
+    const probeCtx = new window.OfflineAudioContext(2, totalFrames, decodedRate);
+    const outBuf = probeCtx.createBuffer(2, totalFrames, decodedRate);
+    const dstL = outBuf.getChannelData(0);
+    const dstR = outBuf.getChannelData(1);
+    let cursor = 0;
+    for (const c of pcmChunks) {
+      dstL.set(c.left, cursor);
+      dstR.set(c.right, cursor);
+      cursor += c.frames;
+    }
+    return {
+      buffer: outBuf,
+      bufferStartSec: firstDecodedStartSec ?? Math.max(0, clipStart - 0.12),
+    };
+  }
+
   async function mixAudioOffline({
     voiceBuffer,
+    voiceBufferStartSec = 0,
     musicBuffer,
     clipStart,
     clipEnd,
@@ -558,7 +794,7 @@
     if (voiceBuffer) {
       const voiceSrc = offline.createBufferSource();
       voiceSrc.buffer = voiceBuffer;
-      const offset = Math.max(0, Math.min(voiceBuffer.duration, clipStart));
+      const offset = Math.max(0, Math.min(voiceBuffer.duration, clipStart - (Number(voiceBufferStartSec) || 0)));
       const playDur = Math.max(0, Math.min(clipDuration, voiceBuffer.duration - offset));
       if (playDur > 0.01) {
         voiceSrc.connect(limiter);
@@ -669,8 +905,8 @@
     const cropPosition = options.cropPosition || "center";
     const cropOffsetPercent = options.cropOffsetPercent ?? null;
     const backgroundFillMode = options.backgroundFillMode === "black" ? "black" : "blur";
-    const quality = options.qualityPreset || "high";
-    // Always export full resolution (no downscaling) in High Quality
+    // Export is ALWAYS locked to native maximum quality (never downscaled or low-bitrate)
+    const quality = "high";
     const outW = aspectRatio === "16:9" ? 1920 : 1080;
     const outH = aspectRatio === "16:9" ? 1080 : 1920;
 
@@ -741,69 +977,112 @@
     }
     let activeSamples = demuxed.samples.slice(startIdx, endIdx);
     const targetFrameCount = Math.max(1, activeSamples.filter((s) => (s.cts / timescale) >= clipStart - 0.01 && (s.cts / timescale) <= clipEnd + 0.01).length);
+    const srcAudioTrack = demuxed.audioTrack || null;
+    let srcAudioSamples = demuxed.audioSamples || [];
+    const srcAudioDescription = demuxed.audioDescription;
     demuxed.samples = [];
+    demuxed.audioSamples = [];
     demuxed = null;
 
-    // 3. Prepare & mix audio (voice + optional ducked background music)
+    // 3. Prepare UNCOMPRESSED original audio (ZERO Whisper 32 kbps proxy!)
+    //    - Path A: Direct AAC passthrough when no music/ducking and source track is AAC (bit-exact original!)
+    //    - Path B: Full-quality original decode + optional ducking + 256 kbps (fallback 192 kbps) stereo 48 kHz AAC
     emit(14, "audio");
+    let musicBuf = null;
+    const wantsMusic = Boolean(options.backgroundMusic && options.backgroundMusic.enabled);
     const audioCfg = await pickAudioEncoderConfig(48000, 2);
-    let mixedAudio = null;
-    if (audioCfg) {
+
+    if (wantsMusic && audioCfg) {
       const probeCtx = new window.OfflineAudioContext(2, 1, audioCfg.sampleRate);
+      if (options.musicBlob && typeof options.musicBlob.arrayBuffer === "function") {
+        try {
+          let mb = await options.musicBlob.arrayBuffer();
+          musicBuf = await decodeAudioSafe(probeCtx, mb);
+          mb = null;
+        } catch (err) {
+          if (err && err.aborted) throw err;
+        }
+      } else if (options.musicUrl) {
+        try {
+          let mb = await fetchArrayBufferWithProgress(options.musicUrl, abortSignal);
+          musicBuf = await decodeAudioSafe(probeCtx, mb);
+          mb = null;
+        } catch (err) {
+          if (err && err.aborted) throw err;
+        }
+      }
+    }
+
+    const hasMusic = Boolean(wantsMusic && musicBuf);
+    let passthroughAudio = null;
+    let mixedAudio = null;
+    let audioMode = "none";
+
+    if (canPassthroughAudioTrack({ audioTrack: srcAudioTrack, audioSamples: srcAudioSamples, hasMusic })) {
+      const audioTs = Math.max(1, Number(srcAudioTrack.timescale || srcAudioTrack.audio?.sample_rate || 48000));
+      const slicedAud = sliceAudioSamplesForClip(srcAudioSamples, audioTs, clipStart, clipEnd);
+      if (slicedAud.length > 0) {
+        passthroughAudio = {
+          codec: srcAudioTrack.codec || "mp4a.40.2",
+          sampleRate: Math.max(8000, Number(srcAudioTrack.audio?.sample_rate || audioTs)),
+          numberOfChannels: Math.max(1, Number(srcAudioTrack.audio?.channel_count || 2)),
+          timescale: audioTs,
+          description: srcAudioDescription,
+          samples: slicedAud,
+        };
+        audioMode = "passthrough";
+      }
+    }
+
+    if (!passthroughAudio && audioCfg) {
       let voiceBuf = null;
-      if (options.audioBlob && typeof options.audioBlob.arrayBuffer === "function") {
-        try {
-          let ab = await options.audioBlob.arrayBuffer();
-          voiceBuf = await decodeAudioSafe(probeCtx, ab);
-          ab = null;
-        } catch (err) {
-          if (err && err.aborted) throw err;
+      let voiceStartSec = 0;
+
+      // Primary: decode ONLY the clip window directly from original demuxed MP4 audio samples (low RAM, 100% original quality)
+      if (srcAudioTrack && srcAudioSamples.length) {
+        const decodedClip = await decodeOriginalAudioSamplesToBuffer({
+          audioTrack: srcAudioTrack,
+          audioSamples: srcAudioSamples,
+          audioDescription: srcAudioDescription,
+          clipStart,
+          clipEnd,
+          signal: abortSignal,
+        }).catch(() => null);
+        if (decodedClip && decodedClip.buffer) {
+          voiceBuf = decodedClip.buffer;
+          voiceStartSec = decodedClip.bufferStartSec;
         }
-      }
-      if (!voiceBuf && options.audioUrl) {
-        try {
-          let ab = await fetchArrayBufferWithProgress(options.audioUrl, abortSignal);
-          voiceBuf = await decodeAudioSafe(probeCtx, ab);
-          ab = null;
-        } catch (err) {
-          if (err && err.aborted) throw err;
-        }
-      }
-      if (!voiceBuf && videoBuffer) {
-        voiceBuf = await decodeAudioSafe(probeCtx, videoBuffer);
-      }
-      if (!voiceBuf && inputFile && typeof inputFile.arrayBuffer === "function") {
-        try {
-          let fallbackAudioAb = await inputFile.arrayBuffer();
-          voiceBuf = await decodeAudioSafe(probeCtx, fallbackAudioAb);
-          fallbackAudioAb = null;
-        } catch { /* silent fallback if audio track unreadable */ }
       }
 
-      let musicBuf = null;
-      if (options.backgroundMusic && options.backgroundMusic.enabled) {
-        if (options.musicBlob && typeof options.musicBlob.arrayBuffer === "function") {
+      // Secondary (local desktop mode / non-WebCodecs audio codec): lossless server FLAC / original source buffer
+      if (!voiceBuf) {
+        const probeCtx = new window.OfflineAudioContext(2, 1, audioCfg.sampleRate);
+        if (options.audioUrl) {
           try {
-            let mb = await options.musicBlob.arrayBuffer();
-            musicBuf = await decodeAudioSafe(probeCtx, mb);
-            mb = null;
-          } catch (err) {
-            if (err && err.aborted) throw err;
-          }
-        } else if (options.musicUrl) {
-          try {
-            let mb = await fetchArrayBufferWithProgress(options.musicUrl, abortSignal);
-            musicBuf = await decodeAudioSafe(probeCtx, mb);
-            mb = null;
+            let ab = await fetchArrayBufferWithProgress(options.audioUrl, abortSignal);
+            voiceBuf = await decodeAudioSafe(probeCtx, ab);
+            ab = null;
           } catch (err) {
             if (err && err.aborted) throw err;
           }
         }
+        if (!voiceBuf && videoBuffer) {
+          voiceBuf = await decodeAudioSafe(probeCtx, videoBuffer);
+        }
+        if (!voiceBuf && inputFile && typeof inputFile.arrayBuffer === "function") {
+          try {
+            let fallbackAudioAb = await inputFile.arrayBuffer();
+            voiceBuf = await decodeAudioSafe(probeCtx, fallbackAudioAb);
+            fallbackAudioAb = null;
+          } catch { /* silent fallback if audio track unreadable */ }
+        }
       }
+
       checkAborted(abortSignal);
       emit(20, "audio");
       mixedAudio = await mixAudioOffline({
         voiceBuffer: voiceBuf,
+        voiceBufferStartSec: voiceStartSec,
         musicBuffer: musicBuf,
         clipStart,
         clipEnd,
@@ -811,9 +1090,11 @@
         backgroundMusic: options.backgroundMusic,
         sampleRate: audioCfg.sampleRate,
       });
+      if (mixedAudio) audioMode = "reencoded_hq";
       voiceBuf = null;
       musicBuf = null;
     }
+    srcAudioSamples = [];
     // Release raw source video ArrayBuffer now that video samples and audio are extracted
     videoBuffer = null;
     checkAborted(abortSignal);
@@ -829,7 +1110,13 @@
       firstTimestampBehavior: "offset",
       video: { codec: "avc", width: outW, height: outH },
     };
-    if (mixedAudio && audioCfg) {
+    if (passthroughAudio) {
+      muxerConfig.audio = {
+        codec: "aac",
+        numberOfChannels: passthroughAudio.numberOfChannels,
+        sampleRate: passthroughAudio.sampleRate,
+      };
+    } else if (mixedAudio && audioCfg) {
       muxerConfig.audio = {
         codec: "aac",
         numberOfChannels: audioCfg.numberOfChannels,
@@ -849,7 +1136,7 @@
     videoEncoder.configure(encoderConfig);
 
     let audioEncoder = null;
-    if (mixedAudio && audioCfg) {
+    if (!passthroughAudio && mixedAudio && audioCfg) {
       audioEncoder = new window.AudioEncoder({
         output: (chunk, meta) => {
           try { muxer.addAudioChunk(chunk, meta); } catch (e) { fatalError = fatalError || e; }
@@ -1013,8 +1300,38 @@
     videoDecoder.configure(decoderConfig);
 
     try {
-      // Encode audio track first (fast, in memory)
-      if (mixedAudio && audioEncoder) {
+      // Mux original AAC audio directly (zero recompression) OR encode full-quality mixed audio
+      if (passthroughAudio) {
+        emit(22, "audio");
+        const audTs = passthroughAudio.timescale;
+        const firstCts = Number(passthroughAudio.samples[0]?.cts) || 0;
+        const firstMeta = {
+          decoderConfig: {
+            codec: passthroughAudio.codec,
+            sampleRate: passthroughAudio.sampleRate,
+            numberOfChannels: passthroughAudio.numberOfChannels,
+            ...(passthroughAudio.description ? { description: passthroughAudio.description } : {}),
+          },
+        };
+        let lastAudUs = -1;
+        for (let i = 0; i < passthroughAudio.samples.length; i += 1) {
+          checkAborted(abortSignal);
+          const s = passthroughAudio.samples[i];
+          let tsUs = Math.max(0, Math.round((((Number(s.cts) || 0) - firstCts) / audTs) * 1e6));
+          if (tsUs <= lastAudUs) tsUs = lastAudUs + 1;
+          lastAudUs = tsUs;
+          const durUs = Math.max(1, Math.round(((Number(s.duration) || 1024) / audTs) * 1e6));
+          const chunk = new window.EncodedAudioChunk({
+            type: s.is_sync === false ? "delta" : "key",
+            timestamp: tsUs,
+            duration: durUs,
+            data: s.data,
+          });
+          muxer.addAudioChunk(chunk, i === 0 ? firstMeta : undefined);
+          passthroughAudio.samples[i] = null;
+        }
+        passthroughAudio = null;
+      } else if (mixedAudio && audioEncoder) {
         emit(22, "audio");
         await encodeMixedAudio(mixedAudio, audioEncoder, abortSignal);
         mixedAudio = null;
@@ -1076,6 +1393,7 @@
         framesRendered: encodedFrames,
         hardwareAccelerated: caps.hardwareAccelerated,
         drawStrategy,
+        audioMode,
       };
     } finally {
       try { await frameChain; } catch { /* ignore */ }
@@ -1107,6 +1425,9 @@
     pickAudioEncoderConfig,
     canRenderInBrowser,
     extractTrackRotation,
+    isAacCodec,
+    canPassthroughAudioTrack,
+    sliceAudioSamplesForClip,
     demuxMp4FileInChunks,
     createMuxerTarget,
     buildDuckingSchedule,

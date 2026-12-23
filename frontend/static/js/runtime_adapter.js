@@ -11,13 +11,13 @@
       youtube: true,
       server_render: true,
       open_folder: true,
-      pin_auth: false,
+      login_auth: false,
     },
     [MODE_WEB]: {
       youtube: false,
       server_render: false,
       open_folder: false,
-      pin_auth: false,
+      login_auth: true,
     },
   };
 
@@ -28,11 +28,14 @@
   function mergeFeatures(mode, override) {
     const base = DEFAULT_FEATURES[mode] || DEFAULT_FEATURES[MODE_LOCAL];
     const src = override && typeof override === "object" ? override : {};
+    const authFlag = typeof src.login_auth === "boolean"
+      ? src.login_auth
+      : (typeof src.pin_auth === "boolean" ? src.pin_auth : base.login_auth);
     return {
       youtube: typeof src.youtube === "boolean" ? src.youtube : base.youtube,
       server_render: typeof src.server_render === "boolean" ? src.server_render : base.server_render,
       open_folder: typeof src.open_folder === "boolean" ? src.open_folder : base.open_folder,
-      pin_auth: typeof src.pin_auth === "boolean" ? src.pin_auth : base.pin_auth,
+      login_auth: authFlag,
     };
   }
 

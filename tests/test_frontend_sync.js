@@ -7,6 +7,7 @@ const vm = require("node:vm");
 
 const ROOT = path.join(__dirname, "..");
 const HTML_PATH = path.join(ROOT, "frontend", "templates", "index.html");
+const CSS_PATH = path.join(ROOT, "frontend", "static", "css", "style.css");
 const RUNTIME_JS_PATH = path.join(ROOT, "frontend", "static", "js", "runtime_adapter.js");
 const FS_STORE_JS_PATH = path.join(ROOT, "frontend", "static", "js", "fs_workspace_store.js");
 const AUDIO_EXT_JS_PATH = path.join(ROOT, "frontend", "static", "js", "browser_audio_extractor.js");
@@ -19,6 +20,7 @@ const MP4MUXER_PATH = path.join(ROOT, "frontend", "static", "js", "vendor", "mp4
 const LEGACY_JS_PATH = path.join(ROOT, "frontend", "static", "js", "project.js");
 
 const htmlSource = fs.readFileSync(HTML_PATH, "utf8");
+const cssSource = fs.readFileSync(CSS_PATH, "utf8");
 const runtimeSource = fs.readFileSync(RUNTIME_JS_PATH, "utf8");
 const fsStoreSource = fs.readFileSync(FS_STORE_JS_PATH, "utf8");
 const audioExtSource = fs.readFileSync(AUDIO_EXT_JS_PATH, "utf8");
@@ -585,6 +587,52 @@ async function testBrowserRendererHelpers() {
   delete sandbox.window.VideoEncoder;
   delete sandbox.window.AudioEncoder;
 
+  // Uncompressed original audio helpers: AAC passthrough check & exact clip slicing
+  assert.equal(br.isAacCodec("mp4a.40.2"), true);
+  assert.equal(br.isAacCodec("mp4a.40.5"), true);
+  assert.equal(br.isAacCodec("opus"), false);
+  sandbox.window.EncodedAudioChunk = function FakeEncAudio() {};
+  assert.equal(
+    br.canPassthroughAudioTrack({
+      audioTrack: { codec: "mp4a.40.2", timescale: 48000, audio: { sample_rate: 48000, channel_count: 2 } },
+      audioSamples: [{ cts: 0, duration: 1024, data: new Uint8Array([1, 2]) }],
+      hasMusic: false,
+    }),
+    true,
+  );
+  assert.equal(
+    br.canPassthroughAudioTrack({
+      audioTrack: { codec: "mp4a.40.2", timescale: 48000, audio: { sample_rate: 48000, channel_count: 2 } },
+      audioSamples: [{ cts: 0, duration: 1024, data: new Uint8Array([1, 2]) }],
+      hasMusic: true,
+    }),
+    false,
+  );
+  assert.equal(
+    br.canPassthroughAudioTrack({
+      audioTrack: { codec: "opus", timescale: 48000, audio: { sample_rate: 48000, channel_count: 2 } },
+      audioSamples: [{ cts: 0, duration: 1024, data: new Uint8Array([1, 2]) }],
+      hasMusic: false,
+    }),
+    false,
+  );
+  delete sandbox.window.EncodedAudioChunk;
+  const slicedAudio = br.sliceAudioSamplesForClip(
+    [
+      { cts: 0, duration: 48000, is_sync: true, data: new Uint8Array([1]) },       // 0..1s (before trim)
+      { cts: 48000, duration: 48000, is_sync: true, data: new Uint8Array([2]) },   // 1..2s (inside [1,3])
+      { cts: 96000, duration: 48000, is_sync: true, data: new Uint8Array([3]) },   // 2..3s (inside [1,3])
+      { cts: 144000, duration: 48000, is_sync: true, data: new Uint8Array([4]) },  // 3..4s (after trim)
+    ],
+    48000,
+    1.0,
+    3.0,
+  );
+  assert.equal(slicedAudio.length, 2, "sliceAudioSamplesForClip must select only samples within [trimStart, trimEnd].");
+  assert.equal(slicedAudio[0].cts, 48000);
+  assert.equal(slicedAudio[1].cts, 96000);
+  assert.doesNotMatch(rendererSource, /options\.audioBlob/u, "browser_renderer.js must NEVER consume compressed Whisper options.audioBlob.");
+
   // Local OPFS/IndexedDB Renders Store module exports & safe fallback when indexedDB is absent
   const storeSandbox = { window: {}, navigator: {} };
   vm.runInNewContext(localStoreSource, storeSandbox);
@@ -671,18 +719,23 @@ async function testOrderedApprovalsAndArchitectureGuards() {
   assert.match(jsSource, /new window\.AbortController\(\)/u, "saveSettings must cancel stale PUT requests via AbortController.");
   assert.match(jsSource, /function patchStepControls\(/u, "Must patch only step controls without recreating <video>/<canvas>.");
 
-  // Fix 2: Instant audio preview in Text Review using /audio
-  assert.match(jsSource, /\/source-media\/\$\{mediaId\}\/audio/u, "Review audio must preload from /audio endpoint.");
-  assert.match(jsSource, /function playReviewSegment\(/u, "Must expose playReviewSegment for instant segment listening.");
+  // Fix 2: Original uncompressed moving <video> playback in Text Review (never compressed 32 kbps audio)
+  assert.match(jsSource, /function playReviewSegment\(/u, "Must expose playReviewSegment for segment listening.");
   assert.match(jsSource, /function stopReviewAudio\(/u, "Must expose stopReviewAudio to avoid overlapping audio.");
+  assert.match(jsSource, /await stageVideo\.play\(\)/u, "playReviewSegment must play original moving <video> directly.");
+  assert.doesNotMatch(jsSource, /readPlaybackAudioFromWorkspace/u, "studio_flow.js must NEVER read compressed 32 kbps Whisper audio for playback or export.");
+  assert.doesNotMatch(jsSource, /audioBlob\s*:/u, "studio_flow.js must NEVER pass compressed Whisper audioBlob to browser_renderer.js.");
 
   // Fix 3: Deterministic F5 boot (boot loader + hydrateMediaState)
   assert.match(jsSource, /function hideBootLoader\(/u, "Boot loader must stay visible until route hydration completes.");
   assert.match(jsSource, /async function hydrateMediaState\(/u, "Boot must hydrate settings/transcript/translation/jobs before rendering.");
 
-  // Fix 4: Intuitive Visual Font Card Grid & targeted icons in Step 4
+  // Fix 4: Intuitive Visual Font Card Grid, Lazy FontFace loading & targeted icons in Step 4
   assert.match(jsSource, /class="flow-font-grid"/u, "Step 4 must use visual Font Card Grid.");
   assert.match(jsSource, /flow-font-upload-card/u, "Font Grid must include dashed upload font card.");
+  assert.match(jsSource, /accept="\.ttf,\.otf,\.woff2"/u, "Font upload input must accept .ttf, .otf, and .woff2.");
+  assert.match(jsSource, /function observeLazyFontCards\(/u, "Fonts must load lazily on-demand via IntersectionObserver.");
+  assert.match(jsSource, /IntersectionObserver/u, "Lazy font loader must use IntersectionObserver.");
   assert.match(jsSource, /class="flow-box-mini /u, "Box mode selector must render realistic visual mini-previews.");
   assert.match(jsSource, /const ICO = ICONS;/u, "Step 4 must define unified ICONS (aliased to ICO).");
   assert.match(jsSource, /data-pan-slider/u, "Step 7 must provide continuous 0-100% pan slider.");
@@ -690,7 +743,23 @@ async function testOrderedApprovalsAndArchitectureGuards() {
   assert.match(jsSource, /window\.ClipFlowLocalRenders/u, "studio_flow.js must integrate local_renders_store.js.");
   assert.match(jsSource, /function applySmartInitialStageSeek\(/u, "Player must auto-seek to first spoken cue / 1.5s to avoid black frame 0.");
   assert.match(jsSource, /class="flow-color-grid"/u, "Step 4 must align all color pickers uniformly in .flow-color-grid.");
-  assert.match(jsSource, /class="flow-quality-grid"/u, "Step 7 must render quality selector with live MB estimate.");
+
+  // Item 3: Quality selector removed — always locked to fixed Max Quality badge
+  assert.doesNotMatch(jsSource, /class="flow-quality-grid"/u, "Quality selector grid must be removed from Step 7.");
+  assert.doesNotMatch(jsSource, /data-pick-path="quality_preset"/u, "Quality preset selector must be removed from UI.");
+  assert.match(jsSource, /class="flow-hq-summary"/u, "Step 7 must render non-editable fixed High Quality info badge.");
+
+  // Item 4: Integrated AI Short Video + Original Audio Preview Player
+  assert.match(jsSource, /const ShortPreview = \{/u, "Must define integrated ShortPreview player controller.");
+  assert.match(jsSource, /data-short-preview-video/u, "Short preview player must render inline <video>.");
+  assert.match(jsSource, /data-sp-scrub/u, "Short preview player must include relative progress scrub bar.");
+  assert.match(jsSource, /data-sp-loop-btn/u, "Short preview player must include Loop toggle.");
+  assert.match(jsSource, /data-sp-vol/u, "Short preview player must include volume control.");
+
+  // Item 6: Dark Mode Edit Text fix — Edit Text uses theme CSS variables (never hardcoded light surfaces)
+  assert.match(cssSource, /\.flow-seg-card\.is-current\s*\{[^}]*background:\s*var\(--f-seg-active-bg\)/u, ".flow-seg-card.is-current must use var(--f-seg-active-bg).");
+  assert.match(cssSource, /:root\[data-theme="dark"\][\s\S]*?--f-input-bg:/u, "Dark theme must override --f-input-bg.");
+  assert.match(cssSource, /:root\[data-theme="dark"\][\s\S]*?--f-seg-active-bg:/u, "Dark theme must override --f-seg-active-bg.");
 
   // Additive WebCodecs Browser Rendering + Server FFmpeg fallback
   assert.match(jsSource, /window\.ClipFlowBrowserRenderer/u, "studio_flow.js must connect to ClipFlowBrowserRenderer.");
@@ -724,7 +793,7 @@ async function testRuntimeAdapter() {
     youtube: true,
     server_render: true,
     open_folder: true,
-    pin_auth: false,
+    login_auth: false,
   });
 
   const probe404 = await rt.detect({
@@ -742,7 +811,7 @@ async function testRuntimeAdapter() {
       status: 200,
       json: async () => ({
         mode: "web-vercel",
-        features: { youtube: false, server_render: false, open_folder: false, pin_auth: true },
+        features: { youtube: false, server_render: false, open_folder: false, login_auth: true },
       }),
     }),
   });
@@ -752,7 +821,7 @@ async function testRuntimeAdapter() {
     youtube: false,
     server_render: false,
     open_folder: false,
-    pin_auth: true,
+    login_auth: true,
   });
 
   // Switch via window.CLIPFLOW_MODE = "web-vercel" + showDirectoryPicker support
@@ -760,7 +829,8 @@ async function testRuntimeAdapter() {
   vm.runInNewContext(runtimeSource, sbGlobal);
   assert.equal(sbGlobal.window.ClipFlowRuntime.isWeb(), true);
   assert.equal(sbGlobal.window.ClipFlowRuntime.supportsDirectoryPicker(), true);
-  assert.equal(sbGlobal.window.ClipFlowRuntime.getFeatures().pin_auth, false);
+  assert.equal(sbGlobal.window.ClipFlowRuntime.getFeatures().login_auth, true);
+  assert.equal(sbGlobal.window.ClipFlowRuntime.getFeatures().youtube, false);
 }
 
 function createMockFileSystem(rootName = "ClipFlow_PC") {
@@ -1014,10 +1084,12 @@ async function testStreamingDemuxAndMuxTarget() {
           if (appendedChunks.length === 1 && inst.onReady) {
             inst.onReady({
               videoTracks: [{ id: 1, codec: "avc1.4d002a", nb_samples: 3, timescale: 90000, duration: 90000, video: { width: 1080, height: 1920 } }],
+              audioTracks: [{ id: 2, codec: "mp4a.40.2", nb_samples: 3, timescale: 48000, duration: 48000, audio: { sample_rate: 48000, channel_count: 2 } }],
             });
           }
           if (inst.onSamples) {
             inst.onSamples(1, null, [{ cts: (appendedChunks.length - 1) * 30000, duration: 30000, is_sync: appendedChunks.length === 1, data: new Uint8Array([1, 2, 3, 4]) }]);
+            inst.onSamples(2, null, [{ cts: (appendedChunks.length - 1) * 1024, duration: 1024, is_sync: true, data: new Uint8Array([5, 6, 7, 8]) }]);
           }
           return buf.fileStart + buf.byteLength;
         },
@@ -1073,6 +1145,8 @@ async function testStreamingDemuxAndMuxTarget() {
   assert.equal(flushed, true);
   assert.equal(demuxed.samples.length, 3);
   assert.equal(demuxed.rotation, 90);
+  assert.ok(demuxed.audioTrack && demuxed.audioTrack.codec === "mp4a.40.2", "Chunked demux must extract original audioTrack in the same pass.");
+  assert.equal(demuxed.audioSamples.length, 3, "Chunked demux must extract original uncompressed audioSamples.");
 
   // 2. Output target selection: StreamTarget (fastStart: false) when writableStream is provided
   const diskWrites = [];
@@ -1143,10 +1217,14 @@ function testWebVercelStudioFlowGuards() {
   assert.match(jsSource, /requestWorkspacePermission\(/u, "studio_flow.js must support 1-click folder reopen via requestWorkspacePermission.");
   assert.match(jsSource, /mode-web-vercel/u, "studio_flow.js must toggle body.mode-web-vercel when in web-vercel mode.");
 
-  // Item 1: PIN modal and logout removed for direct access
-  assert.doesNotMatch(jsSource, /data-web-pin-modal/u, "PIN login modal must be removed for direct access.");
-  assert.doesNotMatch(jsSource, /"web-logout"/u, "Logout action must be removed when PIN auth is disabled.");
-  assert.doesNotMatch(jsSource, /\/api\/auth/u, "Frontend must not block entry behind /api/auth PIN checks.");
+  // Item 1: Username + Password Login modal & topbar Logout button (no PIN modal)
+  assert.doesNotMatch(jsSource, /data-web-pin-modal/u, "Old PIN login modal must remain removed.");
+  assert.match(jsSource, /data-web-login-form/u, "Username+Password login modal form must exist.");
+  assert.match(jsSource, /data-web-login-user/u, "Login modal must include username input.");
+  assert.match(jsSource, /data-web-login-pass/u, "Login modal must include password input.");
+  assert.match(jsSource, /"toggle-login-pass"/u, "Login modal must include show/hide password eye button.");
+  assert.match(jsSource, /"web-logout"/u, "Topbar must wire discreet Logout action.");
+  assert.match(jsSource, /\/api\/auth/u, "Web auth must talk to /api/auth.");
 
   // Item 2: Exact reload restore (hash route + pendingNavRestore + compact reconnect bar)
   assert.match(jsSource, /#\/project\//u, "Navigation must persist exact hash routes (#/project/<id>/<tab>).");

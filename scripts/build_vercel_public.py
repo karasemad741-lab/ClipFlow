@@ -9,7 +9,7 @@ from typing import Any
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_OUTPUT_DIR = ROOT_DIR / "public"
-ALLOWED_FONT_SUFFIXES = {".ttf", ".otf"}
+ALLOWED_FONT_SUFFIXES = {".ttf", ".otf", ".woff2"}
 ALLOWED_FONT_EXTRAS = {"OFL.txt"}
 IGNORED_STATIC_NAMES = {".DS_Store", "Thumbs.db", "__pycache__"}
 
@@ -20,11 +20,51 @@ WEIGHT_SUFFIX_RE = re.compile(
     re.IGNORECASE,
 )
 
+# Curated open-source OFL font metadata (100% stdlib, zero external build dependencies)
+CURATED_FONT_META: dict[str, dict[str, str]] = {
+    "cairo": {"name": "Cairo", "family": "Cairo", "category": "bilingual"},
+    "tajawal": {"name": "Tajawal", "family": "Tajawal", "category": "bilingual"},
+    "almarai": {"name": "Almarai", "family": "Almarai", "category": "bilingual"},
+    "alexandria": {"name": "Alexandria", "family": "Alexandria", "category": "bilingual"},
+    "ibmplexsansarabic": {
+        "name": "IBM Plex Sans Arabic",
+        "family": "IBM Plex Sans Arabic",
+        "category": "bilingual",
+    },
+    "readexpro": {"name": "Readex Pro", "family": "Readex Pro", "category": "bilingual"},
+    "rubik": {"name": "Rubik", "family": "Rubik", "category": "bilingual"},
+    "montserrat": {"name": "Montserrat", "family": "Montserrat", "category": "latin"},
+    "poppins": {"name": "Poppins", "family": "Poppins", "category": "latin"},
+    "bebasneue": {"name": "Bebas Neue", "family": "Bebas Neue", "category": "latin"},
+    "anton": {"name": "Anton", "family": "Anton", "category": "latin"},
+}
+
+
+def _infer_font_meta(filename: str) -> dict[str, Any]:
+    stem = Path(filename).stem
+    raw_family = WEIGHT_SUFFIX_RE.sub("", stem).strip(" -_") or stem or "Cairo"
+    key = re.sub(r"[^a-z0-9]+", "", raw_family.lower())
+    curated = CURATED_FONT_META.get(key)
+    if curated:
+        name = curated["name"]
+        family = curated["family"]
+        category = curated["category"]
+    else:
+        spaced = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", raw_family).strip()
+        name = spaced or raw_family
+        family = name
+        category = "arabic" if "arabic" in key or "arabi" in key else "latin"
+    return {
+        "filename": filename,
+        "name": name,
+        "family": family,
+        "bold": _is_bold_font(filename),
+        "category": category,
+    }
+
 
 def _infer_font_family(filename: str) -> str:
-    stem = Path(filename).stem
-    family = WEIGHT_SUFFIX_RE.sub("", stem).strip(" -_")
-    return family or stem or "Cairo"
+    return str(_infer_font_meta(filename)["family"])
 
 
 def _is_bold_font(filename: str) -> bool:
@@ -100,15 +140,19 @@ def build_vercel_public(
                 continue
             if entry.suffix.lower() in ALLOWED_FONT_SUFFIXES:
                 shutil.copy2(entry, fonts_files_dst / entry.name)
-                font_entries.append(
-                    {
-                        "filename": entry.name,
-                        "family": _infer_font_family(entry.name),
-                        "bold": _is_bold_font(entry.name),
-                    }
-                )
+                font_entries.append(_infer_font_meta(entry.name))
             elif entry.name in ALLOWED_FONT_EXTRAS:
                 shutil.copy2(entry, fonts_files_dst / entry.name)
+
+    category_order = {"bilingual": 0, "arabic": 1, "latin": 2}
+    font_entries.sort(
+        key=lambda f: (
+            0 if f["family"].lower() == "cairo" else 1,
+            category_order.get(str(f.get("category") or ""), 3),
+            str(f.get("name") or "").lower(),
+            bool(f.get("bold")),
+        )
+    )
 
     (out / "api" / "fonts" / "index.json").write_text(
         json.dumps(font_entries, ensure_ascii=False, indent=2),

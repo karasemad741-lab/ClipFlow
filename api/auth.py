@@ -9,24 +9,30 @@ try:
         build_logout_cookie,
         build_session_cookie,
         create_session_token,
+        extract_cookie_token,
         get_session_secret,
+        get_username,
         is_auth_configured,
+        is_same_origin_request,
         read_request_body,
-        require_auth,
         send_json,
-        verify_pin,
+        verify_credentials,
+        verify_session_token,
     )
 except ImportError:
     from _auth import (
         build_logout_cookie,
         build_session_cookie,
         create_session_token,
+        extract_cookie_token,
         get_session_secret,
+        get_username,
         is_auth_configured,
+        is_same_origin_request,
         read_request_body,
-        require_auth,
         send_json,
-        verify_pin,
+        verify_credentials,
+        verify_session_token,
     )
 
 MAX_AUTH_BODY_BYTES = 16_384
@@ -37,17 +43,27 @@ def handle_auth_get(
     *,
     now: int | None = None,
 ) -> tuple[int, dict[str, Any], list[tuple[str, str]]]:
-    ok, status, payload = require_auth(headers, now=now)
-    if not ok:
-        return (status, payload, [])
-    return (
-        200,
-        {
-            "authenticated": True,
-            "pin_required": False,
-        },
-        [],
-    )
+    same_ok, err_msg = is_same_origin_request(headers)
+    if not same_ok:
+        return (
+            403,
+            {
+                "authenticated": False,
+                "auth_required": True,
+                "detail": err_msg or "Richiesta cross-origin non consentita.",
+            },
+            [],
+        )
+    token = extract_cookie_token(headers)
+    secret = get_session_secret()
+    authed = is_auth_configured() and verify_session_token(token, secret, now=now)
+    payload: dict[str, Any] = {
+        "authenticated": bool(authed),
+        "auth_required": True,
+    }
+    if authed:
+        payload["username"] = get_username()
+    return (200, payload, [])
 
 
 def handle_auth_post(
@@ -56,22 +72,49 @@ def handle_auth_post(
     headers: Any = None,
     now: int | None = None,
 ) -> tuple[int, dict[str, Any], list[tuple[str, str]]]:
-    ok, status, payload = require_auth(headers, now=now)
-    if not ok:
-        return (status, payload, [])
+    same_ok, err_msg = is_same_origin_request(headers)
+    if not same_ok:
+        return (
+            403,
+            {
+                "authenticated": False,
+                "auth_required": True,
+                "detail": err_msg or "Richiesta cross-origin non consentita.",
+            },
+            [],
+        )
     try:
         data = json.loads(body.decode("utf-8")) if body else {}
     except (UnicodeDecodeError, json.JSONDecodeError):
-        return (400, {"authenticated": True, "pin_required": False, "detail": "Corpo JSON non valido."}, [])
+        return (400, {"authenticated": False, "auth_required": True, "detail": "Corpo JSON non valido."}, [])
     if not isinstance(data, dict):
-        return (400, {"authenticated": True, "pin_required": False, "detail": "Corpo JSON non valido."}, [])
+        return (400, {"authenticated": False, "auth_required": True, "detail": "Corpo JSON non valido."}, [])
 
     action = str(data.get("action") or "").strip().lower()
-    extra = [("Set-Cookie", build_logout_cookie())] if action == "logout" else []
+    if action == "logout":
+        return (
+            200,
+            {"authenticated": False, "auth_required": True},
+            [("Set-Cookie", build_logout_cookie())],
+        )
+
+    ok, detail, status = verify_credentials(data.get("username"), data.get("password"))
+    if not ok:
+        return (
+            status,
+            {"authenticated": False, "auth_required": True, "detail": detail or "Credenziali non valide."},
+            [],
+        )
+
+    token = create_session_token(get_session_secret(), now=now)
     return (
         200,
-        {"authenticated": True, "pin_required": False},
-        extra,
+        {
+            "authenticated": True,
+            "auth_required": True,
+            "username": get_username(),
+        },
+        [("Set-Cookie", build_session_cookie(token))],
     )
 
 

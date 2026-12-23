@@ -273,10 +273,9 @@ async function testStreamingChunkerByteLimitAndOverlap() {
       }
     }
 
-    // Continuous playback M4A blob must exist, be valid MP4/M4A, and not duplicate overlap
-    assert.ok(res.playbackBlob instanceof Blob && res.playbackBlob.size > 0);
-    const pbHdr = new Uint8Array(await res.playbackBlob.slice(0, 12).arrayBuffer());
-    assert.equal(Buffer.from(pbHdr.slice(4, 8)).toString("ascii"), "ftyp");
+    // Whisper-only isolation: compressed 32 kbps audio MUST NEVER produce a reusable playbackBlob!
+    assert.equal(res.playbackBlob, null, "Compressed 32 kbps Whisper extractor must NEVER return playbackBlob.");
+    assert.equal(res.whisperOnly, true, "Extractor result must be tagged whisperOnly: true.");
   } finally {
     chunker.close();
   }
@@ -361,12 +360,13 @@ async function testEndToEndStreamingExtractAndWorkspaceSave() {
   assert.equal(sliceCalls.length, 3, "Must demux audio incrementally via file.slice.");
   assert.equal(out.chunks.length, 1);
   assert.ok(out.chunks[0].blob.size <= 3_500_000);
-  assert.ok(out.playbackBlob instanceof Blob && out.playbackBlob.size > 0);
+  assert.equal(out.playbackBlob, null, "extractAudioChunks must NEVER produce compressed playbackBlob.");
+  assert.equal(out.whisperOnly, true, "extractAudioChunks must explicitly mark output whisperOnly: true.");
   assert.equal(progressEvents[progressEvents.length - 1], 100);
 
-  // Verify ClipFlowFSStore.saveAudioBlob / readAudioBlob integration
+  // Verify compressed 32 kbps Whisper audio is NEVER saved to ClipFlowFSStore!
   const savedReviewBlob = await ext.readPlaybackAudioFromWorkspace("proj-web-1", "med-1", { fsStore });
-  assert.equal(savedReviewBlob, out.playbackBlob, "Playback audio must be saved and readable via ClipFlowFSStore.");
+  assert.equal(savedReviewBlob, null, "Compressed 32 kbps Whisper audio must NEVER be persisted into workspace.");
 
   const st = stats();
   assert.equal(st.audioDataClosedCount, st.audioDataCreatedCount, "All decoded & encoded AudioData must be closed.");

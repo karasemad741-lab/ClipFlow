@@ -11,15 +11,15 @@ ClipFlow/
 ├── config.py                       Carica .env senza esporre segreti; risolve WorkspacePaths portatile (CLIPFLOW_WORKSPACE_DIR) o dev + percorsi relativi.
 ├── scripts/
 │   ├── build_portable.py           Builder idempotente USB 1-clic (dist/ClipFlow_Portatile/, launcher nativi C# Avvia/Chiudi ClipFlow.exe, Python embeddable, FFmpeg, font).
-│   └── build_vercel_public.py      Builder statico Vercel (public/ con index.html web-vercel, static/ e api/fonts/files/Cairo-*.ttf + manifest; zero segreti/backend/data).
-├── api/                            Funzioni serverless Python stateless per Vercel (100% stdlib, zero DB/file su server, zero modifiche a requirements.txt):
-│   ├── _auth.py                    Accesso diretto senza PIN (`pin_auth=false`), protezione same-origin (`Origin`/`Referer` vs `Host`/`X-Forwarded-Host` → HTTP `403` su cross-origin) e parser multipart in memoria.
+│   └── build_vercel_public.py      Builder statico Vercel (public/ con index.html web-vercel, static/ e 12 font OFL in api/fonts/files/ + manifest con category; zero segreti/backend/data).
+├── api/                            Funzioni serverless Python stateless per Vercel (100% stdlib, zero DB/file su server, zero modifiche a requirements.txt, zero YouTube):
+│   ├── _auth.py                    Login Username+Password (`CLIPFLOW_USERNAME`, `CLIPFLOW_PASSWORD`, `SESSION_SECRET` -> HTTP 503 se mancanti, `hmac.compare_digest`), cookie HMAC-SHA256 30 giorni (`HttpOnly; Secure; SameSite=Lax`), same-origin guard (`403`) e parser multipart in memoria.
 │   ├── _llm.py                     Client OpenAI-compatible Groq->OpenRouter senza response_format con propagazione HTTP 429 + Retry-After.
-│   ├── runtime_info.py             GET /api/runtime-info (pubblico, zero segreti): mode="web-vercel" e feature flags (`pin_auth: false`).
-│   ├── auth.py                     GET/POST /api/auth (same-origin, restituisce `{authenticated: true, pin_required: false}`).
-│   ├── transcribe_chunk.py         POST /api/transcribe-chunk (same-origin, <= 4.2 MB -> 413, inoltro Groq Whisper verbose_json + word/segment timestamps).
-│   ├── translate_batch.py          POST /api/translate-batch (same-origin, <= 25 segmenti, prompt arabo egiziano العامية المصرية senza response_format, mode batch|metadata con tag bilingui AR+IT <= 500 char|sync_ar).
-│   └── find_short.py               POST /api/find-short (same-origin, anti-overlap <= 15%, compattazione <= 12k char, hashtag e YouTube Tags bilingui AR+IT <= 500 char).
+│   ├── runtime_info.py             GET /api/runtime-info (pubblico, zero segreti): mode="web-vercel" e feature flags (`youtube: false`, `login_auth: true`).
+│   ├── auth.py                     GET stato sessione `{authenticated, auth_required: true, username?}` + POST `{username, password}` (cookie 30gg) o `{action: "logout"}`.
+│   ├── transcribe_chunk.py         POST /api/transcribe-chunk (require_auth 401/403, <= 4.2 MB -> 413, inoltro Groq Whisper verbose_json + word/segment timestamps).
+│   ├── translate_batch.py          POST /api/translate-batch (require_auth 401/403, <= 25 segmenti, prompt arabo egiziano العامية المصرية senza response_format, mode batch|metadata con tag bilingui AR+IT <= 500 char|sync_ar).
+│   └── find_short.py               POST /api/find-short (require_auth 401/403, anti-overlap <= 15%, compattazione <= 12k char, hashtag e YouTube Tags bilingui AR+IT <= 500 char).
 ├── vercel.json                     Configurazione deploy same-origin Vercel (buildCommand, outputDirectory="public", rewrites /api/* e cache vendor/font).
 ├── run.bat                         Avvia l'app con finestra console di debug (PYTHONUNBUFFERED=1).
 ├── start_clipflow_silent.vbs       Avvia l'app silenziosamente via pythonw.exe --no-browser, attende /health=200 (max 15s) e apre una sola scheda.
@@ -53,16 +53,17 @@ ClipFlow/
 │           ├── vendor/
 │           │   ├── mp4box.all.min.js Demuxer MP4 client-side vendored (locale, zero CDN).
 │           │   └── mp4-muxer.js      Muxer MP4 fastStart client-side vendored (locale, zero CDN).
-│           ├── runtime_adapter.js    Rilevamento modalità runtime ("local-python" default | "web-vercel" via window.CLIPFLOW_MODE o GET /api/runtime-info) + feature flags.
-│           ├── fs_workspace_store.js Storage cartella reale PC (File System Access API: solo handle in IndexedDB clipflow_fs_handles, mai MP4; fallback sicuro non-Chromium).
-│           ├── browser_audio_extractor.js Estrazione audio streaming a bassa RAM nel browser (file.slice 4 MB + AudioDecoder/Encoder AAC mono 16 kHz 32 kbps -> chunk .m4a <= 3.5 MB con overlap 1.5s + mergeChunkTranscripts + audio review via ClipFlowFSStore).
+│           ├── runtime_adapter.js    Rilevamento modalità runtime ("local-python" default | "web-vercel" via window.CLIPFLOW_MODE o GET /api/runtime-info) + feature flags (`youtube`, `server_render`, `open_folder`, `login_auth`).
+│           ├── fs_workspace_store.js Storage cartella reale PC (File System Access API: solo handle in IndexedDB clipflow_fs_handles, mai MP4; font custom `.ttf`/`.otf`/`.woff2`; fallback sicuro non-Chromium).
+│           ├── browser_audio_extractor.js Estrazione audio streaming a bassa RAM ESCLUSIVAMENTE per Groq Whisper (file.slice 4 MB + AudioDecoder/Encoder AAC mono 16 kHz 32 kbps -> chunk .m4a <= 3.5 MB con overlap 1.5s + mergeChunkTranscripts; `playbackBlob: null`, mai riutilizzato per playback o export).
 │           ├── local_renders_store.js Cronologia locale MP4 esportati dal browser (OPFS clipflow_renders/ + fallback IndexedDB).
 │           ├── canvas_compositor.js  Motore condiviso 1:1 video + crop continuo + sfondo sfocato 16:9 + sottotitoli + Word Box Pill + 5 Titoli Hook.
-│           ├── browser_renderer.js   Motore additivo di rendering MP4 nel browser (WebCodecs + input chunked file.slice + output streaming StreamTarget su disco + OfflineAudioContext ducking).
-│           └── studio_flow.js        Home, Scheda Progetto unificata, Survey 7 passi, icone SVG Lucide, audio review istantaneo e boot F5 deterministico.
-├── fonts/                           Font locali disponibili al filtro ASS/libass.
-│   ├── Cairo-Regular.ttf
-│   └── Cairo-Bold.ttf
+│           ├── browser_renderer.js   Motore additivo di rendering MP4 nel browser sempre in Alta Qualità (WebCodecs + demux video+audio originale in streaming + passthrough AAC diretto o mix 48 kHz 256 kbps + StreamTarget su disco).
+│           └── studio_flow.js        Home, Scheda Progetto unificata, Survey 7 passi, Login Username+Password, player video originale in Revisione Testi e Preview AI Shorts, lazy FontFace loading e boot F5 deterministico.
+├── fonts/                           12 font OFL statici inclusi (8 bilingui AR+Latino + 4 Latino ad alto impatto) disponibili a ASS/libass e public/api/fonts/.
+│   ├── Cairo-Regular.ttf / Cairo-Bold.ttf
+│   ├── Tajawal-Bold.ttf / Almarai-ExtraBold.ttf / Alexandria-Bold.ttf / IBMPlexSansArabic-Bold.ttf / ReadexPro-Bold.ttf / Rubik-Bold.ttf
+│   └── Montserrat-ExtraBold.ttf / Poppins-Bold.ttf / BebasNeue-Regular.ttf / Anton-Regular.ttf
 ├── tests/                           Unittest backend e regressioni JS frontend.
 ├── data/                             Progetti, cache temporanee, log e database locale.
 ├── CHANGELOG.md                      Cronologia funzionale.
@@ -73,9 +74,20 @@ Le cartelle di progetto usano il layout pulito `I Miei Progetti/<Nome>/` (`1 - V
 
 ## Stato attuale — App 100% Portatile USB, UX Cartelle Pulita, Leggerissima & Rendering WebCodecs/FFmpeg
 
-Tutte le funzionalità backend, frontend, packaging portatile e deploy Web/Vercel (branch `web-vercel`) sono implementate e verificate automaticamente. La suite corrente ha **151 test unittest superati** (`134` desktop/backend + `17` serverless/build Vercel), oltre a `compileall`, `node --check` su tutti e 7 i file JS (`runtime_adapter.js`, `fs_workspace_store.js`, `browser_audio_extractor.js`, `local_renders_store.js`, `canvas_compositor.js`, `browser_renderer.js`, `studio_flow.js`), `tests/test_frontend_sync.js`, `tests/test_web_audio_chunking.js`, controllo DOM 1:1 (`43` ID HTML, `41` ref JS, `0` duplicati, `0` mancanti) e `pip check`.
+Tutte le funzionalità backend, frontend, packaging portatile e deploy Web/Vercel (branch `web-vercel`) sono implementate e verificate automaticamente. La suite corrente ha **155 test unittest superati** (`134` desktop/backend + `21` serverless/build Vercel), oltre a `compileall`, `node --check` su tutti e 7 i file JS (`runtime_adapter.js`, `fs_workspace_store.js`, `browser_audio_extractor.js`, `local_renders_store.js`, `canvas_compositor.js`, `browser_renderer.js`, `studio_flow.js`), `tests/test_frontend_sync.js`, `tests/test_web_audio_chunking.js`, controllo DOM 1:1 (`43` ID HTML, `41` ref JS, `0` duplicati, `0` mancanti) e dry-run `scripts/build_vercel_public.py` (`11 static files, 12 font files`).
 
 Funzionalità operative complete:
+
+- **Branch `web-vercel` — Pacchetto Collaudo Vercel (6 fix & upgrade critici, ZERO YouTube in web-vercel):**
+  - **1. Login Username + Password con cookie 30 giorni (`api/_auth.py`, `api/auth.py`, `api/runtime_info.py`, `runtime_adapter.js`, `studio_flow.js`, `style.css`):** riattivata protezione auth via `CLIPFLOW_USERNAME`, `CLIPFLOW_PASSWORD`, `SESSION_SECRET` (`hmac.compare_digest`, HTTP `503` se mancanti), cookie `clipflow_session` HMAC-SHA256 valido **30 giorni** (`HttpOnly; Secure; SameSite=Lax; Path=/`, `CLIPFLOW_ALLOW_INSECURE_COOKIE=1` solo nei test HTTP), protezione `require_auth` (`401`/`403`) su `transcribe_chunk`, `translate_batch`, `find_short`; `GET /api/runtime-info` restituisce `login_auth: true, youtube: false`; UI modale minimal (Light/Dark + `AR|IT|EN`) con mostra/nascondi password, invio con `Enter` e pulsante discreto Logout in topbar.
+  - **2. Fix Critico Audio — Zero Compressione nei Timestamp e nell'Export MP4 + Video in Movimento (`browser_audio_extractor.js`, `browser_renderer.js`, `studio_flow.js`):**
+    - I chunk AAC mono 32 kbps in `browser_audio_extractor.js` sono usati **esclusivamente** per Groq Whisper (`playbackBlob: null`, `whisperOnly: true`, mai salvati su disco né riutilizzati).
+    - **Revisione Testi:** premendo `▶` su qualsiasi segmento riproduce direttamente il `<video>` sorgente originale (`sourceFile` ObjectURL) con audio nativo non compresso e fotogrammi/sottotitoli in movimento, con stop automatico esatto a `segment.end`.
+    - **Export MP4 (`browser_renderer.js`):** demux video + audio originale in un unico passaggio chunked `file.slice`; **passthrough AAC diretto** (copia bit-esatta zero ricompressione) quando non c'è musica/ducking e la traccia è AAC, oppure decodifica WebCodecs `AudioDecoder` dai sample originali + mix/ducking + ricodifica stereo 48 kHz **`256 kbps`** (fallback `192 kbps`).
+  - **3. Rimozione Selettore Qualità (Export Sempre Bloccato alla Massima Qualità):** rimossi tutti i controlli/card di scelta qualità dal Passo 7; export sempre fissato su massima qualità (`1080p`, `imageSmoothingQuality="high"`, `>= 16 Mbps` @30fps / `>= 24 Mbps` @60fps, H.264 High Profile + `prefer-hardware`, audio originale/256k stereo), con solo badge informativo fisso non modificabile (`.flow-hq-summary`).
+  - **4. Player Integrato Video + Audio Originale per AI Shorts (`studio_flow.js`, `style.css`):** controller `ShortPreview` integrato sia al Passo 2 (aperto automaticamente al termine della ricerca AI e su ogni Short) sia nella Scheda Progetto: riproduce `sourceFile` strettamente in `[start_seconds, end_seconds]` con audio originale, Play/Pausa, barra di avanzamento relativa (`00:00 / 00:42`), Loop ON/OFF, Volume/Muto e cleanup completo dei listener al cambio vista.
+  - **5. Pacchetto Curato di 12 Font OFL + Caricamento Lazy On-Demand + Upload `.ttf/.otf/.woff2` (`fonts/`, `scripts/build_vercel_public.py`, `fs_workspace_store.js`, `studio_flow.js`):** inclusi 10 nuovi font OFL statici verificati con `fontTools` (`Tajawal-Bold`, `Almarai-ExtraBold`, `Alexandria-Bold`, `IBMPlexSansArabic-Bold`, `ReadexPro-Bold`, `Rubik-Bold`, `Montserrat-ExtraBold`, `Poppins-Bold`, `BebasNeue-Regular`, `Anton-Regular`) oltre a `Cairo-Regular`/`Cairo-Bold`; `public/api/fonts/index.json` espone `name`, `family`, `bold`, `category` (`bilingual`/`latin`); caricamento `FontFace` lazy tramite `IntersectionObserver` + hover/focus/click; upload custom esteso a `.ttf`, `.otf` e `.woff2` in `I Miei Font/`.
+  - **6. Fix Completo Dark Mode in Modifica Testi (`style.css`):** sostituiti tutti i colori chiari hardcoded con variabili CSS tematiche (`--f-input-bg`, `--f-input-border`, `--f-seg-active-bg`, `--f-green-text`, `--f-danger-border`) eliminando ogni box bianco o testo a basso contrasto in modalità scura.
 
 - **Branch `web-vercel` — Rifinitura Post-Deploy Vercel (7 blocchi UX, Alta Qualità, Overlay Realistici, Template & Dark/EN):**
   - **1. Accesso diretto senza PIN + sicurezza Same-Origin (`api/_auth.py`, `api/auth.py`, `api/runtime_info.py`, `runtime_adapter.js`, `studio_flow.js`):** disabilitato il PIN di default (`pin_auth: false`, `GET/POST /api/auth` → `{authenticated: true, pin_required: false}`), rimossi modal PIN e tasto logout dalla UI; `is_same_origin_request(headers)` verifica coerenza di `Origin`/`Referer` con `Host`/`X-Forwarded-Host` (con equivalenza `localhost`/`127.0.0.1` e blocco HTTP `403` su cross-origin o `Origin: null`).

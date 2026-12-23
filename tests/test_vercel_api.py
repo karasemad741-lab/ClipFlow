@@ -118,9 +118,13 @@ def _invoke_base_handler(
 class VercelAuthAndRuntimeTests(unittest.TestCase):
     def setUp(self) -> None:
         self.env = {
+            "CLIPFLOW_USERNAME": "mamma_admin",
+            "CLIPFLOW_PASSWORD": "S3cret-Password!2026",
+            "SESSION_SECRET": "super-long-hmac-secret-key-for-tests-0123456789",
             "GROQ_API_KEY": "gsk_test_fake_key",
             "OPENROUTER_API_KEY": "sk-or-test-fake-key",
         }
+        self.now = 1_750_000_000
 
     def test_runtime_info_public_and_secret_free(self) -> None:
         status, headers, payload = _invoke_base_handler(runtime_info_endpoint.handler, "GET")
@@ -132,93 +136,218 @@ class VercelAuthAndRuntimeTests(unittest.TestCase):
                 "youtube": False,
                 "server_render": False,
                 "open_folder": False,
-                "pin_auth": False,
+                "login_auth": True,
             },
         )
         self.assertEqual(headers.get("Cache-Control"), "no-store")
 
-    def test_direct_access_without_pin_or_cookie(self) -> None:
-        with mock.patch.dict(os.environ, {}, clear=True):
-            # GET /api/auth -> authenticated=True, pin_required=False without any cookie or PIN env
-            st, payload, _ = auth_endpoint.handle_auth_get({})
+    def test_username_password_login_30_day_cookie_and_logout(self) -> None:
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            # Unauthenticated GET /api/auth -> authenticated=False, auth_required=True
+            st, payload, _ = auth_endpoint.handle_auth_get({}, now=self.now)
             self.assertEqual(st, 200)
-            self.assertTrue(payload["authenticated"])
-            self.assertFalse(payload["pin_required"])
+            self.assertFalse(payload["authenticated"])
+            self.assertTrue(payload["auth_required"])
+            self.assertNotIn("username", payload)
 
-            # POST /api/auth -> authenticated=True, pin_required=False
-            st2, payload2, _ = auth_endpoint.handle_auth_post(b"{}")
-            self.assertEqual(st2, 200)
-            self.assertTrue(payload2["authenticated"])
-            self.assertFalse(payload2["pin_required"])
+            # require_auth rejects missing cookie with 401
+            ok, auth_st, auth_payload = vercel_auth.require_auth({}, now=self.now)
+            self.assertFalse(ok)
+            self.assertEqual(auth_st, 401)
+            self.assertTrue(auth_payload["auth_required"])
 
-            # require_auth allows direct same-origin / test requests without cookie
-            ok, auth_st, _ = vercel_auth.require_auth({})
-            self.assertTrue(ok)
-            self.assertEqual(auth_st, 200)
+            # Empty credentials -> 400
+            st_empty, _, _ = auth_endpoint.handle_auth_post(
+                json.dumps({"username": "", "password": ""}).encode("utf-8"),
+                now=self.now,
+            )
+            self.assertEqual(st_empty, 400)
+
+            # Wrong username or wrong password -> 401
+            st_bad_u, _, _ = auth_endpoint.handle_auth_post(
+                json.dumps({"username": "wrong", "password": self.env["CLIPFLOW_PASSWORD"]}).encode("utf-8"),
+                now=self.now,
+            )
+            self.assertEqual(st_bad_u, 401)
+            st_bad_p, _, _ = auth_endpoint.handle_auth_post(
+                json.dumps({"username": self.env["CLIPFLOW_USERNAME"], "password": "wrong"}).encode("utf-8"),
+                now=self.now,
+            )
+            self.assertEqual(st_bad_p, 401)
+
+            # Valid login -> 200 + 30-day HMAC HttpOnly Secure SameSite=Lax cookie
+            st_ok, p_ok, extra = auth_endpoint.handle_auth_post(
+                json.dumps(
+                    {
+                        "username": self.env["CLIPFLOW_USERNAME"],
+                        "password": self.env["CLIPFLOW_PASSWORD"],
+                    }
+                ).encode("utf-8"),
+                now=self.now,
+            )
+            self.assertEqual(st_ok, 200)
+            self.assertTrue(p_ok["authenticated"])
+            self.assertTrue(p_ok["auth_required"])
+            self.assertEqual(p_ok["username"], "mamma_admin")
+
+            cookie_header = dict(extra).get("Set-Cookie", "")
+            self.assertIn("clipflow_session=v1.", cookie_header)
+            self.assertIn(f"Max-Age={30 * 24 * 60 * 60}", cookie_header)
+            self.assertIn("HttpOnly", cookie_header)
+            self.assertIn("SameSite=Lax", cookie_header)
+            self.assertIn("Secure", cookie_header)
+            self.assertIn("Path=/", cookie_header)
+
+            cookie_pair = cookie_header.split(";", 1)[0]
+
+            # Valid cookie passes GET /api/auth and require_auth
+            st_me, p_me, _ = auth_endpoint.handle_auth_get({"Cookie": cookie_pair}, now=self.now + 100)
+            self.assertEqual(st_me, 200)
+            self.assertTrue(p_me["authenticated"])
+            self.assertEqual(p_me["username"], "mamma_admin")
+
+            ok_auth, st_req, _ = vercel_auth.require_auth({"Cookie": cookie_pair}, now=self.now + 100)
+            self.assertTrue(ok_auth)
+            self.assertEqual(st_req, 200)
+
+            # Still valid at 29 days, expired after 30 days + 10s
+            ok_29d, _, _ = vercel_auth.require_auth(
+                {"Cookie": cookie_pair},
+                now=self.now + (29 * 24 * 60 * 60),
+            )
+            self.assertTrue(ok_29d)
+            ok_exp, st_exp, _ = vercel_auth.require_auth(
+                {"Cookie": cookie_pair},
+                now=self.now + (30 * 24 * 60 * 60) + 10,
+            )
+            self.assertFalse(ok_exp)
+            self.assertEqual(st_exp, 401)
+
+            # Tampered cookie rejected with 401
+            tampered = cookie_pair[:-2] + ("ff" if not cookie_pair.endswith("ff") else "00")
+            ok_tamp, st_tamp, _ = vercel_auth.require_auth({"Cookie": tampered}, now=self.now + 10)
+            self.assertFalse(ok_tamp)
+            self.assertEqual(st_tamp, 401)
+
+            # Logout clears cookie with Max-Age=0
+            st_out, p_out, extra_out = auth_endpoint.handle_auth_post(
+                json.dumps({"action": "logout"}).encode("utf-8"),
+                now=self.now,
+            )
+            self.assertEqual(st_out, 200)
+            self.assertFalse(p_out["authenticated"])
+            self.assertIn("Max-Age=0", dict(extra_out).get("Set-Cookie", ""))
+
+    def test_missing_env_vars_returns_503_and_insecure_cookie_flag(self) -> None:
+        # Missing any of CLIPFLOW_USERNAME, CLIPFLOW_PASSWORD, SESSION_SECRET -> 503
+        for missing_key in ("CLIPFLOW_USERNAME", "CLIPFLOW_PASSWORD", "SESSION_SECRET"):
+            partial = {k: v for k, v in self.env.items() if k != missing_key}
+            with mock.patch.dict(os.environ, partial, clear=True):
+                st, payload, _ = auth_endpoint.handle_auth_post(
+                    json.dumps({"username": "u", "password": "p"}).encode("utf-8"),
+                    now=self.now,
+                )
+                self.assertEqual(st, 503, f"Missing {missing_key} must return 503.")
+                self.assertIn(missing_key, payload["detail"])
+
+        # CLIPFLOW_ALLOW_INSECURE_COOKIE=1 omits Secure flag for local HTTP tests
+        with mock.patch.dict(os.environ, {**self.env, "CLIPFLOW_ALLOW_INSECURE_COOKIE": "1"}, clear=True):
+            st, _, extra = auth_endpoint.handle_auth_post(
+                json.dumps(
+                    {"username": self.env["CLIPFLOW_USERNAME"], "password": self.env["CLIPFLOW_PASSWORD"]}
+                ).encode("utf-8"),
+                now=self.now,
+            )
+            self.assertEqual(st, 200)
+            self.assertNotIn("Secure", dict(extra).get("Set-Cookie", ""))
 
     def test_same_origin_guard_allows_matching_and_blocks_cross_origin(self) -> None:
-        # Matching Origin and Host -> allowed
-        ok, st, _ = vercel_auth.require_auth(
-            {"Host": "clipflow.vercel.app", "Origin": "https://clipflow.vercel.app"}
-        )
-        self.assertTrue(ok)
-        self.assertEqual(st, 200)
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            token = vercel_auth.create_session_token(self.env["SESSION_SECRET"], now=self.now)
+            cookie = f"{vercel_auth.COOKIE_NAME}={token}"
 
-        # Matching Origin and X-Forwarded-Host -> allowed
-        ok, st, _ = vercel_auth.require_auth(
-            {"X-Forwarded-Host": "clipflow.vercel.app", "Origin": "https://clipflow.vercel.app"}
-        )
-        self.assertTrue(ok)
-        self.assertEqual(st, 200)
+            # Matching Origin and Host + valid cookie -> allowed
+            ok, st, _ = vercel_auth.require_auth(
+                {"Host": "clipflow.vercel.app", "Origin": "https://clipflow.vercel.app", "Cookie": cookie},
+                now=self.now,
+            )
+            self.assertTrue(ok)
+            self.assertEqual(st, 200)
 
-        # Localhost <-> 127.0.0.1 equivalence -> allowed
-        ok, st, _ = vercel_auth.require_auth(
-            {"Host": "localhost:8000", "Origin": "http://127.0.0.1:8000"}
-        )
-        self.assertTrue(ok)
-        self.assertEqual(st, 200)
+            # Matching Origin and X-Forwarded-Host -> allowed
+            ok, st, _ = vercel_auth.require_auth(
+                {"X-Forwarded-Host": "clipflow.vercel.app", "Origin": "https://clipflow.vercel.app", "Cookie": cookie},
+                now=self.now,
+            )
+            self.assertTrue(ok)
+            self.assertEqual(st, 200)
 
-        # Cross-origin Origin -> 403
-        ok, st, payload = vercel_auth.require_auth(
-            {"Host": "clipflow.vercel.app", "Origin": "https://evil.example.com"}
-        )
-        self.assertFalse(ok)
-        self.assertEqual(st, 403)
-        self.assertIn("cross-origin", payload["detail"].lower())
+            # Localhost <-> 127.0.0.1 equivalence -> allowed
+            ok, st, _ = vercel_auth.require_auth(
+                {"Host": "localhost:8000", "Origin": "http://127.0.0.1:8000", "Cookie": cookie},
+                now=self.now,
+            )
+            self.assertTrue(ok)
+            self.assertEqual(st, 200)
 
-        # Origin: null -> 403
-        ok, st, _ = vercel_auth.require_auth(
-            {"Host": "clipflow.vercel.app", "Origin": "null"}
-        )
-        self.assertFalse(ok)
-        self.assertEqual(st, 403)
+            # Cross-origin Origin -> 403 (even with valid cookie!)
+            ok, st, payload = vercel_auth.require_auth(
+                {"Host": "clipflow.vercel.app", "Origin": "https://evil.example.com", "Cookie": cookie},
+                now=self.now,
+            )
+            self.assertFalse(ok)
+            self.assertEqual(st, 403)
+            self.assertIn("cross-origin", payload["detail"].lower())
 
-        # Cross-origin Referer -> 403
-        ok, st, _ = vercel_auth.require_auth(
-            {"Host": "clipflow.vercel.app", "Referer": "https://evil.example.com/page"}
-        )
-        self.assertFalse(ok)
-        self.assertEqual(st, 403)
+            # Origin: null -> 403
+            ok, st, _ = vercel_auth.require_auth(
+                {"Host": "clipflow.vercel.app", "Origin": "null", "Cookie": cookie},
+                now=self.now,
+            )
+            self.assertFalse(ok)
+            self.assertEqual(st, 403)
 
-        # HTTP handler rejects cross-origin on /api/auth
-        st_http, _, _ = _invoke_base_handler(
-            auth_endpoint.handler,
-            "GET",
-            headers={"Host": "clipflow.vercel.app", "Origin": "https://evil.example.com"},
-        )
-        self.assertEqual(st_http, 403)
+            # Cross-origin Referer -> 403
+            ok, st, _ = vercel_auth.require_auth(
+                {"Host": "clipflow.vercel.app", "Referer": "https://evil.example.com/page", "Cookie": cookie},
+                now=self.now,
+            )
+            self.assertFalse(ok)
+            self.assertEqual(st, 403)
+
+            # HTTP handler rejects cross-origin on /api/auth
+            st_http, _, _ = _invoke_base_handler(
+                auth_endpoint.handler,
+                "GET",
+                headers={"Host": "clipflow.vercel.app", "Origin": "https://evil.example.com"},
+            )
+            self.assertEqual(st_http, 403)
 
 
 class VercelTranscribeChunkTests(unittest.TestCase):
     def setUp(self) -> None:
         self.env = {
+            "CLIPFLOW_USERNAME": "mamma_admin",
+            "CLIPFLOW_PASSWORD": "S3cret-Password!2026",
+            "SESSION_SECRET": "super-long-hmac-secret-key-for-tests-0123456789",
             "GROQ_API_KEY": "gsk_test_fake_key",
         }
         self.now = int(time.time())
+        token = vercel_auth.create_session_token(self.env["SESSION_SECRET"], now=self.now)
         self.same_origin_headers = {
             "Host": "clipflow.vercel.app",
             "Origin": "https://clipflow.vercel.app",
+            "Cookie": f"{vercel_auth.COOKIE_NAME}={token}",
         }
+
+    def test_requires_auth_cookie_with_401(self) -> None:
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            st, _, _ = transcribe_endpoint.handle_transcribe_chunk(
+                {"Host": "clipflow.vercel.app", "Origin": "https://clipflow.vercel.app"},
+                b"",
+                now=self.now,
+            )
+            self.assertEqual(st, 401)
 
     def test_blocks_cross_origin_with_403(self) -> None:
         with mock.patch.dict(os.environ, self.env, clear=True):
@@ -327,15 +456,29 @@ class VercelTranscribeChunkTests(unittest.TestCase):
 class VercelTranslateBatchTests(unittest.TestCase):
     def setUp(self) -> None:
         self.env = {
+            "CLIPFLOW_USERNAME": "mamma_admin",
+            "CLIPFLOW_PASSWORD": "S3cret-Password!2026",
+            "SESSION_SECRET": "super-long-hmac-secret-key-for-tests-0123456789",
             "GROQ_API_KEY": "gsk_test_fake_key",
             "OPENROUTER_API_KEY": "sk-or-test-fake-key",
             "LLM_TRANSLATION_CHAIN": "groq:openai/gpt-oss-120b,openrouter:openrouter/free",
         }
         self.now = int(time.time())
+        token = vercel_auth.create_session_token(self.env["SESSION_SECRET"], now=self.now)
         self.same_origin_headers = {
             "Host": "clipflow.vercel.app",
             "Origin": "https://clipflow.vercel.app",
+            "Cookie": f"{vercel_auth.COOKIE_NAME}={token}",
         }
+
+    def test_requires_auth_cookie_with_401(self) -> None:
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            st, _, _ = translate_endpoint.handle_translate_batch(
+                {"Host": "clipflow.vercel.app", "Origin": "https://clipflow.vercel.app"},
+                b"{}",
+                now=self.now,
+            )
+            self.assertEqual(st, 401)
 
     def test_blocks_cross_origin_with_403(self) -> None:
         with mock.patch.dict(os.environ, self.env, clear=True):
@@ -480,18 +623,32 @@ class VercelTranslateBatchTests(unittest.TestCase):
 class VercelFindShortTests(unittest.TestCase):
     def setUp(self) -> None:
         self.env = {
+            "CLIPFLOW_USERNAME": "mamma_admin",
+            "CLIPFLOW_PASSWORD": "S3cret-Password!2026",
+            "SESSION_SECRET": "super-long-hmac-secret-key-for-tests-0123456789",
             "GROQ_API_KEY": "gsk_test_fake_key",
             "LLM_TRANSLATION_CHAIN": "groq:openai/gpt-oss-120b",
         }
         self.now = int(time.time())
+        token = vercel_auth.create_session_token(self.env["SESSION_SECRET"], now=self.now)
         self.same_origin_headers = {
             "Host": "clipflow.vercel.app",
             "Origin": "https://clipflow.vercel.app",
+            "Cookie": f"{vercel_auth.COOKIE_NAME}={token}",
         }
         self.segments = [
             {"id": f"seg-{i}", "start": float(i * 15), "end": float((i + 1) * 15), "text": f"Frase interessante numero {i}"}
             for i in range(8)
         ]
+
+    def test_requires_auth_cookie_with_401(self) -> None:
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            st, _, _ = find_short_endpoint.handle_find_short(
+                {"Host": "clipflow.vercel.app", "Origin": "https://clipflow.vercel.app"},
+                b"{}",
+                now=self.now,
+            )
+            self.assertEqual(st, 401)
 
     def test_blocks_cross_origin_with_403(self) -> None:
         with mock.patch.dict(os.environ, self.env, clear=True):
@@ -585,7 +742,7 @@ class VercelBuildAndConfigTests(unittest.TestCase):
             summary = build_vercel_public(source_root=ROOT_DIR, output_dir=out_dir)
 
             self.assertGreater(summary["static_files"], 5)
-            self.assertGreaterEqual(summary["font_files"], 2)
+            self.assertGreaterEqual(summary["font_files"], 12)
 
             built_html = (out_dir / "index.html").read_text(encoding="utf-8")
             self.assertIn('window.CLIPFLOW_MODE = "web-vercel";', built_html)
@@ -594,7 +751,22 @@ class VercelBuildAndConfigTests(unittest.TestCase):
             template_html = (ROOT_DIR / "frontend" / "templates" / "index.html").read_text(encoding="utf-8")
             self.assertNotIn('window.CLIPFLOW_MODE = "web-vercel"', template_html)
 
-            # Required static assets
+            curated_fonts = (
+                "Cairo-Regular.ttf",
+                "Cairo-Bold.ttf",
+                "Tajawal-Bold.ttf",
+                "Almarai-ExtraBold.ttf",
+                "Alexandria-Bold.ttf",
+                "IBMPlexSansArabic-Bold.ttf",
+                "ReadexPro-Bold.ttf",
+                "Rubik-Bold.ttf",
+                "Montserrat-ExtraBold.ttf",
+                "Poppins-Bold.ttf",
+                "BebasNeue-Regular.ttf",
+                "Anton-Regular.ttf",
+            )
+
+            # Required static assets & all curated OFL fonts
             for rel in (
                 "static/css/style.css",
                 "static/js/runtime_adapter.js",
@@ -605,14 +777,24 @@ class VercelBuildAndConfigTests(unittest.TestCase):
                 "static/js/studio_flow.js",
                 "static/js/vendor/mp4box.all.min.js",
                 "static/js/vendor/mp4-muxer.js",
-                "api/fonts/files/Cairo-Regular.ttf",
-                "api/fonts/files/Cairo-Bold.ttf",
                 "api/fonts/index.json",
+                *(f"api/fonts/files/{fn}" for fn in curated_fonts),
             ):
                 self.assertTrue((out_dir / rel).is_file(), f"Missing built file: {rel}")
 
             fonts_manifest = json.loads((out_dir / "api" / "fonts" / "index.json").read_text(encoding="utf-8"))
-            self.assertTrue(any(f["family"] == "Cairo" for f in fonts_manifest))
+            by_file = {f["filename"]: f for f in fonts_manifest}
+            for fn in curated_fonts:
+                self.assertIn(fn, by_file, f"Font {fn} missing from public/api/fonts/index.json")
+                entry = by_file[fn]
+                self.assertTrue(entry.get("name"))
+                self.assertTrue(entry.get("family"))
+                self.assertIn(entry.get("category"), {"bilingual", "arabic", "latin"})
+                # Sanity check TTF header bytes (never HTML 404 page!)
+                raw_hdr = (out_dir / "api" / "fonts" / "files" / fn).read_bytes()[:4]
+                self.assertIn(raw_hdr, (b"\x00\x01\x00\x00", b"OTTO", b"true"), f"Invalid TTF header in {fn}: {raw_hdr!r}")
+            self.assertEqual(by_file["Tajawal-Bold.ttf"]["category"], "bilingual")
+            self.assertEqual(by_file["Montserrat-ExtraBold.ttf"]["category"], "latin")
 
             # Verify ZERO sensitive/backend/data files leaked into public/
             all_rel_paths = [p.relative_to(out_dir).as_posix() for p in out_dir.rglob("*")]
@@ -628,6 +810,8 @@ class VercelBuildAndConfigTests(unittest.TestCase):
         raw = vercel_path.read_text(encoding="utf-8")
         self.assertNotIn("gsk_", raw)
         self.assertNotIn("sk-or-", raw)
+        self.assertNotIn("youtube", raw.lower())
+        self.assertNotIn("/api/downloads", raw)
         cfg = json.loads(raw)
         self.assertEqual(cfg["outputDirectory"], "public")
         self.assertIn("build_vercel_public.py", cfg["buildCommand"])
@@ -638,6 +822,9 @@ class VercelBuildAndConfigTests(unittest.TestCase):
         self.assertEqual(rewrites.get("/api/translate-batch"), "/api/translate_batch.py")
         self.assertEqual(rewrites.get("/api/find-short"), "/api/find_short.py")
         self.assertEqual(rewrites.get("/api/fonts"), "/api/fonts/index.json")
+        # Ensure zero YouTube serverless handlers exist in api/
+        api_py_files = [p.name.lower() for p in (ROOT_DIR / "api").glob("*.py")]
+        self.assertFalse(any("youtube" in n or "download" in n for n in api_py_files))
 
 
 if __name__ == "__main__":
