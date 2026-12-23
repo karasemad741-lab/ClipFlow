@@ -1471,7 +1471,13 @@ class SubtitleService:
         if has_title and title_overlay is not None:
             preset_cfg = TITLE_OVERLAY_PRESETS[title_overlay.preset]
             base_dim = min(width, height)
-            title_font_size = max(24, round(base_dim * preset_cfg["size_ratio"]))
+            if title_overlay.title_font_size is not None:
+                title_font_size = max(
+                    24,
+                    round(title_overlay.title_font_size * (base_dim / 1080.0)),
+                )
+            else:
+                title_font_size = max(24, round(base_dim * preset_cfg["size_ratio"]))
             title_margin_side = max(48, round(width * 0.08))
             title_margin_v = min(
                 height - 1,

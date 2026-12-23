@@ -37,12 +37,14 @@ def handle_auth_get(
     *,
     now: int | None = None,
 ) -> tuple[int, dict[str, Any], list[tuple[str, str]]]:
-    ok, _status, _payload = require_auth(headers, now=now)
+    ok, status, payload = require_auth(headers, now=now)
+    if not ok:
+        return (status, payload, [])
     return (
         200,
         {
-            "authenticated": bool(ok),
-            "pin_configured": is_auth_configured(),
+            "authenticated": True,
+            "pin_required": False,
         },
         [],
     )
@@ -51,32 +53,25 @@ def handle_auth_get(
 def handle_auth_post(
     body: bytes,
     *,
+    headers: Any = None,
     now: int | None = None,
 ) -> tuple[int, dict[str, Any], list[tuple[str, str]]]:
+    ok, status, payload = require_auth(headers, now=now)
+    if not ok:
+        return (status, payload, [])
     try:
         data = json.loads(body.decode("utf-8")) if body else {}
     except (UnicodeDecodeError, json.JSONDecodeError):
-        return (400, {"authenticated": False, "detail": "Corpo JSON non valido."}, [])
+        return (400, {"authenticated": True, "pin_required": False, "detail": "Corpo JSON non valido."}, [])
     if not isinstance(data, dict):
-        return (400, {"authenticated": False, "detail": "Corpo JSON non valido."}, [])
+        return (400, {"authenticated": True, "pin_required": False, "detail": "Corpo JSON non valido."}, [])
 
     action = str(data.get("action") or "").strip().lower()
-    if action == "logout":
-        return (
-            200,
-            {"authenticated": False},
-            [("Set-Cookie", build_logout_cookie())],
-        )
-
-    ok, err_msg, status_code = verify_pin(data.get("pin"))
-    if not ok:
-        return (status_code, {"authenticated": False, "detail": err_msg or "PIN non valido."}, [])
-
-    token = create_session_token(get_session_secret(), now=now)
+    extra = [("Set-Cookie", build_logout_cookie())] if action == "logout" else []
     return (
         200,
-        {"authenticated": True},
-        [("Set-Cookie", build_session_cookie(token))],
+        {"authenticated": True, "pin_required": False},
+        extra,
     )
 
 
@@ -90,7 +85,7 @@ class handler(BaseHTTPRequestHandler):
         if err_status is not None or body is None:
             send_json(self, err_status or 400, err_payload or {"detail": "Richiesta non valida."})
             return
-        status, payload, extra = handle_auth_post(body)
+        status, payload, extra = handle_auth_post(body, headers=self.headers)
         send_json(self, status, payload, extra)
 
     def log_message(self, format: str, *args: Any) -> None:

@@ -17,7 +17,7 @@
       youtube: false,
       server_render: false,
       open_folder: false,
-      pin_auth: true,
+      pin_auth: false,
     },
   };
 

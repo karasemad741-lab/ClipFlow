@@ -479,6 +479,7 @@ class TitleOverlayOptions(BaseModel):
     ] = "top_banner"
     duration_seconds: float | None = Field(default=4.0, ge=0.5, le=600.0)
     top_margin_percent: int = Field(default=12, ge=5, le=35)
+    title_font_size: int | None = Field(default=None, ge=28, le=130)
 
     @field_validator("text")
     @classmethod
@@ -773,9 +774,13 @@ class SystemCapabilities(BaseModel):
 class UserPreferences(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    language: Literal["ar", "it"] = "ar"
+    language: Literal["ar", "it", "en"] = "ar"
+    theme: Literal["light", "dark"] = "light"
     custom_presets: list[dict[str, Any]] = Field(default_factory=list, max_length=30)
+    default_preset_id: str | None = Field(default=None, max_length=80)
+    channel_name: str | None = Field(default=None, max_length=80)
     last_view: str | None = Field(default=None, max_length=64)
+    last_nav: dict[str, Any] | None = None
     updated_at: datetime = Field(default_factory=utc_now)
 
 

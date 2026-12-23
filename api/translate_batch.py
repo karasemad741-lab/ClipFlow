@@ -1,9 +1,13 @@
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from http.server import BaseHTTPRequestHandler
 from typing import Any, Callable
+
+_AR_CHAR_RE = re.compile(r"[\u0600-\u06FF]")
+_LATIN_CHAR_RE = re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ]")
 
 try:
     from api._auth import read_request_body, require_auth, send_json
@@ -40,8 +44,10 @@ def _build_batch_prompt(source_segments: list[dict[str, str]]) -> str:
 
 def _build_metadata_prompt(source_text: str) -> str:
     return (
-        "Genera metadati in italiano per questo video. Restituisci solo un oggetto JSON "
-        "valido con title, description e tags. Non aggiungere fatti assenti dal testo.\n"
+        "Genera metadati per questo video. Restituisci solo un oggetto JSON "
+        "valido con title (in italiano), description (breve in italiano) e tags "
+        "(array di 8–12 tag bilingui bilanciati: metà in italiano e metà in arabo, "
+        "entrambi presenti insieme). Non aggiungere fatti assenti dal testo.\n"
         f"Testo originale:\n{source_text}"
     )
 
@@ -92,10 +98,37 @@ def _validate_metadata(payload: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("I metadati devono contenere solo title, description e tags validi.")
     title = payload["title"].strip()[:200] or "Video"
     description = payload["description"].strip()[:2000] or title
-    tags = [t.strip()[:60] for t in payload["tags"] if isinstance(t, str) and t.strip()][:20]
-    if not tags:
-        tags = ["video"]
-    return {"title": title, "description": description, "tags": tags}
+    raw_tags = [t.strip().lstrip("#")[:60] for t in payload["tags"] if isinstance(t, str) and t.strip()]
+    seen: set[str] = set()
+    tags: list[str] = []
+    for t in raw_tags:
+        key = t.casefold()
+        if t and key not in seen:
+            seen.add(key)
+            tags.append(t)
+    # Guarantee bilingual Arabic + Italian representation within 500 chars total
+    has_ar = any(_AR_CHAR_RE.search(t) for t in tags)
+    has_it = any(_LATIN_CHAR_RE.search(t) for t in tags)
+    if not has_ar:
+        for fallback_ar in ("فيديو", "شورتس", "مقتطفات", "ترجمة"):
+            if fallback_ar not in seen:
+                tags.append(fallback_ar)
+                seen.add(fallback_ar)
+    if not has_it:
+        for fallback_it in ("video", "shorts", "reels", "sottotitoli"):
+            if fallback_it not in seen:
+                tags.append(fallback_it)
+                seen.add(fallback_it)
+    # Trim list so comma-separated length stays <= 500 chars
+    bounded: list[str] = []
+    total_len = 0
+    for t in tags[:20]:
+        add = len(t) if not bounded else len(t) + 2
+        if total_len + add > 500:
+            break
+        bounded.append(t)
+        total_len += add
+    return {"title": title, "description": description, "tags": bounded or ["video", "فيديو"]}
 
 
 def handle_translate_batch(

@@ -10,6 +10,7 @@ import time
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler
 from typing import Any
+from urllib.parse import urlparse
 
 COOKIE_NAME = "clipflow_session"
 SESSION_TTL_SECONDS = 7 * 24 * 60 * 60
@@ -209,33 +210,78 @@ def extract_cookie_token(headers: Any) -> str | None:
     return None
 
 
+def _normalize_host(raw: str) -> str:
+    return (raw or "").split(",", 1)[0].strip().lower()
+
+
+def _extract_allowed_hosts(headers: Any) -> set[str]:
+    hosts: set[str] = set()
+    for name in ("Host", "X-Forwarded-Host"):
+        val = _normalize_host(get_header(headers, name, ""))
+        if val:
+            hosts.add(val)
+    return hosts
+
+
+def is_same_origin_request(headers: Any) -> tuple[bool, str | None]:
+    """Lightweight same-origin guard: validates Origin/Referer against Host when present."""
+    origin = get_header(headers, "Origin", "").strip()
+    referer = get_header(headers, "Referer", "").strip()
+    if not origin and not referer:
+        return (True, None)
+
+    allowed_hosts = _extract_allowed_hosts(headers)
+    if not allowed_hosts:
+        # Local unit tests invoking handlers without Host header
+        return (True, None)
+
+    # Also allow localhost <-> 127.0.0.1 equivalence for local dev servers
+    expanded = set(allowed_hosts)
+    for h in list(allowed_hosts):
+        if h.startswith("localhost:"):
+            expanded.add("127.0.0.1:" + h.split(":", 1)[1])
+        elif h.startswith("127.0.0.1:"):
+            expanded.add("localhost:" + h.split(":", 1)[1])
+        elif h == "localhost":
+            expanded.add("127.0.0.1")
+        elif h == "127.0.0.1":
+            expanded.add("localhost")
+
+    if origin:
+        if origin.lower() == "null":
+            return (False, "Richiesta cross-origin non consentita (Origin null).")
+        parsed = urlparse(origin)
+        netloc = (parsed.netloc or "").strip().lower()
+        if not netloc or netloc not in expanded:
+            return (False, "Richiesta cross-origin non consentita.")
+        return (True, None)
+
+    if referer:
+        parsed = urlparse(referer)
+        netloc = (parsed.netloc or "").strip().lower()
+        if not netloc or netloc not in expanded:
+            return (False, "Richiesta cross-origin non consentita.")
+    return (True, None)
+
+
 def require_auth(
     headers: Any,
     *,
     now: int | None = None,
 ) -> tuple[bool, int, dict[str, Any]]:
-    secret = get_session_secret()
-    pin = get_pin()
-    if not secret or not pin:
+    """Direct access (PIN disabled by default) with lightweight same-origin check."""
+    same_ok, err_msg = is_same_origin_request(headers)
+    if not same_ok:
         return (
             False,
-            401,
+            403,
             {
                 "authenticated": False,
-                "detail": "Accesso non autorizzato: configura CLIPFLOW_PIN e SESSION_SECRET.",
+                "pin_required": False,
+                "detail": err_msg or "Richiesta cross-origin non consentita.",
             },
         )
-    token = extract_cookie_token(headers)
-    if not verify_session_token(token, secret, now=now):
-        return (
-            False,
-            401,
-            {
-                "authenticated": False,
-                "detail": "Sessione non valida o scaduta. Inserisci il PIN.",
-            },
-        )
-    return (True, 200, {"authenticated": True})
+    return (True, 200, {"authenticated": True, "pin_required": False})
 
 
 def parse_content_length(headers: Any) -> int | None:

@@ -262,6 +262,8 @@
     dstH,
     { aspectRatio = "9:16", cropPosition = "center", cropOffsetPercent = null, backgroundFillMode = "blur", rotation = 0 } = {},
   ) {
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
     ctx.fillStyle = "#000000";
     ctx.fillRect(0, 0, dstW, dstH);
     const { srcW, srcH } = getVideoSourceDimensions(videoSource);
@@ -734,7 +736,10 @@
         const cfg = TITLE_PRESET_SPECS[titleOverlay.preset] || TITLE_PRESET_SPECS.top_banner;
         const baseDim = Math.min(width, height);
         const scale = baseDim / 1080;
-        const fontSize = Math.max(24, Math.round(baseDim * cfg.sizeRatio));
+        const customTitleSize = titleOverlay.title_font_size ?? style.title_font_size;
+        const fontSize = (customTitleSize != null && customTitleSize !== "" && Number.isFinite(Number(customTitleSize)))
+          ? Math.max(24, Math.round(clampNum(customTitleSize, 28, 130, 62) * scale))
+          : Math.max(24, Math.round(baseDim * cfg.sizeRatio));
         const marginSide = Math.max(32, Math.round(width * 0.06));
         const topPct = clampNum(titleOverlay.top_margin_percent, 5, 35, 12);
         const marginTop = Math.min(height - 1, Math.max(10, Math.round((height * topPct) / 100)));

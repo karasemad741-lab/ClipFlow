@@ -18,7 +18,7 @@ def handle_runtime_info() -> tuple[int, dict[str, Any], list[tuple[str, str]]]:
                 "youtube": False,
                 "server_render": False,
                 "open_folder": False,
-                "pin_auth": True,
+                "pin_auth": False,
             },
         },
         [],

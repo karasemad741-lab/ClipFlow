@@ -1,5 +1,30 @@
 # Changelog
 
+## 2026-12-23 (`web-vercel` — Rifinitura Post-Deploy: Accesso Diretto Same-Origin, Reload Esatto, Titolo Fisso Ridimensionabile, Tag Bilingui AR+IT, Export Sempre Alta Qualità, Template Stile, Overlay Shorts/TikTok, Dark Mode & Inglese)
+
+- **1. Rimozione PIN (accesso diretto) + sicurezza Same-Origin (`api/_auth.py`, `api/auth.py`, `api/runtime_info.py`, `runtime_adapter.js`, `studio_flow.js`, `style.css`):**
+  - Disattivato l'obbligo di login/PIN su Vercel (`GET /api/runtime-info` → `pin_auth: false`, `GET/POST /api/auth` → `{authenticated: true, pin_required: false}`); rimossi il modal PIN e il pulsante logout dalla UI per accesso immediato.
+  - Aggiunto controllo server `is_same_origin_request(headers)` su tutte le route `api/` (`Origin`/`Referer` coerenti con `Host`/`X-Forwarded-Host`, equivalenza `localhost`/`127.0.0.1`, HTTP `403` su cross-origin o `Origin: null`).
+- **2. Cartella locale persistente + Ripristino esatto dopo reload (`fs_workspace_store.js`, `studio_flow.js`, `style.css`):**
+  - Su `web-vercel`, ripristino automatico silenzioso su `granted`; su `needs-permission` mostra una barra compatta con il nome della cartella già salvata e un bottone 1-clic *"Riconnetti cartella [Nome]"* (più link discreto *"Cambia cartella"*).
+  - Stato navigazione (`projectId`, vista/step/tab e `activeShortId`) sincronizzato in URL hash (`#/project/<id>/<tab>`), `localStorage`, `sessionStorage` e `impostazioni_utente.json` (`last_nav`), con ripristino esatto sia dopo `F5` sia immediatamente dopo la riconnessione 1-clic della cartella.
+- **3. Rimozione `تحديث العربي` + Dimensione Titolo Fisso + Tag bilingui AR + IT (`backend/models.py`, `subtitle_service.py`, `canvas_compositor.js`, `api/find_short.py`, `api/translate_batch.py`, `shorts_finder_service.py`, `studio_flow.js`):**
+  - Rimosso il pulsante `تحديث العربي` (`sync-ar`) dalla UI preservando la parità DOM 1:1.
+  - Aggiunto parametro `title_font_size` (`28–130 px`) in `TitleOverlayOptions`, `subtitle_service.py`, `canvas_compositor.js` e controlli dedicati (slider + `-`/`+` + badge numerico) al Passo 4 e Passo 5 con word-wrap sicuro dentro i margini e persistenza nei progetti e nei template stile.
+  - Aggiornati `api/find_short.py`, `api/translate_batch.py` (`metadata`) e `shorts_finder_service.py` per garantire hashtag e YouTube Tags bilingui **Arabo + Italiano** bilanciati e sempre `<= 500` caratteri (senza `#`), visualizzati con pillole dedicate e contatore `XX / 500`.
+- **4. Export Browser MP4 Sempre in Alta Qualità (`browser_renderer.js`, `canvas_compositor.js`, `studio_flow.js`):**
+  - Esportazione sempre a risoluzione piena (`1080×1920` / `1920×1080`, `imageSmoothingQuality = "high"`), bitrate dinamico **`>= 16 Mbps`** a 1080p@30fps (**`24–26 Mbps`** a 1080p@60fps+), H.264 High Profile (`avc1.64002a` / `avc1.640032` con fallback Main/Baseline) con `prefer-hardware` e audio AAC stereo 48 kHz a **`192–256 kbps`** (mantenendo `browser_audio_extractor.js` a 32 kbps mono `< 3.5 MB` per Groq Whisper).
+- **5. Gestore Template Stile migliorato (`studio_flow.js`, `fs_workspace_store.js`, `backend/models.py`, `style.css`):**
+  - Aggiunta card dedicata con salvataggio inline (niente `window.prompt`), lista con mini-anteprima reale (font, colori, dimensione sottotitoli e `title_font_size`), applicazione 1-clic, aggiornamento in-place (`tpl-update`), **Imposta come Predefinito** con stella (`default_preset_id` applicato automaticamente ai nuovi progetti) ed eliminazione, salvati in `impostazioni_utente.json` + `localStorage`.
+- **6. Overlay Realistici YouTube Shorts & TikTok solo in Anteprima (`studio_flow.js`, `style.css`):**
+  - Sostituite le safe-zone generiche con selettore **`Nessuno` | `YouTube Shorts` | `TikTok`** (`pointer-events: none`, solo DOM preview, mai esportati nel video MP4), canale predefinito **`Chiesa di San Atanasio BO`** (`@ChiesadiSanAtanasioBO` / `@chiesadisanatanasiobo`) modificabile, troncamento realistico a 2 righe (`...` / `... altro` / `... more` / `... المزيد`) e contatori live (`100` char Shorts, `2200` char TikTok).
+- **7. Rifinitura UI, Icone SVG Lucide, Dark Mode & Lingua Inglese (`index.html`, `style.css`, `studio_flow.js`):**
+  - Interfaccia completa in 3 lingue (**`AR`** default RTL, **`IT`** LTR, **`EN`** LTR) con parità chiavi/tipi al 100% e switch compatto `AR | IT | EN`.
+  - Aggiunto toggle Sole/Luna per **Dark Mode** neutra ad alto contrasto (`[data-theme="dark"]`) con script inline anti-flash in `<head>` e persistenza su `localStorage` + `impostazioni_utente.json`.
+- **8. Test & Verifiche (`tests/test_vercel_api.py`, `tests/test_frontend_sync.js`):**
+  - Aggiornati e ampliati i test su accesso diretto/same-origin `403`, tag bilingui AR+IT `<= 500` char, parità trilingue `AR`/`IT`/`EN`, `title_font_size`, Always High Quality WebCodecs (`>= 16 Mbps`, High Profile, `192–256 kbps` audio) e tutte le guardie UI.
+  - AUTO: DOM 1:1 (`HTML IDs: 43 | JS IDs: 41`, `Duplicate: []`, `Missing: []`), `node --check` su tutti i 7 JS, `node .\tests\test_frontend_sync.js`, `node .\tests\test_web_audio_chunking.js`, `compileall`, dry-run `scripts\build_vercel_public.py` (`11 static files, 2 font files`), **151 test unittest Python** (`Ran 151 tests in 83.605s OK`) e `pip check` — tutti PASS.
+
 ## 2026-12-23 (`web-vercel` — Blocco 3: API Serverless Python Vercel, Auth PIN HMAC, Build Statico & Integrazione `studio_flow.js`)
 
 - **1. API Serverless Python 100% stdlib (`api/_auth.py`, `api/_llm.py`, `api/runtime_info.py`, `api/auth.py`, `api/transcribe_chunk.py`, `api/translate_batch.py`, `api/find_short.py`):**

@@ -52,8 +52,13 @@
      1. Bilingual i18n Dictionary (Arabic RTL default + Italian LTR)
      ===================================================================== */
   const LANG_KEY = "clipflow.ui.lang";
+  const THEME_KEY = "clipflow.ui.theme";
   const PRESET_KEY = "clipflow.flow.presets";
+  const DEFAULT_PRESET_KEY = "clipflow.flow.default_preset";
+  const CHANNEL_KEY = "clipflow.preview.channel";
   const NAV_SESSION_KEY = "clipflow.nav.v1";
+  const NAV_STORAGE_KEY = "clipflow.nav.persisted.v2";
+  const DEFAULT_CHANNEL_NAME = "Chiesa di San Atanasio BO";
 
   const I18N = {
     ar: {
@@ -114,7 +119,9 @@
       toast_paste_link_first: "الصق رابط يوتيوب أولاً.",
       toast_pc_download_started: "بدأ التحميل على جهازك!",
       toast_saved_to_music: "تم حفظ الصوت في مكتبة الموسيقى!",
-      toast_ar_updated: "تم تحديث الجملة العربية!",
+      toast_template_updated: (n) => `تم تحديث القالب «${n}»!`,
+      toast_template_default: (n) => `أصبح «${n}» هو القالب الافتراضي!`,
+      toast_template_name_req: "اكتب اسماً للقالب أولاً.",
 
       yt_label: "تحميل يوتيوب",
       yt_placeholder: "الصق رابط يوتيوب هنا...",
@@ -267,7 +274,27 @@
       s4_shadow: "قوة الظل",
       s4_pad_x: "مساحة جانبية",
       s4_pad_y: "مساحة علوية وسفلية",
-      s4_safezone: "إظهار أماكن أزرار Reels / TikTok",
+      s4_title_size_label: "حجم العنوان الثابت",
+      s4_tpl_title: "قوالب الأسلوب المحفوظة",
+      s4_tpl_ph: "اسم القالب الجديد (مثال: بنفسجي كبير)...",
+      s4_tpl_save_new: "حفظ كقالب جديد",
+      s4_tpl_update: "تحديث القالب المحدد",
+      s4_tpl_set_default: "تعيين كافتراضي",
+      s4_tpl_default_badge: "افتراضي",
+      s4_tpl_empty: "احفظ أسلوبك المفضّل هنا لتطبيقه بنقرة واحدة في أي فيديو.",
+      s4_ov_label: "معاينة المشغّل",
+      s4_ov_none: "بدون",
+      s4_ov_yt: "YouTube Shorts",
+      s4_ov_tt: "TikTok",
+      s4_ov_channel_ph: "اسم القناة",
+      s4_ov_yt_sub: "اشتراك",
+      s4_ov_tt_following: "أتابع",
+      s4_ov_tt_foryou: "لك",
+      s4_ov_tt_more: "... المزيد",
+      s4_ov_sound_prefix: "الصوت الأصلي -",
+      s4_ov_yt_limit: (n) => `عنوان Shorts: ${n} / 100`,
+      s4_ov_tt_limit: (n) => `وصف TikTok: ${n} / 2200`,
+      s4_ov_tt_trunc_note: "سيظهر مختصراً مع «... المزيد»",
       s4_verify_ffmpeg: "تحقق بصورة FFmpeg",
       s4_back_live: "العودة للمعاينة الحية",
       s4_verifying: "جاري إنشاء صورة التحقق…",
@@ -279,7 +306,6 @@
       s4_editor_empty: "لا توجد جمل تطابق البحث.",
       s4_lbl_ar: "العربي",
       s4_lbl_it: "الإيطالي",
-      s4_sync_ar: "تحديث العربي",
       s4_play_seg: "استمع فوراً لهذه الجملة",
       s4_stop_seg: "إيقاف الاستماع",
       s4_jump_hint: "اضغط ▶ للاستماع الفوري من الصوت الخفيف، أو اضغط الجملة لرؤيتها على الفيديو.",
@@ -369,31 +395,26 @@
       s7_back_home: "العودة لفيديوهاتك",
 
       soc_title: "العنوان",
-      soc_desc: "الوصف والهاشتاج",
-      soc_tags: "كلمات يوتيوب (YouTube Tags)",
+      soc_desc: "الوصف والهاشتاج (عربي + إيطالي)",
+      soc_tags: "كلمات يوتيوب (عربي + إيطالي)",
       soc_copy_title: "نسخ العنوان",
-      soc_copy_desc: "نسخ الوصف",
+      soc_copy_desc: "نسخ الوصف والهاشتاج",
       soc_copy_tags: "نسخ كلمات يوتيوب",
       soc_copy_all: "نسخ الكل",
+      theme_to_dark: "الوضع الداكن",
+      theme_to_light: "الوضع الفاتح",
+      s7_hq_badge: "جودة عالية دائماً (1080p · ≥16 Mbps · 192 kbps)",
       rem_time: (d) => `متبقي حوالي ${d}`,
       sec_short: "ث",
       min_short: "د",
       hr_short: "س",
 
-      web_pin_title: "أدخل رمز الدخول",
-      web_pin_sub: "أدخل الرمز السري لاستخدام خدمات التفريغ والترجمة بالذكاء الاصطناعي.",
-      web_pin_ph: "رمز PIN",
-      web_pin_submit: "دخول",
-      web_pin_checking: "جاري التحقق…",
-      web_pin_required: "اكتب رمز الدخول أولاً.",
-      web_logout: "خروج",
-      web_logged_out: "تم تسجيل الخروج.",
       web_ws_pick_title: "اختر مجلد الحفظ على جهازك",
       web_ws_pick_sub: "تُحفظ مشاريعك وفيديوهاتك الجاهزة مباشرة على جهازك داخل مجلد منظم، بدون رفع ملفاتك على أي خادم.",
       web_ws_pick_btn: "اختيار المجلد الآن",
-      web_ws_reopen_title: "أعد فتح مجلد الحفظ",
-      web_ws_reopen_sub: "للمتابعة على مشاريعك المحفوظة في مجلد جهازك، اضغط هنا لمنح الإذن بنقرة واحدة.",
-      web_ws_reopen_btn: "إعادة فتح المجلد",
+      web_ws_reopen_title: (name) => `إعادة ربط المجلد «${name || "ClipFlow"}»`,
+      web_ws_reopen_sub: "مجلدك محفوظ بالفعل. اضغط الزر لمنح الإذن بنقرة واحدة والمتابعة من حيث توقفت.",
+      web_ws_reopen_btn: (name) => `إعادة ربط مجلد ${name || "ClipFlow"}`,
       web_ws_change_btn: "تغيير المجلد",
       web_ws_ready: (name) => `مجلد الحفظ: ${name}`,
       web_ws_pick_first: "اختر مجلد الحفظ على جهازك أولاً.",
@@ -466,7 +487,9 @@
       toast_paste_link_first: "Incolla prima un link YouTube.",
       toast_pc_download_started: "Download sul PC avviato!",
       toast_saved_to_music: "Brano salvato nella libreria musica!",
-      toast_ar_updated: "Frase in arabo aggiornata!",
+      toast_template_updated: (n) => `Template «${n}» aggiornato!`,
+      toast_template_default: (n) => `«${n}» impostato come predefinito!`,
+      toast_template_name_req: "Scrivi prima un nome per il template.",
 
       yt_label: "Scarica YouTube",
       yt_placeholder: "Link YouTube...",
@@ -619,7 +642,27 @@
       s4_shadow: "Ombra",
       s4_pad_x: "Spazio laterale",
       s4_pad_y: "Spazio verticale",
-      s4_safezone: "Safe-Zone Reels / TikTok",
+      s4_title_size_label: "Grandezza Titolo Fisso",
+      s4_tpl_title: "Template di stile salvati",
+      s4_tpl_ph: "Nome nuovo template (es. Viola grande)...",
+      s4_tpl_save_new: "Salva nuovo",
+      s4_tpl_update: "Aggiorna selezionato",
+      s4_tpl_set_default: "Imposta predefinito",
+      s4_tpl_default_badge: "Predefinito",
+      s4_tpl_empty: "Salva qui i tuoi stili preferiti per riapplicarli in 1 clic su qualsiasi video.",
+      s4_ov_label: "Anteprima player",
+      s4_ov_none: "Nessuno",
+      s4_ov_yt: "YouTube Shorts",
+      s4_ov_tt: "TikTok",
+      s4_ov_channel_ph: "Nome canale",
+      s4_ov_yt_sub: "Iscriviti",
+      s4_ov_tt_following: "Seguiti",
+      s4_ov_tt_foryou: "Per te",
+      s4_ov_tt_more: "... altro",
+      s4_ov_sound_prefix: "Suono originale -",
+      s4_ov_yt_limit: (n) => `Titolo Shorts: ${n} / 100`,
+      s4_ov_tt_limit: (n) => `Descrizione TikTok: ${n} / 2200`,
+      s4_ov_tt_trunc_note: "Troncato visivamente con «... altro»",
       s4_verify_ffmpeg: "Verifica frame FFmpeg",
       s4_back_live: "Torna all'anteprima live",
       s4_verifying: "Genero immagine di verifica…",
@@ -631,7 +674,6 @@
       s4_editor_empty: "Nessuna frase trovata per questa ricerca.",
       s4_lbl_ar: "Arabo",
       s4_lbl_it: "Italiano",
-      s4_sync_ar: "Aggiorna Arabo",
       s4_play_seg: "Ascolta subito questa frase",
       s4_stop_seg: "Ferma ascolto",
       s4_jump_hint: "Premi ▶ per ascoltare subito dall'audio leggero, oppure clicca una frase per vederla sul video.",
@@ -721,31 +763,26 @@
       s7_back_home: "Torna ai tuoi video",
 
       soc_title: "Titolo",
-      soc_desc: "Descrizione e #Hashtag",
-      soc_tags: "YouTube Tags",
+      soc_desc: "Descrizione e #Hashtag (AR + IT)",
+      soc_tags: "YouTube Tags (AR + IT)",
       soc_copy_title: "Copia Titolo",
       soc_copy_desc: "Copia Descrizione + #Hashtag",
       soc_copy_tags: "Copia YouTube Tags",
       soc_copy_all: "Copia Tutto",
+      theme_to_dark: "Tema scuro",
+      theme_to_light: "Tema chiaro",
+      s7_hq_badge: "Sempre Alta Qualità (1080p · ≥16 Mbps · 192 kbps)",
       rem_time: (d) => `Circa ${d} rimasti`,
       sec_short: "sec",
       min_short: "min",
       hr_short: "h",
 
-      web_pin_title: "Inserisci il PIN",
-      web_pin_sub: "Inserisci il PIN di accesso per usare la trascrizione e la traduzione AI.",
-      web_pin_ph: "PIN di accesso",
-      web_pin_submit: "Accedi",
-      web_pin_checking: "Verifica in corso…",
-      web_pin_required: "Inserisci il PIN prima di continuare.",
-      web_logout: "Esci",
-      web_logged_out: "Sessione chiusa.",
       web_ws_pick_title: "Scegli la cartella sul tuo PC",
       web_ws_pick_sub: "I tuoi progetti e i video pronti vengono salvati direttamente sul tuo PC in una cartella ordinata, senza salvare file su alcun server.",
       web_ws_pick_btn: "Scegli la cartella",
-      web_ws_reopen_title: "Riapri la cartella di lavoro",
-      web_ws_reopen_sub: "Per accedere ai progetti salvati sul tuo PC, clicca qui sotto per riaprire la cartella in 1 clic.",
-      web_ws_reopen_btn: "Riapri cartella",
+      web_ws_reopen_title: (name) => `Riconnetti cartella «${name || "ClipFlow"}»`,
+      web_ws_reopen_sub: "La tua cartella è già salvata. Clicca qui per riaprirla in 1 clic e riprendere esattamente da dove eri.",
+      web_ws_reopen_btn: (name) => `Riconnetti cartella ${name || "ClipFlow"}`,
       web_ws_change_btn: "Cambia cartella",
       web_ws_ready: (name) => `Cartella: ${name}`,
       web_ws_pick_first: "Scegli prima la cartella sul tuo PC.",
@@ -760,13 +797,398 @@
       web_short_analyzing: "Analisi AI del momento migliore…",
       web_no_browser_export: "Il browser attuale non supporta l'export video diretto (WebCodecs). Usa Chrome o Edge desktop.",
     },
+    en: {
+      dir: "ltr",
+      app_title: "ClipFlow — Video & Subtitles Studio",
+      boot_loading: "Loading your workspace…",
+      where_home: "Your videos",
+      where_new: "New video",
+      step_of: (x) => `Step ${x} of 7`,
+      btn_back: "← Back",
+      btn_next: "Next →",
+      btn_new_video: "+ New video",
+      home_title: "Your videos",
+      home_sub: "Open an existing project or create a new subtitled video step by step.",
+      home_loading: "Loading your videos…",
+      home_empty_title: "No videos yet",
+      home_empty_sub: "Start your first video and we'll guide you step by step.",
+      home_no_media: "No video uploaded yet",
+      home_updated: (d) => `Updated ${d}`,
+      home_ready_1: "1 video ready",
+      home_ready_n: (n) => `${n} videos ready`,
+      home_in_progress: "In progress",
+      btn_delete: "Delete",
+      btn_open: "Open",
+      btn_rename: "Rename",
+      btn_download: "Download",
+      btn_watch: "Watch",
+      btn_cancel: "Cancel",
+      btn_save: "Save now",
+      btn_copy: "Copy",
+      btn_open_folder: "Open folder",
+      btn_open_renders_folder: "Open renders folder",
+      toast_folder_opened: "Folder opened!",
+      toast_saved_in_folder: "Video saved into project folder!",
+      s7_br_saving: "Saving to project folder…",
+      confirm_delete_project: (n) => `Permanently delete "${n}" and all of its files?`,
+      confirm_delete_render: "Delete this exported video?",
+      prompt_rename: "New project name:",
+      prompt_preset: "Name this style template (e.g. Big Purple):",
+      toast_deleted: "Deleted.",
+      toast_copied: "Copied!",
+      toast_saved: "Changes saved!",
+      toast_video_uploaded: "Video loaded! Transcription started automatically in the background.",
+      toast_music_ready: "Music ready!",
+      toast_font_added: (f) => `Font "${f}" added!`,
+      toast_preset_saved: (n) => `Template "${n}" saved!`,
+      toast_render_done: "Video ready to download!",
+      toast_render_cancelled: "Video export cancelled.",
+      toast_browser_fallback: "Codec requires server rendering — switching automatically to FFmpeg.",
+      toast_short_found: "Short found and selected!",
+      toast_no_more_shorts: "No more free segments available for this duration.",
+      toast_write_name_first: "Enter a project name before selecting a video.",
+      toast_pick_video_first: "Select a video first to continue.",
+      toast_pick_short_first: "Pick a Short or click \"Find a new Short\".",
+      toast_trim_invalid: "Check your start and end times.",
+      toast_only_mp4_mov: "Only MP4 or MOV video files are supported.",
+      toast_paste_manual: "Paste the link manually using right-click → Paste.",
+      toast_paste_link_first: "Paste a YouTube link first.",
+      toast_pc_download_started: "Download started on your PC!",
+      toast_saved_to_music: "Track saved to your music library!",
+      toast_template_updated: (n) => `Template "${n}" updated!`,
+      toast_template_default: (n) => `"${n}" set as default template!`,
+      toast_template_name_req: "Enter a template name first.",
+
+      yt_label: "YouTube Download",
+      yt_placeholder: "YouTube link...",
+      yt_paste: "Paste",
+      yt_go: "Download",
+      yt_pc_mp4: "MP4 to PC",
+      yt_pc_mp3: "MP3 to PC",
+      yt_project: "To project",
+      yt_music: "As music",
+      yt_starting: "Starting…",
+      yt_done: "Done!",
+      yt_dl_again: "Download again",
+      yt_save_music: "+ Save to music",
+
+      bg_extracting: (p) => `Extracting audio ${p}%`,
+      bg_transcribing: (p) => `Transcribing ${p}%`,
+      bg_transcribed: "Transcript ready ✓",
+      bg_translating: (p) => `Translating ${p}%`,
+      bg_approving: "Finalizing…",
+      bg_ready: "Texts ready ✓",
+      bg_error: "Text preparation error",
+
+      hub_back: "← All videos",
+      hub_create_more: "+ Create another video / Short",
+      hub_renders_title: "Exported videos",
+      hub_renders_empty: "No exported videos in this project yet.",
+      hub_settings_title: "Saved settings",
+      hub_shorts_title: "Found Shorts",
+      hub_shorts_empty: "No Shorts saved in this project yet.",
+      hub_show_social: "Show texts",
+      hub_social_title: "Ready-to-post copy & tags",
+      lbl_type: "Mode",
+      lbl_format: "Aspect ratio",
+      lbl_lang: "Subtitle language",
+      lbl_style: "Subtitle style",
+      lbl_title_top: "Top title",
+      lbl_music: "Music",
+      lbl_bgfill: "16:9 background",
+      hub_badge_browser: "Browser",
+      hub_badge_server: "Server",
+      lbl_none: "None",
+      lbl_active: "Enabled",
+      mode_full: "Full video",
+      mode_short: "AI Short",
+      mode_trim: "Manual trim",
+      fmt_vertical: "Vertical (Reels / TikTok / Shorts)",
+      fmt_horizontal: "Horizontal (YouTube)",
+      crop_left: "Left",
+      crop_center: "Center",
+      crop_right: "Right",
+
+      s1_title: "1. Name your project and choose a video",
+      s1_sub: "Enter a clear project name first, then select your video file from your computer.",
+      s1_name_label: "Project / video name",
+      s1_name_ph: "e.g. Sunday Homily or Today's Video",
+      s1_name_hint: "Enter a project name first to unlock video selection.",
+      s1_drop_title: "Choose a video from your computer",
+      s1_drop_sub: "Or drag and drop an MP4 or MOV file here",
+      s1_change_video: "Change video",
+      s1_other_videos: "Other videos in this project",
+      s1_duration: (d) => `Duration: ${d}`,
+      s1_uploading: (a, b) => `Uploading: ${a} of ${b}`,
+      s1_checking: "Checking video…",
+
+      s2_title: "2. Full video or AI Short?",
+      s2_sub: "You can always export both Shorts and the full video from the same source file.",
+      s2_full_title: "Full video",
+      s2_full_sub: "Keeps the entire video from start to finish",
+      s2_short_title: "Create an AI Short",
+      s2_short_sub: "Automatically picks the best moment without repeats",
+      s2_manual_link: "Or trim start and end manually",
+      s2_manual_active: "Manual trim active",
+      s2_start_sec: "Start at (seconds)",
+      s2_end_sec: "End at (seconds)",
+      s2_short_dur_q: "How long should the Short be?",
+      s2_topic_label: "Preferred topic (optional)",
+      s2_topic_ph: "e.g. the main takeaway",
+      s2_find_short: "Find a new Short",
+      s2_shorts_list: "Found Shorts",
+      s2_shorts_empty: "No Shorts yet — click the button above to find one.",
+      s2_use_short: "Use this",
+      s2_selected: "Selected ✓",
+      s2_searching: "Searching for the best moment…",
+      s2_listening: "Listening to the video first…",
+
+      s3_title: "3. Do you want to translate the video?",
+      s3_sub: "Keeping the original language skips translation with zero waiting.",
+      s3_no_title: "No, keep original language only",
+      s3_no_sub: "Shows the original Arabic speech only",
+      s3_no_badge: "Instant — 0s",
+      s3_yes_title: "Yes, translate the video",
+      s3_yes_sub: "Fast Italian translation + cleaned Egyptian Arabic",
+      s3_layout_title: "How should languages appear on screen?",
+      s3_both_it_top: "Italian + Arabic (IT on top)",
+      s3_both_ar_top: "Arabic + Italian (AR on top)",
+      s3_it_only_opt: "Italian only",
+      s3_both_title: "Italian + Arabic",
+      s3_ar_title: "Arabic only",
+      s3_it_title: "Italian only",
+      s3_tr_status_busy: (p) => `Transcribing in the background (${p}%) — you can pick and continue now.`,
+      s3_tr_status_done: "Transcription ready ✓",
+
+      player_clip_badge: "Active clip",
+      player_play: "Play",
+      player_pause: "Pause",
+
+      s4_title: "4. Subtitle style & Text editor",
+      s4_sub: "Pick fonts, sizes, and colors with instant live video preview.",
+      s4_wait_title: "Preparing video texts…",
+      s4_wait_sub: "The live preview will open automatically as soon as texts are ready.",
+      s4_retry: "Retry",
+      s4_mode_style: "Style",
+      s4_mode_texts: "Edit Texts",
+      s4_sec_presets: "Ready presets",
+      s4_sec_font: "Font family",
+      s4_sec_text: "Size, words & position",
+      s4_sec_look: "Background & colors",
+      s4_save_style: "+ Save style",
+      s4_font_label: "Font family",
+      s4_font_sample: "أهلاً • Ciao",
+      s4_upload_font: "+ Add custom font (.ttf / .otf)",
+      s4_size_label: "Subtitle size",
+      s4_size_sm: "Small",
+      s4_size_md: "Medium",
+      s4_size_lg: "Large 100",
+      s4_size_xl: "Extra",
+      s4_size_it: "Italian font size",
+      s4_words_label: "Words on screen",
+      s4_words_n: (n) => `${n}`,
+      s4_words_all: "Full line",
+      s4_pos_label: "Vertical position",
+      s4_pos_low: "Bottom",
+      s4_pos_mid: "Middle",
+      s4_pos_high: "Top",
+      s4_bg_label: "Box / pill style",
+      s4_bg_none: "No box",
+      s4_bg_word: "Word pill",
+      s4_bg_line: "Line bar",
+      s4_bg_both: "Bar + Word",
+      s4_box_color: "Box color",
+      s4_highlight_color: "Highlight color",
+      s4_line_color: "Line bar color",
+      s4_text_color: "Text color",
+      s4_opacity: "Box opacity",
+      s4_roundness: "Corner radius",
+      s4_bold: "Bold",
+      s4_strip_punct: "Strip punctuation",
+      s4_outline_w: "Outline width",
+      s4_outline_c: "Outline color",
+      s4_shadow: "Shadow",
+      s4_pad_x: "Horizontal padding",
+      s4_pad_y: "Vertical padding",
+      s4_title_size_label: "Fixed Title Size",
+      s4_tpl_title: "Saved style templates",
+      s4_tpl_ph: "New template name (e.g. Purple Bold)...",
+      s4_tpl_save_new: "Save new",
+      s4_tpl_update: "Update selected",
+      s4_tpl_set_default: "Set as default",
+      s4_tpl_default_badge: "Default",
+      s4_tpl_empty: "Save your favorite style templates here to apply them in 1 click on any video.",
+      s4_ov_label: "Player preview",
+      s4_ov_none: "None",
+      s4_ov_yt: "YouTube Shorts",
+      s4_ov_tt: "TikTok",
+      s4_ov_channel_ph: "Channel name",
+      s4_ov_yt_sub: "Subscribe",
+      s4_ov_tt_following: "Following",
+      s4_ov_tt_foryou: "For You",
+      s4_ov_tt_more: "... more",
+      s4_ov_sound_prefix: "Original sound -",
+      s4_ov_yt_limit: (n) => `Shorts title: ${n} / 100`,
+      s4_ov_tt_limit: (n) => `TikTok caption: ${n} / 2200`,
+      s4_ov_tt_trunc_note: "Visually truncated with \"... more\"",
+      s4_verify_ffmpeg: "Verify FFmpeg frame",
+      s4_back_live: "Back to live preview",
+      s4_verifying: "Generating check frame…",
+
+      s4_editor_search: "Search a word in transcripts...",
+      s4_editor_saved: "Saved ✓",
+      s4_editor_saving: "Saving…",
+      s4_editor_dirty: "Unsaved changes",
+      s4_editor_empty: "No lines match your search.",
+      s4_lbl_ar: "Arabic",
+      s4_lbl_it: "Italian",
+      s4_play_seg: "Listen instantly to this line",
+      s4_stop_seg: "Stop listening",
+      s4_jump_hint: "Click ▶ for instant audio playback, or click any card to jump on the video.",
+
+      p_reels_box: "Reels Purple",
+      p_reels_box_n: "Purple pill behind active word",
+      p_reels_yellow: "Reels Yellow",
+      p_reels_yellow_n: "Active word in bright yellow",
+      p_single_word: "Single Word",
+      p_single_word_n: "One big word at a time",
+      p_classic: "Classic",
+      p_classic_n: "Full line on a dark band",
+      p_compact: "Compact",
+      p_compact_n: "Clean smaller subtitles",
+
+      s5_title: "5. Add a fixed title at the top?",
+      s5_sub: "Appears at the top of the video to hook viewers right away.",
+      s5_no: "No title",
+      s5_no_sub: "Subtitles only",
+      s5_yes: "Yes, add a top title",
+      s5_yes_sub: "Bold headline at the top",
+      s5_input_label: "Title text",
+      s5_input_ph: "e.g. Listen to these words...",
+      s5_format_label: "Title style",
+      s5_dur_label: "How long should it stay on screen?",
+      s5_dur_all: "Entire video",
+      s5_top_margin: "Distance from top",
+      tp_top_banner: "White banner",
+      tp_reels_pill: "Purple pill",
+      tp_yellow_impact: "Yellow impact",
+      tp_dark_glass: "Dark glass",
+      tp_minimal_bold: "Minimal white",
+
+      s6_title: "6. Add soft background music?",
+      s6_sub: "Volume ducks automatically while speaking so the voice stays crystal clear.",
+      s6_no: "No, original voice only",
+      s6_no_sub: "No background music",
+      s6_yes: "Yes, add music",
+      s6_yes_sub: "Balanced with automatic voice ducking",
+      s6_choose: "Choose a music track",
+      s6_empty: "No music tracks yet — upload an MP3 or WAV file from your computer.",
+      s6_upload: "Upload music file (MP3 / WAV)",
+      s6_yt_tip: "You can also grab MP3 music from YouTube using the bar above.",
+      s6_vol_label: "Music volume",
+      s6_vol_low: "Soft",
+      s6_vol_med: "Medium",
+      s6_vol_high: "Bold",
+      s6_duck_note: "Music automatically lowers whenever someone speaks.",
+      s6_test_mix: "Listen to 12s mix preview",
+      s6_play: "▶ Listen",
+      s6_stop: "■ Stop",
+
+      s7_title: "7. Where will you publish this video?",
+      s7_sub: "Check the framing and export your high-quality MP4 video.",
+      s7_vert: "Vertical",
+      s7_vert_sub: "Instagram Reels · TikTok · Shorts",
+      s7_horiz: "Horizontal",
+      s7_horiz_sub: "YouTube · Facebook · TV",
+      s7_crop_label: "Framing position",
+      s7_pan_label: "Horizontal pan",
+      s7_bgfill_label: "16:9 side background",
+      s7_fill_blur: "Blurred fill",
+      s7_fill_blur_sub: "Fills the sides smoothly with blurred video",
+      s7_fill_black: "Black bars",
+      s7_fill_black_sub: "Classic black side bars",
+      s7_quality_label: "Quality & estimated size",
+      s7_q_preview: "Fast / Social",
+      s7_q_balanced: "Balanced",
+      s7_q_high: "High quality",
+      s7_est_size: (mb) => `~${mb} MB`,
+      s7_engine_label: "Export engine",
+      s7_eng_browser: "Browser Export (Fast)",
+      s7_eng_browser_sub: "Processed locally on your computer",
+      s7_eng_browser_badge: "Fast GPU",
+      s7_eng_server: "Server Export (FFmpeg)",
+      s7_eng_server_sub: "Also saves into project history",
+      s7_br_loading: "Reading source video…",
+      s7_br_audio: "Preparing audio & music…",
+      s7_br_frames: (a, b) => `Rendering frame ${a} / ${b}…`,
+      s7_br_muxing: "Saving MP4 file…",
+      s7_create: "Export High-Quality MP4",
+      s7_creating: "Creating your video…",
+      s7_starting: "Preparing…",
+      s7_ready_badge: "✓ Video ready!",
+      s7_download_mp4: "Download MP4 Video",
+      s7_another_short: "Create another Short from this video",
+      s7_back_home: "Back to your videos",
+
+      soc_title: "Title",
+      soc_desc: "Description & #Hashtags (AR + IT)",
+      soc_tags: "YouTube Tags (AR + IT)",
+      soc_copy_title: "Copy Title",
+      soc_copy_desc: "Copy Description + #Hashtags",
+      soc_copy_tags: "Copy YouTube Tags",
+      soc_copy_all: "Copy All",
+      theme_to_dark: "Dark mode",
+      theme_to_light: "Light mode",
+      s7_hq_badge: "Always High Quality (1080p · ≥16 Mbps · 192 kbps)",
+      rem_time: (d) => `About ${d} remaining`,
+      sec_short: "sec",
+      min_short: "min",
+      hr_short: "h",
+
+      web_ws_pick_title: "Choose your local save folder",
+      web_ws_pick_sub: "Your projects and finished videos are saved directly inside a clean folder on your computer — nothing is stored on any server.",
+      web_ws_pick_btn: "Choose folder",
+      web_ws_reopen_title: (name) => `Reconnect folder "${name || "ClipFlow"}"`,
+      web_ws_reopen_sub: "Your folder is already remembered. Click once to restore access and continue right where you left off.",
+      web_ws_reopen_btn: (name) => `Reconnect folder ${name || "ClipFlow"}`,
+      web_ws_change_btn: "Change folder",
+      web_ws_ready: (name) => `Workspace folder: ${name}`,
+      web_ws_pick_first: "Choose your local workspace folder first.",
+      web_reselect_video: "Re-select original video file from PC",
+      web_reselect_video_sub: "Texts and settings are saved. Pick the source video file again for live preview and export.",
+      web_tr_extracting: (p) => `Extracting audio (${p}%)…`,
+      web_tr_chunk: (i, n) => `Transcribing part ${i}/${n}…`,
+      web_tl_batch: (done, tot) => `Translating (${done}/${tot})…`,
+      web_mix_note: "Music will be mixed automatically with voice ducking when exporting your final video.",
+      web_render_stream_saved: (fn) => `Video saved directly to "2 - Video Pronti": ${fn}`,
+      web_render_dl_ready: "Video ready — download started on your computer!",
+      web_short_analyzing: "AI analyzing the best moment…",
+      web_no_browser_export: "Your browser doesn't support WebCodecs video export. Please use Chrome or Edge on desktop.",
+    },
   };
 
   function getSavedLang() {
     try {
       const v = window.localStorage.getItem(LANG_KEY);
-      return v === "it" ? "it" : "ar";
+      return v === "it" || v === "en" ? v : "ar";
     } catch { return "ar"; }
+  }
+  function getSavedTheme() {
+    try {
+      const v = window.localStorage.getItem(THEME_KEY);
+      return v === "dark" ? "dark" : "light";
+    } catch { return "light"; }
+  }
+  function getSavedChannelName() {
+    try {
+      const v = String(window.localStorage.getItem(CHANNEL_KEY) || "").trim();
+      return v || DEFAULT_CHANNEL_NAME;
+    } catch { return DEFAULT_CHANNEL_NAME; }
+  }
+  function getSavedDefaultPresetId() {
+    try {
+      return window.localStorage.getItem(DEFAULT_PRESET_KEY) || null;
+    } catch { return null; }
   }
   const T = (key, ...args) => {
     const dict = I18N[S.lang] || I18N.ar;
@@ -790,7 +1212,7 @@
   };
   const fmtDate = (iso) => {
     try {
-      const loc = S.lang === "ar" ? "ar-EG" : "it-IT";
+      const loc = S.lang === "ar" ? "ar-EG" : S.lang === "en" ? "en-US" : "it-IT";
       return new Intl.DateTimeFormat(loc, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
     } catch { return ""; }
   };
@@ -811,7 +1233,7 @@
         ? body.detail.map((i) => String(i.msg).replace(/^Value error,\s*/, "")).join(" ")
         : body.detail;
     } catch { /* ignore */ }
-    const err = new Error(detail || (S.lang === "ar" ? "حدث خطأ بسيط، حاول مرة أخرى." : "Qualcosa non ha funzionato, riprova."));
+    const err = new Error(detail || (S.lang === "ar" ? "حدث خطأ بسيط، حاول مرة أخرى." : S.lang === "en" ? "Something went wrong, please try again." : "Qualcosa non ha funzionato, riprova."));
     err.status = res.status;
     return err;
   }
@@ -894,7 +1316,7 @@
   /* =====================================================================
      3. Application State, Defaults & Deterministic URL/Session Persistence
      ===================================================================== */
-  const DEFAULT_TITLE = { enabled: false, text: "", preset: "top_banner", duration_seconds: 5, top_margin_percent: 12 };
+  const DEFAULT_TITLE = { enabled: false, text: "", preset: "top_banner", duration_seconds: 5, top_margin_percent: 12, title_font_size: 62 };
   const DEFAULT_MUSIC = {
     enabled: false, track_id: null, music_volume: 0.28, ducking_enabled: true,
     ducking_strength: "medium", fade_in_seconds: 1, fade_out_seconds: 2,
@@ -931,6 +1353,7 @@
   const S = {
     booted: false,
     lang: getSavedLang(),
+    theme: getSavedTheme(),
     view: "home",
     projects: [],
     projectId: null,
@@ -959,7 +1382,11 @@
     social: null,
     fontFiles: [],
     tracks: [],
-    safeZone: false,
+    previewOverlay: "none", // "none" | "youtube_shorts" | "tiktok"
+    channelName: getSavedChannelName(),
+    selectedTemplateId: null,
+    defaultPresetId: getSavedDefaultPresetId(),
+    newTemplateName: "",
     ffmpegCheckUrl: null,
     ffmpegChecking: false,
     jobUi: {},
@@ -977,8 +1404,9 @@
     ytDest: "pc_mp4",
     ytBusy: false,
     uploadUi: null,
-    webAuth: { checked: false, authenticated: false, pinConfigured: true },
     webWorkspace: { status: "uninitialized", folderName: "", fallback: false },
+    pendingNavRestore: null,
+    diskLastNav: null,
     webStageObjectUrl: null,
     webReviewObjectUrl: null,
     webMusicObjectUrl: null,
@@ -993,11 +1421,83 @@
   let textSaveTimer = null;
   let textSaveInFlight = Promise.resolve();
 
-  /* ---------- Single-Source-of-Truth Navigation State (URL + sessionStorage) ---------- */
+  /* ---------- Single-Source-of-Truth Navigation State (Hash + localStorage + Disk Prefs) ---------- */
+  const STEP_TO_TAB = {
+    1: "video",
+    2: "shorts",
+    3: "translate",
+    4: "style",
+    5: "title",
+    6: "music",
+    7: "export",
+  };
+  const TAB_TO_STEP = {
+    video: { step: 1, step4Mode: "style" },
+    shorts: { step: 2, step4Mode: "style" },
+    mode: { step: 2, step4Mode: "style" },
+    translate: { step: 3, step4Mode: "style" },
+    style: { step: 4, step4Mode: "style" },
+    texts: { step: 4, step4Mode: "texts" },
+    review: { step: 4, step4Mode: "texts" },
+    title: { step: 5, step4Mode: "style" },
+    music: { step: 6, step4Mode: "style" },
+    export: { step: 7, step4Mode: "style" },
+  };
+
+  function getActiveTabSlug(step = S.step, step4Mode = S.step4Mode) {
+    if (step === 4 && step4Mode === "texts") return "texts";
+    return STEP_TO_TAB[step] || "video";
+  }
+
+  function buildHashRoute(nav) {
+    if (nav.view === "hub" && nav.projectId) {
+      return `#/project/${encodeURIComponent(nav.projectId)}`;
+    }
+    if (nav.view === "survey") {
+      const tab = getActiveTabSlug(nav.step, nav.step4Mode);
+      if (nav.projectId) {
+        return `#/project/${encodeURIComponent(nav.projectId)}/${tab}`;
+      }
+      return `#/new/${tab}`;
+    }
+    return "#/home";
+  }
+
+  function parseHashRoute(hashStr = window.location.hash) {
+    const clean = String(hashStr || "").replace(/^#\/?/, "").trim();
+    if (!clean) return null;
+    const parts = clean.split("/").filter(Boolean).map((p) => {
+      try { return decodeURIComponent(p); } catch { return p; }
+    });
+    if (parts[0] === "home") return { view: "home" };
+    if (parts[0] === "new") {
+      const mapped = TAB_TO_STEP[parts[1]] || { step: 1, step4Mode: "style" };
+      return { view: "survey", projectId: null, step: mapped.step, step4Mode: mapped.step4Mode };
+    }
+    if (parts[0] === "project" && parts[1]) {
+      if (!parts[2] || parts[2] === "hub") {
+        return { view: "hub", projectId: parts[1] };
+      }
+      const mapped = TAB_TO_STEP[parts[2]];
+      if (mapped) {
+        return { view: "survey", projectId: parts[1], step: mapped.step, step4Mode: mapped.step4Mode };
+      }
+      return { view: "hub", projectId: parts[1] };
+    }
+    return null;
+  }
+
   function readNavSession() {
     try { return JSON.parse(window.sessionStorage.getItem(NAV_SESSION_KEY) || "{}"); }
     catch { return {}; }
   }
+  function readNavPersisted() {
+    try { return JSON.parse(window.localStorage.getItem(NAV_STORAGE_KEY) || "{}"); }
+    catch { return {}; }
+  }
+
+  let navPrefsTimer = null;
+
   function saveNavState({ push = false } = {}) {
     if (!S.booted) return;
     const prev = readNavSession();
@@ -1008,36 +1508,36 @@
         tlJobId: entry.tlStatus === "running" ? entry.tlJobId : null,
       };
     }
-    const payload = {
+    const navCore = {
       view: S.view,
       projectId: S.projectId,
       mediaId: S.mediaId,
       step: S.step,
       maxStep: S.maxStep,
       step4Mode: S.step4Mode,
+      activeShortId: S.activeClip ? S.activeClip.id : null,
+      tab: S.view === "survey" ? getActiveTabSlug(S.step, S.step4Mode) : S.view,
+    };
+    const payload = {
+      ...navCore,
       renderJobId: S.renderJob && S.busy === "render" ? S.renderJob.id : null,
       activeJobs,
     };
     try { window.sessionStorage.setItem(NAV_SESSION_KEY, JSON.stringify(payload)); } catch { /* ignore */ }
+    try { window.localStorage.setItem(NAV_STORAGE_KEY, JSON.stringify(navCore)); } catch { /* ignore */ }
+    S.diskLastNav = navCore;
 
-    const params = new URLSearchParams();
-    if (S.view === "hub" && S.projectId) {
-      params.set("view", "project");
-      params.set("project", S.projectId);
-    } else if (S.view === "survey") {
-      params.set("view", "survey");
-      if (S.projectId) params.set("project", S.projectId);
-      params.set("step", String(S.step));
-      if (S.mediaId) params.set("media", S.mediaId);
-    } else {
-      params.set("view", "home");
-    }
-    const qs = `?${params.toString()}`;
-    const targetUrl = `${window.location.pathname}${qs}`;
+    const hash = buildHashRoute(navCore);
+    const targetUrl = `${window.location.pathname}${hash}`;
     try {
-      if (push && window.location.search !== qs) window.history.pushState(payload, "", targetUrl);
-      else if (window.location.search !== qs) window.history.replaceState(payload, "", targetUrl);
+      if (push && window.location.hash !== hash) window.history.pushState(payload, "", targetUrl);
+      else if (window.location.hash !== hash || window.location.search) window.history.replaceState(payload, "", targetUrl);
     } catch { /* ignore */ }
+
+    window.clearTimeout(navPrefsTimer);
+    navPrefsTimer = window.setTimeout(() => {
+      persistPreferencesToDisk();
+    }, 600);
   }
 
   function toast(msg, ok = false) {
@@ -1054,6 +1554,11 @@
     const s = raw && typeof raw === "object" ? JSON.parse(JSON.stringify(raw)) : {};
     s.subtitle_style = { ...DEFAULT_STYLE, ...(s.subtitle_style || {}) };
     s.title_overlay = { ...DEFAULT_TITLE, ...(s.title_overlay || {}) };
+    if (s.title_overlay.title_font_size == null || !Number.isFinite(Number(s.title_overlay.title_font_size))) {
+      s.title_overlay.title_font_size = DEFAULT_TITLE.title_font_size;
+    } else {
+      s.title_overlay.title_font_size = Math.min(130, Math.max(28, Math.round(Number(s.title_overlay.title_font_size))));
+    }
     s.background_music = { ...DEFAULT_MUSIC, ...(s.background_music || {}) };
     s.aspect_ratio = s.aspect_ratio || "9:16";
     s.crop_position = s.crop_position || "center";
@@ -1064,13 +1569,30 @@
       s.crop_offset_percent = null;
     }
     s.background_fill_mode = s.background_fill_mode === "black" ? "black" : "blur";
-    s.quality_preset = s.quality_preset || "balanced";
+    s.quality_preset = s.quality_preset || "high";
     s.output_mode = s.output_mode || "full";
     if (typeof s.translate_enabled !== "boolean") {
       s.translate_enabled = s.subtitle_style.language_mode !== "ar_only";
     }
     if (!s.translate_enabled) s.subtitle_style.language_mode = "ar_only";
     if (fresh) {
+      // Apply user's starred default style template automatically on new projects
+      const defTpl = S.defaultPresetId ? loadCustom().find((x) => x.id === S.defaultPresetId) : null;
+      if (defTpl) {
+        if (defTpl.style) Object.assign(s.subtitle_style, defTpl.style);
+        if (defTpl.title) {
+          Object.assign(s.title_overlay, {
+            preset: defTpl.title.preset || s.title_overlay.preset,
+            duration_seconds: defTpl.title.duration_seconds !== undefined ? defTpl.title.duration_seconds : s.title_overlay.duration_seconds,
+            top_margin_percent: defTpl.title.top_margin_percent ?? s.title_overlay.top_margin_percent,
+            title_font_size: defTpl.title.title_font_size ?? s.title_overlay.title_font_size,
+          });
+        }
+        if (defTpl.background_fill_mode === "black" || defTpl.background_fill_mode === "blur") {
+          s.background_fill_mode = defTpl.background_fill_mode;
+        }
+        S.selectedTemplateId = defTpl.id;
+      }
       s.output_mode = "full";
       s.trim_start_seconds = null;
       s.trim_end_seconds = null;
@@ -1458,157 +1980,8 @@
   }
 
   /* =====================================================================
-     5b. Web/Vercel Mode Orchestrator (PIN Auth + Local Folder + Client AI)
+     5b. Web/Vercel Mode Orchestrator (Direct Same-Origin + Local Folder + Client AI)
      ===================================================================== */
-  let webAuthWaiters = [];
-
-  function resolveWebAuthWaiters(ok) {
-    const pending = webAuthWaiters.slice();
-    webAuthWaiters = [];
-    for (const w of pending) {
-      if (ok) w.resolve(true);
-      else w.reject(new Error(T("web_pin_required")));
-    }
-  }
-
-  function renderWebTopbarControls() {
-    const endSlot = document.querySelector(".flow-topbar-end");
-    if (!endSlot) return;
-    let btn = endSlot.querySelector("[data-web-logout-btn]");
-    if (!isWebMode() || !runtimeFeatures().pin_auth) {
-      if (btn) btn.remove();
-      return;
-    }
-    if (!btn) {
-      btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "flow-btn flow-btn-ghost flow-btn-sm flow-web-logout-btn";
-      btn.dataset.action = "web-logout";
-      btn.dataset.webLogoutBtn = "1";
-      endSlot.appendChild(btn);
-    }
-    btn.hidden = !S.webAuth.authenticated;
-    btn.textContent = T("web_logout");
-  }
-
-  function hideWebPinModal() {
-    const modal = document.querySelector("[data-web-pin-modal]");
-    if (modal) modal.remove();
-  }
-
-  function showWebPinModal(errorMsg = "") {
-    if (!isWebMode() || !runtimeFeatures().pin_auth) return;
-    let backdrop = document.querySelector("[data-web-pin-modal]");
-    if (!backdrop) {
-      backdrop = document.createElement("div");
-      backdrop.className = "flow-pin-backdrop";
-      backdrop.dataset.webPinModal = "1";
-      backdrop.setAttribute("role", "dialog");
-      backdrop.setAttribute("aria-modal", "true");
-      document.body.appendChild(backdrop);
-    }
-    backdrop.innerHTML = `<div class="flow-pin-modal">
-      <div class="flow-pin-brand"><span class="flow-logo-dot" aria-hidden="true"></span><span>ClipFlow</span></div>
-      <h2>${esc(T("web_pin_title"))}</h2>
-      <p>${esc(T("web_pin_sub"))}</p>
-      <form class="flow-pin-form" data-web-pin-form>
-        <input class="flow-pin-input" type="password" inputmode="numeric" autocomplete="current-password" placeholder="${esc(T("web_pin_ph"))}" data-web-pin-input required>
-        <p class="flow-pin-error" data-web-pin-error ${errorMsg ? "" : "hidden"}>${esc(errorMsg)}</p>
-        <button type="submit" class="flow-btn flow-btn-primary flow-btn-lg flow-btn-full" data-web-pin-submit>${esc(T("web_pin_submit"))}</button>
-      </form>
-    </div>`;
-    const form = backdrop.querySelector("[data-web-pin-form]");
-    const input = backdrop.querySelector("[data-web-pin-input]");
-    const errEl = backdrop.querySelector("[data-web-pin-error]");
-    const submitBtn = backdrop.querySelector("[data-web-pin-submit]");
-    if (input) window.setTimeout(() => input.focus(), 30);
-
-    form.addEventListener("submit", async (ev) => {
-      ev.preventDefault();
-      const pin = (input.value || "").trim();
-      if (!pin) {
-        errEl.textContent = T("web_pin_required");
-        errEl.hidden = false;
-        return;
-      }
-      submitBtn.disabled = true;
-      submitBtn.textContent = T("web_pin_checking");
-      errEl.hidden = true;
-      try {
-        const res = await fetch("/api/auth", {
-          method: "POST",
-          credentials: "same-origin",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ pin }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.authenticated) {
-          errEl.textContent = data.detail || T("web_pin_required");
-          errEl.hidden = false;
-          submitBtn.disabled = false;
-          submitBtn.textContent = T("web_pin_submit");
-          input.select();
-          return;
-        }
-        S.webAuth = { checked: true, authenticated: true, pinConfigured: true };
-        hideWebPinModal();
-        renderWebTopbarControls();
-        resolveWebAuthWaiters(true);
-      } catch {
-        errEl.textContent = S.lang === "ar" ? "تعذر الاتصال بالخادم، حاول مرة أخرى." : "Errore di connessione, riprova.";
-        errEl.hidden = false;
-        submitBtn.disabled = false;
-        submitBtn.textContent = T("web_pin_submit");
-      }
-    });
-  }
-
-  async function checkWebAuthStatus() {
-    if (!isWebMode() || !runtimeFeatures().pin_auth) {
-      S.webAuth = { checked: true, authenticated: true, pinConfigured: false };
-      return S.webAuth;
-    }
-    try {
-      const res = await fetch("/api/auth", { method: "GET", credentials: "same-origin", cache: "no-store" });
-      const data = await res.json().catch(() => ({}));
-      S.webAuth = {
-        checked: true,
-        authenticated: Boolean(res.ok && data.authenticated),
-        pinConfigured: data.pin_configured !== false,
-      };
-    } catch {
-      S.webAuth = { checked: true, authenticated: false, pinConfigured: true };
-    }
-    renderWebTopbarControls();
-    return S.webAuth;
-  }
-
-  async function ensureWebAuthenticated() {
-    if (!isWebMode() || !runtimeFeatures().pin_auth) return true;
-    if (S.webAuth.authenticated) return true;
-    const status = await checkWebAuthStatus();
-    if (status.authenticated) return true;
-    return new Promise((resolve, reject) => {
-      webAuthWaiters.push({ resolve, reject });
-      showWebPinModal();
-    });
-  }
-
-  async function webLogout() {
-    try {
-      await fetch("/api/auth", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "logout" }),
-      });
-    } catch { /* ignore */ }
-    S.webAuth = { checked: true, authenticated: false, pinConfigured: true };
-    renderWebTopbarControls();
-    toast(T("web_logged_out"));
-    showWebPinModal();
-  }
-
   async function syncWebWorkspaceState() {
     if (!isWebMode() || !FSStore()) return { status: "ready", folderName: "" };
     const ws = FSStore().getWorkspaceState();
@@ -1620,6 +1993,34 @@
     return S.webWorkspace;
   }
 
+  function renderWebReconnectBar() {
+    const mainEl = document.querySelector(".flow-main");
+    if (!mainEl) return;
+    let bar = mainEl.querySelector("[data-ws-top-bar]");
+    if (!isWebMode() || !FSStore() || S.webWorkspace.status !== "needs-permission") {
+      if (bar) bar.remove();
+      return;
+    }
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.className = "flow-ws-top-bar";
+      bar.dataset.wsTopBar = "1";
+      mainEl.insertBefore(bar, mainEl.firstChild);
+    }
+    const folderName = S.webWorkspace.folderName || "ClipFlow";
+    bar.innerHTML = `<div class="flow-ws-banner-body" style="align-items:center">
+      ${iconBadge("folderOpen", { small: true })}
+      <div>
+        <strong style="font-size:14.5px;display:block">${esc(T("web_ws_reopen_title", folderName))}</strong>
+        <span class="flow-muted" style="font-size:13px">${esc(T("web_ws_reopen_sub"))}</span>
+      </div>
+    </div>
+    <div class="flow-ws-banner-actions">
+      <button type="button" class="flow-btn flow-btn-primary flow-btn-sm" data-action="web-reopen-workspace">${ICONS.folderOpen}<span>${esc(T("web_ws_reopen_btn", folderName))}</span></button>
+      <button type="button" class="flow-link" data-action="web-pick-workspace">${esc(T("web_ws_change_btn"))}</button>
+    </div>`;
+  }
+
   async function ensureWebWorkspaceReadyFromGesture() {
     if (!isWebMode() || !FSStore()) return true;
     const ws = await syncWebWorkspaceState();
@@ -1627,12 +2028,14 @@
     if (ws.status === "needs-permission") {
       const req = await FSStore().requestWorkspacePermission();
       await syncWebWorkspaceState();
-      if (req.status === "ready") return true;
+      renderWebReconnectBar();
+      return req.status === "ready";
     }
     try {
       await FSStore().pickWorkspaceFolder();
       await syncWebWorkspaceState();
       await loadPreferencesFromDisk();
+      applyTheme(S.theme, { persist: false });
       applyStaticLabels();
       return true;
     } catch (err) {
@@ -1687,19 +2090,12 @@
   }
 
   async function webFetchJson(url, options = {}, { max429Retries = 4 } = {}) {
-    await ensureWebAuthenticated();
     for (let attempt = 0; attempt <= max429Retries; attempt += 1) {
       const headers = { ...(options.headers || {}) };
       if (options.body && !(options.body instanceof FormData)) {
         headers["Content-Type"] = "application/json";
       }
       const res = await fetch(url, { ...options, headers, credentials: "same-origin" });
-      if (res.status === 401) {
-        S.webAuth.authenticated = false;
-        renderWebTopbarControls();
-        await ensureWebAuthenticated();
-        continue;
-      }
       if (res.status === 429 && attempt < max429Retries) {
         let waitSec = 3 * (2 ** attempt);
         const hdr = res.headers.get("Retry-After");
@@ -1719,7 +2115,7 @@
       if (!res.ok) throw await errorFrom(res);
       return res.json();
     }
-    throw new Error(S.lang === "ar" ? "الخدمة مشغولة حالياً، حاول بعد لحظات." : "Servizio AI temporaneamente occupato, riprova tra poco.");
+    throw new Error(S.lang === "ar" ? "الخدمة مشغولة حالياً، حاول بعد لحظات." : S.lang === "en" ? "AI service temporarily busy, please try again shortly." : "Servizio AI temporaneamente occupato, riprova tra poco.");
   }
 
   function probeLocalVideoMetadata(file) {
@@ -1800,7 +2196,6 @@
       throw new Error(T("web_reselect_video"));
     }
 
-    await ensureWebAuthenticated();
     entry.trStatus = "running";
     entry.trPhase = "extracting_audio";
     entry.trPct = 3;
@@ -1953,7 +2348,6 @@
       : null;
 
     if (pending.length) {
-      await ensureWebAuthenticated();
       entry.tlStatus = "running";
       entry.tlPct = 5;
       updateBgUi();
@@ -2476,6 +2870,20 @@
     gem: ico('<path d="M6 3h12l4 6-10 12L2 9l4-6z"/><path d="M2 9h20M12 21 8 9l4-6 4 6-4 12z"/>'),
     check: ico('<path d="m5 12 5 5L20 7"/>'),
     video: ico('<rect x="2.5" y="6" width="14" height="12" rx="2"/><path d="m16.5 10 5-3v10l-5-3z"/>'),
+    sun: ico('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>'),
+    moon: ico('<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/>'),
+    star: ico('<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>'),
+    starFill: ico('<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="currentColor"/>'),
+    minus: ico('<path d="M5 12h14"/>'),
+    refresh: ico('<path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M8 16H3v5"/>'),
+    layers: ico('<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>'),
+    thumbsUp: ico('<path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/>'),
+    thumbsDown: ico('<path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/>'),
+    heart: ico('<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" fill="currentColor"/>'),
+    messageCircle: ico('<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>'),
+    share: ico('<path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/>'),
+    bookmark: ico('<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>'),
+    moreVertical: ico('<circle cx="12" cy="5" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="19" r="1.2" fill="currentColor"/>'),
   };
   const ICO = ICONS;
   const STEP_ICONS = {
@@ -2568,10 +2976,24 @@
   const loadCustom = () => cachedCustomPresets;
 
   async function persistPreferencesToDisk() {
+    const validLang = S.lang === "it" || S.lang === "en" ? S.lang : "ar";
+    const lastNav = {
+      view: S.view || "home",
+      projectId: S.projectId || null,
+      mediaId: S.mediaId || null,
+      step: S.step || 1,
+      step4Mode: S.step4Mode || "style",
+      activeShortId: S.activeClip ? S.activeClip.id : null,
+      updatedAt: new Date().toISOString(),
+    };
     const payload = {
-      language: S.lang === "it" ? "it" : "ar",
-      custom_presets: cachedCustomPresets.slice(0, 20),
+      language: validLang,
+      theme: S.theme === "dark" ? "dark" : "light",
+      custom_presets: cachedCustomPresets.slice(0, 30),
+      default_preset_id: S.defaultPresetId || null,
+      channel_name: S.channelName || DEFAULT_CHANNEL_NAME,
       last_view: S.view || "home",
+      last_nav: lastNav,
     };
     if (isWebMode() && FSStore()) {
       try {
@@ -2602,24 +3024,61 @@
         prefs = await api("/api/preferences");
       }
       if (!prefs || typeof prefs !== "object") return;
-      if (prefs.language === "it" || prefs.language === "ar") {
+      if (prefs.language === "it" || prefs.language === "ar" || prefs.language === "en") {
         S.lang = prefs.language;
         try { window.localStorage.setItem(LANG_KEY, S.lang); } catch { /* ignore */ }
       }
+      if (prefs.theme === "dark" || prefs.theme === "light") {
+        S.theme = prefs.theme;
+        applyTheme(S.theme, { persist: false });
+      }
       if (Array.isArray(prefs.custom_presets) && prefs.custom_presets.length) {
-        cachedCustomPresets = prefs.custom_presets.slice(0, 20);
+        cachedCustomPresets = prefs.custom_presets.slice(0, 30);
         try { window.localStorage.setItem(PRESET_KEY, JSON.stringify(cachedCustomPresets)); } catch { /* ignore */ }
       } else if (cachedCustomPresets.length) {
         persistPreferencesToDisk();
+      }
+      if (prefs.default_preset_id !== undefined) {
+        S.defaultPresetId = prefs.default_preset_id || null;
+        try {
+          if (S.defaultPresetId) window.localStorage.setItem(DEFAULT_PRESET_KEY, S.defaultPresetId);
+          else window.localStorage.removeItem(DEFAULT_PRESET_KEY);
+        } catch { /* ignore */ }
+      }
+      if (typeof prefs.channel_name === "string" && prefs.channel_name.trim()) {
+        S.channelName = prefs.channel_name.trim();
+        try { window.localStorage.setItem(CHANNEL_KEY, S.channelName); } catch { /* ignore */ }
+      }
+      if (prefs.last_nav && typeof prefs.last_nav === "object") {
+        S.diskLastNav = prefs.last_nav;
       }
     } catch { /* fallback to localStorage cache */ }
   }
 
   const saveCustom = (list) => {
-    cachedCustomPresets = Array.isArray(list) ? list.slice(0, 20) : [];
+    cachedCustomPresets = Array.isArray(list) ? list.slice(0, 30) : [];
     try { window.localStorage.setItem(PRESET_KEY, JSON.stringify(cachedCustomPresets)); } catch { /* ignore */ }
     persistPreferencesToDisk();
   };
+
+  function applyTheme(theme, { persist = true } = {}) {
+    S.theme = theme === "dark" ? "dark" : "light";
+    document.documentElement.dataset.theme = S.theme;
+    try { window.localStorage.setItem(THEME_KEY, S.theme); } catch { /* ignore */ }
+    const btn = $("flow-theme-btn");
+    if (btn) {
+      const label = T(S.theme === "dark" ? "theme_to_light" : "theme_to_dark");
+      btn.innerHTML = S.theme === "dark" ? ICONS.sun : ICONS.moon;
+      btn.setAttribute("title", label);
+      btn.setAttribute("aria-label", label);
+      btn.setAttribute("aria-pressed", String(S.theme === "dark"));
+    }
+    if (persist) persistPreferencesToDisk();
+  }
+
+  function toggleTheme() {
+    applyTheme(S.theme === "dark" ? "light" : "dark", { persist: true });
+  }
 
   const jobBox = (id) => `<div class="flow-job" data-job="${id}" hidden><div class="flow-job-top"><span data-job-label></span><b data-job-pct>0%</b></div><div class="flow-progress"><i data-job-bar></i></div><small data-job-meta></small></div>`;
   function applyJob(id) {
@@ -2649,12 +3108,19 @@
 
     $("flow-boot-text").textContent = T("boot_loading");
     $("flow-logo-btn").innerHTML = `${ICONS.home}<span>ClipFlow</span>`;
-    $("flow-lang-ar").innerHTML = `${ICONS.globe}<span>العربية</span>`;
+    $("flow-lang-ar").innerHTML = `<span>AR</span>`;
+    $("flow-lang-ar").title = "العربية";
     $("flow-lang-ar").classList.toggle("is-active", S.lang === "ar");
     $("flow-lang-ar").setAttribute("aria-pressed", String(S.lang === "ar"));
-    $("flow-lang-it").innerHTML = `<span>Italiano</span>`;
+    $("flow-lang-it").innerHTML = `<span>IT</span>`;
+    $("flow-lang-it").title = "Italiano";
     $("flow-lang-it").classList.toggle("is-active", S.lang === "it");
     $("flow-lang-it").setAttribute("aria-pressed", String(S.lang === "it"));
+    $("flow-lang-en").innerHTML = `<span>EN</span>`;
+    $("flow-lang-en").title = "English";
+    $("flow-lang-en").classList.toggle("is-active", S.lang === "en");
+    $("flow-lang-en").setAttribute("aria-pressed", String(S.lang === "en"));
+    applyTheme(S.theme, { persist: false });
 
     $("flow-yt-label").innerHTML = `${ICONS.youtube}<span>${esc(T("yt_label"))}</span>`;
     $("flow-yt-url").placeholder = T("yt_placeholder");
@@ -2670,12 +3136,7 @@
     $("flow-new-btn").innerHTML = `${ICONS.plus}<span>${esc(T("btn_new_video").replace(/^\+\s*/, ""))}</span>`;
     $("flow-survey-back").textContent = T("btn_back");
     $("flow-survey-next").textContent = T("btn_next");
-    renderWebTopbarControls();
-    if (document.querySelector("[data-web-pin-modal]")) {
-      const curErr = document.querySelector("[data-web-pin-error]");
-      const msg = curErr && !curErr.hidden ? curErr.textContent : "";
-      showWebPinModal(msg);
-    }
+    renderWebReconnectBar();
   }
 
   function applyLanguage() {
@@ -2689,7 +3150,7 @@
   }
 
   function setLanguage(lang) {
-    S.lang = lang === "it" ? "it" : "ar";
+    S.lang = lang === "it" || lang === "en" ? lang : "ar";
     try { window.localStorage.setItem(LANG_KEY, S.lang); } catch { /* ignore */ }
     persistPreferencesToDisk();
     applyLanguage();
@@ -2748,28 +3209,29 @@
       </div>`;
     }
     if (ws.status === "needs-permission") {
+      const folder = ws.folderName || "ClipFlow";
       return `<div class="flow-ws-banner is-cta">
         <div class="flow-ws-banner-body">
           ${iconBadge("folderOpen")}
           <div>
-            <h2>${esc(T("web_ws_reopen_title"))}</h2>
+            <h2>${esc(T("web_ws_reopen_title", folder))}</h2>
             <p>${esc(T("web_ws_reopen_sub"))}</p>
           </div>
         </div>
         <div class="flow-ws-banner-actions">
-          <button type="button" class="flow-btn flow-btn-primary flow-btn-lg" data-action="web-reopen-workspace">${ICONS.folderOpen}<span>${esc(T("web_ws_reopen_btn"))}</span></button>
-          <button type="button" class="flow-btn flow-btn-ghost" data-action="web-pick-workspace">${esc(T("web_ws_change_btn"))}</button>
+          <button type="button" class="flow-btn flow-btn-primary flow-btn-lg" data-action="web-reopen-workspace">${ICONS.folderOpen}<span>${esc(T("web_ws_reopen_btn", folder))}</span></button>
+          <button type="button" class="flow-link" data-action="web-pick-workspace">${esc(T("web_ws_change_btn"))}</button>
         </div>
       </div>`;
     }
     if (ws.status === "fallback") {
       const notice = FSStore().getFallbackNotice(S.lang);
+      const noticeText = typeof notice === "string" ? notice : String(notice?.body || notice?.title || "");
       return `<div class="flow-ws-banner is-warn">
         <div class="flow-ws-banner-body">
           ${iconBadge("alertCircle", { indigo: false, small: true })}
           <div>
-            <h2>${esc(notice.title)}</h2>
-            <p>${esc(notice.body)}</p>
+            <p style="margin:0;color:var(--f-text);font-weight:500">${esc(noticeText)}</p>
           </div>
         </div>
       </div>`;
@@ -3096,11 +3558,16 @@
   function socialHtml() {
     const sc = S.social;
     if (!sc) return "";
+    const arRe = /[\u0600-\u06FF]/;
+    const pills = (sc.hashtags || []).length
+      ? `<div class="flow-tag-pills">${sc.hashtags.map((h) => `<span class="flow-tag-pill${arRe.test(h) ? " is-ar" : ""}" dir="auto">${esc(h)}</span>`).join("")}</div>`
+      : "";
     const descAll = [sc.description, (sc.hashtags || []).join(" ")].filter(Boolean).join("\n\n");
     return `
+      ${pills}
       <label class="flow-field"><span>${esc(T("soc_title"))}</span><textarea readonly rows="2" dir="auto">${esc(sc.title)}</textarea></label>
       <label class="flow-field"><span>${esc(T("soc_desc"))}</span><textarea readonly rows="4" dir="auto">${esc(descAll)}</textarea></label>
-      <label class="flow-field"><span>${esc(T("soc_tags"))} <b class="flow-val">${sc.tags.length} / 500</b></span><textarea readonly rows="2" dir="auto">${esc(sc.tags)}</textarea></label>
+      <label class="flow-field"><span>${esc(T("soc_tags"))} <b class="flow-val-pill">${sc.tags.length} / 500</b></span><textarea readonly rows="2" dir="auto">${esc(sc.tags)}</textarea></label>
       <div class="flow-btn-row">
         <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="copy" data-kind="title">${ICONS.copy}<span>${esc(T("soc_copy_title"))}</span></button>
         <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="copy" data-kind="desc">${ICONS.copy}<span>${esc(T("soc_copy_desc"))}</span></button>
@@ -3158,7 +3625,7 @@
     }
   }
 
-  async function restoreSurveyState({ projectId, mediaId, step, step4Mode }) {
+  async function restoreSurveyState({ projectId, mediaId, step, step4Mode, activeShortId }) {
     if (!projectId) {
       await startNewVideo({ push: false });
       return;
@@ -3168,6 +3635,8 @@
     if (isWebMode() && FSStore()) {
       const ws = await syncWebWorkspaceState();
       if (ws.status !== "ready" && ws.status !== "fallback") {
+        S.pendingNavRestore = { view: "survey", projectId, mediaId, step, step4Mode, activeShortId };
+        renderWebReconnectBar();
         await loadHome({ push: false });
         return;
       }
@@ -3218,8 +3687,14 @@
     resetSurveyState();
     S.step4Mode = step4Mode === "texts" ? "texts" : "style";
 
-    if (S.settings.output_mode === "short" && S.shorts.length && S.settings.trim_start_seconds != null) {
-      S.activeClip = S.shorts.find((c) => Math.abs(c.start_seconds - S.settings.trim_start_seconds) < 0.5) || null;
+    if (S.shorts.length) {
+      if (activeShortId) {
+        S.activeClip = S.shorts.find((c) => c.id === activeShortId) || null;
+      }
+      if (!S.activeClip && S.settings.output_mode === "short" && S.settings.trim_start_seconds != null) {
+        S.activeClip = S.shorts.find((c) => Math.abs(c.start_seconds - S.settings.trim_start_seconds) < 0.5) || null;
+      }
+      if (S.activeClip) S.social = socialFromClip(S.activeClip);
     }
 
     // Hydrate transcript/translation/readiness/active-jobs BEFORE rendering exact step!
@@ -3227,9 +3702,9 @@
       await hydrateMediaState(S.projectId, S.mediaId);
     }
 
-    const targetStep = media ? Math.max(1, Math.min(7, Number(step) || 1)) : 1;
+    const targetStep = S.media ? Math.max(1, Math.min(7, Number(step) || 1)) : 1;
     S.step = targetStep;
-    S.maxStep = Math.max(targetStep, readNavSession().maxStep || targetStep);
+    S.maxStep = Math.max(targetStep, readNavSession().maxStep || readNavPersisted().maxStep || targetStep);
 
     showView("survey", { push: false });
     renderSurvey();
@@ -3255,21 +3730,63 @@
     }
   }
 
-  async function restoreFromUrlOrSession() {
+  function resolveNavTarget() {
+    const hashNav = parseHashRoute(window.location.hash);
     const params = new URLSearchParams(window.location.search);
-    const saved = readNavSession();
-    const hasUrlView = params.has("view");
-    const view = params.get("view") || saved.view || "home";
-    const projectId = params.get("project") || (hasUrlView ? null : saved.projectId);
-    const mediaId = params.get("media") || (hasUrlView ? null : saved.mediaId) || null;
-    const step = Number(params.get("step") || (hasUrlView ? 1 : saved.step) || 1);
+    const sessionNav = readNavSession();
+    const persistedNav = readNavPersisted();
+    const diskNav = S.diskLastNav && typeof S.diskLastNav === "object" ? S.diskLastNav : {};
+    const fallbackNav = persistedNav.projectId ? persistedNav : (sessionNav.projectId ? sessionNav : (diskNav.projectId ? diskNav : persistedNav));
 
+    if (hashNav) {
+      const sameProj = hashNav.projectId && fallbackNav.projectId === hashNav.projectId;
+      return {
+        view: hashNav.view === "hub" ? "project" : hashNav.view,
+        projectId: hashNav.projectId || null,
+        mediaId: sameProj ? (fallbackNav.mediaId || sessionNav.mediaId || null) : null,
+        step: hashNav.step || 1,
+        step4Mode: hashNav.step4Mode || "style",
+        activeShortId: sameProj ? (fallbackNav.activeShortId || null) : null,
+      };
+    }
+    if (params.has("view")) {
+      const v = params.get("view") || "home";
+      const pid = params.get("project") || null;
+      const sameProj = pid && fallbackNav.projectId === pid;
+      return {
+        view: v === "hub" ? "project" : v,
+        projectId: pid,
+        mediaId: params.get("media") || (sameProj ? fallbackNav.mediaId : null),
+        step: Number(params.get("step") || 1),
+        step4Mode: sameProj ? (fallbackNav.step4Mode || "style") : "style",
+        activeShortId: sameProj ? (fallbackNav.activeShortId || null) : null,
+      };
+    }
+    const base = persistedNav.view ? persistedNav : (sessionNav.view ? sessionNav : diskNav);
+    return {
+      view: base.view === "hub" ? "project" : (base.view || "home"),
+      projectId: base.projectId || null,
+      mediaId: base.mediaId || null,
+      step: Number(base.step || 1),
+      step4Mode: base.step4Mode || "style",
+      activeShortId: base.activeShortId || null,
+    };
+  }
+
+  async function restoreTargetNav(target) {
+    const t = target || resolveNavTarget();
     try {
-      if (view === "project" && projectId) {
+      if (isWebMode() && FSStore() && t.projectId && S.webWorkspace.status === "needs-permission") {
+        S.pendingNavRestore = t;
+        renderWebReconnectBar();
+        await loadHome({ push: false });
+        return;
+      }
+      if ((t.view === "project" || t.view === "hub") && t.projectId) {
         await loadTracks();
-        await openHub(projectId, { push: false });
-      } else if (view === "survey") {
-        await restoreSurveyState({ projectId, mediaId, step, step4Mode: saved.step4Mode });
+        await openHub(t.projectId, { push: false });
+      } else if (t.view === "survey") {
+        await restoreSurveyState(t);
       } else {
         await loadHome({ push: false });
       }
@@ -3278,6 +3795,10 @@
       toast(err.message);
       await loadHome({ push: false });
     }
+  }
+
+  async function restoreFromUrlOrSession() {
+    await restoreTargetNav(resolveNavTarget());
   }
 
   function clearMixUrl() {
@@ -3467,6 +3988,136 @@
     };
   }
 
+  function formatSocialHandle(channelName, platform) {
+    const base = String(channelName || DEFAULT_CHANNEL_NAME).trim() || DEFAULT_CHANNEL_NAME;
+    const compact = base.replace(/\s+/g, "").replace(/[^\p{L}\p{N}._-]/gu, "");
+    if (!compact) return platform === "tiktok" ? "@chiesadisanatanasiobo" : "@ChiesadiSanAtanasioBO";
+    return platform === "tiktok" ? `@${compact.toLowerCase()}` : `@${compact}`;
+  }
+
+  function getChannelInitials(channelName) {
+    const words = String(channelName || DEFAULT_CHANNEL_NAME).trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return "SA";
+    const meaningful = words.filter((w) => !/^(di|de|da|del|della|of|the|in|al)$/i.test(w));
+    const pick = meaningful.length >= 2 ? meaningful : words;
+    if (pick.length === 1) return pick[0].slice(0, 2).toUpperCase();
+    return `${pick[0][0] || ""}${pick[1][0] || ""}`.toUpperCase();
+  }
+
+  function getPreviewSocialContent() {
+    const st = S.settings || {};
+    const titleInput = String(st.title_overlay?.text || "").trim();
+    const sc = S.social || (S.activeClip ? socialFromClip(S.activeClip) : null);
+    const title = titleInput || (sc && sc.title) || (S.project && S.project.name) || (S.lang === "ar" ? "عنوان الفيديو القصير" : S.lang === "en" ? "Short video title" : "Titolo del video");
+    const desc = (sc && sc.description) ? String(sc.description).trim() : "";
+    const hashtags = (sc && Array.isArray(sc.hashtags) && sc.hashtags.length)
+      ? sc.hashtags.slice(0, 6).join(" ")
+      : "#Shorts #شورتس #ChiesaDiSanAtanasioBO";
+    const ytTitle = title;
+    const ttCaption = [title, desc, hashtags].filter(Boolean).join(" ");
+    return { ytTitle, ttCaption, hashtags };
+  }
+
+  function truncateVisualCaption(text, maxChars, suffix) {
+    const clean = String(text || "").replace(/\s+/g, " ").trim();
+    if (clean.length <= maxChars) return { text: clean, truncated: false, suffix: "" };
+    const cut = clean.slice(0, Math.max(12, maxChars - suffix.length)).trimEnd();
+    return { text: cut, truncated: true, suffix };
+  }
+
+  function buildPreviewOverlayHtml() {
+    const mode = S.previewOverlay || "none";
+    if (mode === "none") return "";
+    const chName = (S.channelName || DEFAULT_CHANNEL_NAME).trim() || DEFAULT_CHANNEL_NAME;
+    const initials = getChannelInitials(chName);
+    const { ytTitle, ttCaption } = getPreviewSocialContent();
+
+    if (mode === "youtube_shorts") {
+      const handle = formatSocialHandle(chName, "youtube_shorts");
+      const trunc = truncateVisualCaption(ytTitle, 74, "...");
+      return `<div class="flow-preview-ov flow-ov-yt" aria-hidden="true">
+        <div class="flow-ov-head">
+          <span>Shorts</span>
+          <div class="flow-ov-head-icons">${ICONS.search}${ICONS.moreVertical}</div>
+        </div>
+        <div class="flow-ov-bottom">
+          <div class="flow-ov-meta">
+            <div class="flow-ov-channel-row">
+              <span class="flow-ov-avatar">${esc(initials)}</span>
+              <span class="flow-ov-handle">${esc(handle)}</span>
+              <span class="flow-ov-sub-pill">${esc(T("s4_ov_yt_sub"))}</span>
+            </div>
+            <p class="flow-ov-caption" dir="auto">${esc(trunc.text)}${trunc.truncated ? `<span class="flow-ov-more">${esc(trunc.suffix)}</span>` : ""}</p>
+            <div class="flow-ov-sound">${ICONS.music}<span>${esc(`${T("s4_ov_sound_prefix")} ${chName}`)}</span></div>
+          </div>
+          <div class="flow-ov-rail">
+            <div class="flow-ov-act"><span class="flow-ov-act-ico">${ICONS.thumbsUp}</span><span>1.2K</span></div>
+            <div class="flow-ov-act"><span class="flow-ov-act-ico">${ICONS.thumbsDown}</span><span></span></div>
+            <div class="flow-ov-act"><span class="flow-ov-act-ico">${ICONS.messageCircle}</span><span>48</span></div>
+            <div class="flow-ov-act"><span class="flow-ov-act-ico">${ICONS.share}</span><span>Share</span></div>
+            <div class="flow-ov-audio-box">${esc(initials)}</div>
+          </div>
+        </div>
+        <div class="flow-ov-yt-progress"><i></i></div>
+      </div>`;
+    }
+
+    if (mode === "tiktok") {
+      const handle = formatSocialHandle(chName, "tiktok");
+      const trunc = truncateVisualCaption(ttCaption, 90, ` ${T("s4_ov_tt_more")}`);
+      return `<div class="flow-preview-ov flow-ov-tt" aria-hidden="true">
+        <div class="flow-ov-head">
+          <span style="opacity:.85">LIVE</span>
+          <div class="flow-ov-head-tabs"><span>${esc(T("s4_ov_tt_following"))}</span><span class="is-on">${esc(T("s4_ov_tt_foryou"))}</span></div>
+          <div class="flow-ov-head-icons">${ICONS.search}</div>
+        </div>
+        <div class="flow-ov-bottom">
+          <div class="flow-ov-meta">
+            <div class="flow-ov-channel-row">
+              <span class="flow-ov-handle">${esc(handle)}</span>
+            </div>
+            <p class="flow-ov-caption" dir="auto">${esc(trunc.text)}${trunc.truncated ? `<span class="flow-ov-more">${esc(trunc.suffix)}</span>` : ""}</p>
+            <div class="flow-ov-sound">${ICONS.music}<span>${esc(`${T("s4_ov_sound_prefix")} ${chName}`)}</span></div>
+          </div>
+          <div class="flow-ov-rail">
+            <div class="flow-ov-tt-avatar">${esc(initials)}<span class="flow-ov-tt-plus">+</span></div>
+            <div class="flow-ov-act"><span class="flow-ov-act-ico">${ICONS.heart}</span><span>4.8K</span></div>
+            <div class="flow-ov-act"><span class="flow-ov-act-ico">${ICONS.messageCircle}</span><span>126</span></div>
+            <div class="flow-ov-act"><span class="flow-ov-act-ico">${ICONS.bookmark}</span><span>312</span></div>
+            <div class="flow-ov-act"><span class="flow-ov-act-ico">${ICONS.share}</span><span>94</span></div>
+            <div class="flow-ov-audio-box">${esc(initials)}</div>
+          </div>
+        </div>
+      </div>`;
+    }
+    return "";
+  }
+
+  function buildPreviewCounterHtml() {
+    const mode = S.previewOverlay || "none";
+    if (mode === "none") return "";
+    const { ytTitle, ttCaption } = getPreviewSocialContent();
+    if (mode === "youtube_shorts") {
+      const len = ytTitle.length;
+      const cls = len > 100 ? " is-over" : len >= 85 ? " is-warn" : "";
+      return `<span class="flow-ov-counter${cls}">${esc(T("s4_ov_yt_limit", len))}</span>`;
+    }
+    if (mode === "tiktok") {
+      const len = ttCaption.length;
+      const cls = len > 2200 ? " is-over" : len >= 1900 ? " is-warn" : "";
+      const truncNote = len > 90 ? ` · ${T("s4_ov_tt_trunc_note")}` : "";
+      return `<span class="flow-ov-counter${cls}">${esc(T("s4_ov_tt_limit", len))}${esc(truncNote)}</span>`;
+    }
+    return "";
+  }
+
+  function syncPreviewOverlayDom() {
+    const slot = document.querySelector("[data-preview-ov-slot]");
+    if (slot) slot.innerHTML = buildPreviewOverlayHtml();
+    const ctr = document.querySelector("[data-ov-counter-wrap]");
+    if (ctr) ctr.innerHTML = buildPreviewCounterHtml();
+  }
+
   function stageHtml() {
     const st = S.settings;
     const isWide = st.aspect_ratio === "16:9";
@@ -3475,12 +4126,13 @@
     const cur = stageVideo && Number.isFinite(stageVideo.currentTime) ? Math.min(hi, Math.max(lo, stageVideo.currentTime)) : lo;
     const pct = Math.max(0, Math.min(100, ((cur - lo) / Math.max(0.05, hi - lo)) * 100));
     const playing = Boolean(stageVideo && !stageVideo.paused);
+    const ov = S.previewOverlay || "none";
     return `<div class="flow-stage-col">
       <div class="flow-stage${isWide ? " is-wide" : ""}${cropCls}" data-stage-box>
         <div data-stage-video-slot></div>
         <canvas data-stage-canvas width="${isWide ? 1920 : 1080}" height="${isWide ? 1080 : 1920}"></canvas>
         ${S.ffmpegCheckUrl ? `<img class="flow-ffmpeg-img" src="${S.ffmpegCheckUrl}" alt="FFmpeg check">` : ""}
-        <div class="flow-safezone" ${S.safeZone ? "" : "hidden"}><i class="sz-top"></i><i class="sz-right"></i><i class="sz-bottom"></i></div>
+        <div data-preview-ov-slot>${buildPreviewOverlayHtml()}</div>
       </div>
 
       <div class="flow-player-bar" dir="ltr">
@@ -3505,12 +4157,25 @@
         </div>
       </div>
 
-      <div class="flow-stage-tools">
-        <label class="flow-check"><input type="checkbox" data-safezone ${S.safeZone ? "checked" : ""}> ${esc(T("s4_safezone"))}</label>
+      <div class="flow-ov-controls">
+        <div class="flow-ov-top-row">
+          <span class="flow-lbl-with-icon" style="font-size:12.5px;font-weight:600;color:var(--f-muted)">${ICONS.layers}<span>${esc(T("s4_ov_label"))}</span></span>
+          <div class="flow-seg-ctl">
+            <button type="button" class="${ov === "none" ? "is-active" : ""}" data-action="pick-preview-overlay" data-ov="none">${esc(T("s4_ov_none"))}</button>
+            <button type="button" class="${ov === "youtube_shorts" ? "is-active" : ""}" data-action="pick-preview-overlay" data-ov="youtube_shorts">${esc(T("s4_ov_yt"))}</button>
+            <button type="button" class="${ov === "tiktok" ? "is-active" : ""}" data-action="pick-preview-overlay" data-ov="tiktok">${esc(T("s4_ov_tt"))}</button>
+          </div>
+        </div>
+        ${ov !== "none" ? `<div class="flow-ov-meta-row">
+          <input type="text" class="flow-ov-channel-input" data-ov-channel-input maxlength="60" value="${esc(S.channelName)}" placeholder="${esc(T("s4_ov_channel_ph"))}">
+          <span data-ov-counter-wrap>${buildPreviewCounterHtml()}</span>
+        </div>` : ""}
         ${runtimeFeatures().server_render
-          ? (S.ffmpegCheckUrl
-              ? `<button type="button" class="flow-link" data-action="clear-ffmpeg-check">${esc(T("s4_back_live"))}</button>`
-              : `<button type="button" class="flow-link" data-action="verify-ffmpeg" ${S.ffmpegChecking ? "disabled" : ""}>${esc(S.ffmpegChecking ? T("s4_verifying") : T("s4_verify_ffmpeg"))}</button>`)
+          ? `<div class="flow-stage-tools" style="padding:0">
+              ${S.ffmpegCheckUrl
+                ? `<button type="button" class="flow-link" data-action="clear-ffmpeg-check">${esc(T("s4_back_live"))}</button>`
+                : `<button type="button" class="flow-link" data-action="verify-ffmpeg" ${S.ffmpegChecking ? "disabled" : ""}>${esc(S.ffmpegChecking ? T("s4_verifying") : T("s4_verify_ffmpeg"))}</button>`}
+            </div>`
           : ""}
       </div>
       ${isWebMode() && !S.localFile ? `<div class="flow-reselect-box">
@@ -4196,22 +4861,56 @@
       }).join("");
 
       const hlActive = st.highlight_mode && st.highlight_mode !== "none";
+      const titleSz = Math.min(130, Math.max(28, Math.round(Number(S.settings.title_overlay?.title_font_size) || DEFAULT_TITLE.title_font_size)));
+      const savedTemplatesHtml = customList.length
+        ? `<div class="flow-tpl-list">${customList.map((c) => {
+            const cSt = c.style || {};
+            const cTitleSz = Math.round(Number(c.title?.title_font_size) || DEFAULT_TITLE.title_font_size);
+            const isSel = S.selectedTemplateId === c.id;
+            const isDef = S.defaultPresetId === c.id;
+            const chipBg = cSt.box_mode && cSt.box_mode !== "none" ? (cSt.box_color || "#B061FF") : "transparent";
+            const chipFg = cSt.highlight_mode && cSt.highlight_mode !== "none" ? (cSt.highlight_color || "#FFE600") : (cSt.text_color || "#FFFFFF");
+            const safeFam = esc(cSt.font_family || "Cairo");
+            return `<div class="flow-tpl-item${isSel ? " is-selected" : ""}">
+              <button type="button" class="flow-tpl-main" data-action="apply-custom" data-id="${esc(c.id)}">
+                <div class="flow-tpl-swatch" style="font-family:'${safeFam}','Cairo',sans-serif"><span style="background:${esc(chipBg)};color:${esc(chipFg)}">${S.lang === "ar" ? "أب" : "Aa"}</span></div>
+                <div class="flow-tpl-meta">
+                  <strong><span>${esc(c.name)}</span>${isDef ? `<span class="flow-tpl-default-tag">${ICONS.starFill}<span>${esc(T("s4_tpl_default_badge"))}</span></span>` : ""}</strong>
+                  <small>${safeFam} · ${cSt.arabic_font_size || 100}px · T:${cTitleSz}px</small>
+                </div>
+              </button>
+              <div class="flow-tpl-actions">
+                <button type="button" class="flow-tpl-icon-btn" data-action="tpl-update" data-id="${esc(c.id)}" title="${esc(T("s4_tpl_update"))}" aria-label="${esc(T("s4_tpl_update"))}">${ICONS.refresh}</button>
+                <button type="button" class="flow-tpl-icon-btn${isDef ? " is-star-on" : ""}" data-action="tpl-set-default" data-id="${esc(c.id)}" title="${esc(T("s4_tpl_set_default"))}" aria-label="${esc(T("s4_tpl_set_default"))}">${isDef ? ICONS.starFill : ICONS.star}</button>
+                <button type="button" class="flow-tpl-icon-btn is-danger" data-action="delete-custom" data-id="${esc(c.id)}" title="${esc(T("btn_delete"))}" aria-label="${esc(T("btn_delete"))}">${ICONS.trash}</button>
+              </div>
+            </div>`;
+          }).join("")}</div>`
+        : `<p class="flow-muted" style="margin:10px 0 0;font-size:13px">${esc(T("s4_tpl_empty"))}</p>`;
 
       body = `<div class="flow-flat-stack">
-        <!-- Card 1: Presets -->
+        <!-- Card 1: Presets & Saved Style Templates -->
         <div class="flow-panel">
           <div class="flow-section-head">
             <h3>${esc(T("s4_sec_presets"))}</h3>
-            <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="save-custom">${esc(T("s4_save_style"))}</button>
           </div>
           <div class="flow-presets">
             ${Object.keys(PRESETS).map((k) => `<button type="button" class="flow-preset${k === activePreset ? " is-active" : ""}" data-action="apply-preset" data-key="${k}">
-              <div class="flow-pv pv-${k}"><span>${S.lang === "ar" ? "النهاردة " : "oggi vi "}</span><b>${S.lang === "ar" ? "هنعمل" : "dico"}</b></div>
+              <div class="flow-pv pv-${k}"><span>${S.lang === "ar" ? "النهاردة " : S.lang === "en" ? "today " : "oggi vi "}</span><b>${S.lang === "ar" ? "هنعمل" : S.lang === "en" ? "we make" : "dico"}</b></div>
               <strong>${esc(T(`p_${k}`))}</strong>
               <small>${esc(T(`p_${k}_n`))}</small>
             </button>`).join("")}
           </div>
-          ${customList.length ? `<div class="flow-chips">${customList.map((c) => `<span class="flow-chip"><button type="button" data-action="apply-custom" data-id="${c.id}">${esc(c.name)}</button><button type="button" data-action="delete-custom" data-id="${c.id}" aria-label="${esc(T("btn_delete"))}">×</button></span>`).join("")}</div>` : ""}
+          <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--f-border)">
+            <div class="flow-section-head" style="margin-bottom:4px">
+              <h3 class="flow-lbl-with-icon">${ICONS.star}<span>${esc(T("s4_tpl_title"))}</span></h3>
+            </div>
+            <div class="flow-tpl-inline">
+              <input type="text" data-tpl-name-input maxlength="50" value="${esc(S.newTemplateName)}" placeholder="${esc(T("s4_tpl_ph"))}">
+              <button type="button" class="flow-btn flow-btn-primary flow-btn-sm" data-action="tpl-save-new">${ICONS.plus}<span>${esc(T("s4_tpl_save_new"))}</span></button>
+            </div>
+            ${savedTemplatesHtml}
+          </div>
         </div>
 
         <!-- Card 2: Visual Font Cards (real FontFace preview on every card!) -->
@@ -4230,15 +4929,24 @@
           <input type="file" data-file-font accept=".ttf,.otf" hidden>
         </div>
 
-        <!-- Card 3: Size, Words, Position, Bold & Punctuation with visual icons -->
+        <!-- Card 3: Size, Fixed Title Size, Words, Position, Bold & Punctuation -->
         <div class="flow-panel">
           <div class="flow-section-head"><h3>${esc(T("s4_sec_text"))}</h3></div>
           <div class="flow-field">
-            <span>${esc(T("s4_size_label"))} <b class="flow-val">${sz}</b></span>
+            <span>${esc(T("s4_size_label"))} <b class="flow-val-pill">${sz}px</b></span>
             <div class="flow-icon-pills">${sizeBtns}</div>
             <input type="range" min="24" max="180" step="1" value="${sz}" data-action-size-both>
           </div>
-          ${showIt && st.language_mode !== "it_only" ? `<label class="flow-field"><span>${esc(T("s4_size_it"))} <b class="flow-val">${st.italian_font_size || 100}</b></span><input type="range" min="20" max="180" step="1" value="${st.italian_font_size || 100}" data-path="subtitle_style.italian_font_size" data-type="num"></label>` : ""}
+          ${showIt && st.language_mode !== "it_only" ? `<label class="flow-field"><span>${esc(T("s4_size_it"))} <b class="flow-val-pill">${st.italian_font_size || 100}px</b></span><input type="range" min="20" max="180" step="1" value="${st.italian_font_size || 100}" data-path="subtitle_style.italian_font_size" data-type="num" data-unit="px"></label>` : ""}
+
+          <label class="flow-field">
+            <span class="flow-lbl-with-icon" style="justify-content:space-between;width:100%"><span class="flow-lbl-with-icon">${ICONS.heading}<span>${esc(T("s4_title_size_label"))}</span></span><b class="flow-val-pill" data-title-size-val>${titleSz}px</b></span>
+            <div class="flow-stepper-row" dir="ltr">
+              <button type="button" class="flow-step-btn" data-action="title-size-step" data-delta="-4" aria-label="-4px">${ICONS.minus}</button>
+              <input type="range" min="28" max="130" step="1" value="${titleSz}" data-path="title_overlay.title_font_size" data-type="num" data-unit="px">
+              <button type="button" class="flow-step-btn" data-action="title-size-step" data-delta="4" aria-label="+4px">${ICONS.plus}</button>
+            </div>
+          </label>
 
           <div class="flow-field">
             <span>${esc(T("s4_words_label"))}</span>
@@ -4246,7 +4954,7 @@
           </div>
 
           <div class="flow-field">
-            <span>${esc(T("s4_pos_label"))} <b class="flow-val">${pos}%</b></span>
+            <span>${esc(T("s4_pos_label"))} <b class="flow-val-pill">${pos}%</b></span>
             <div class="flow-icon-pills">${posBtns}</div>
             <input type="range" min="0" max="80" step="1" value="${pos}" data-path="subtitle_style.vertical_position" data-type="num" data-unit="%">
           </div>
@@ -4365,7 +5073,6 @@
                 <button type="button" class="flow-ts-pill" data-action="jump-seg" data-start="${seg.start}">${fmtClock(seg.start)} – ${fmtClock(seg.end)}</button>
                 <button type="button" class="flow-mini-play${isPlayingSeg ? " is-playing" : ""}" data-action="play-seg" data-seg-id="${esc(seg.id)}" title="${esc(isPlayingSeg ? T("s4_stop_seg") : T("s4_play_seg"))}" aria-label="${esc(isPlayingSeg ? T("s4_stop_seg") : T("s4_play_seg"))}">${isPlayingSeg ? "⏹" : "▶"}</button>
               </div>
-              ${showIt ? `<button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="sync-ar" data-seg="${esc(seg.id)}">${esc(T("s4_sync_ar"))}</button>` : ""}
             </div>
             <div class="flow-seg-field">
               <label>${esc(T("s4_lbl_ar"))}</label>
@@ -4447,43 +5154,6 @@
     }
   }
 
-  async function syncArSegment(segId) {
-    const seg = S.textsDoc && S.textsDoc.segments.find((x) => x.id === segId);
-    if (!seg || !String(seg.it).trim()) return;
-    window.clearTimeout(textSaveTimer);
-    await textSaveInFlight;
-    try {
-      if (isWebMode() && FSStore()) {
-        const resp = await webFetchJson("/api/translate-batch", {
-          method: "POST",
-          body: JSON.stringify({
-            mode: "sync_ar",
-            italian_text: seg.it,
-            preferred_model: S.webPreferredModel,
-          }),
-        });
-        if (resp.provider && resp.model) S.webPreferredModel = `${resp.provider}:${resp.model}`;
-        if (resp.ar) seg.ar = resp.ar;
-        S.textsDoc.updated_at = new Date().toISOString();
-        await FSStore().writeJson(S.projectId, `_dati_app/transcripts/${S.mediaId}/translated.json`, S.textsDoc);
-        await writeWebReadableTextExports(S.projectId, S.textsDoc);
-        S.textSaveState = "saved";
-        rebuildCanvasCues();
-        patchStepControls();
-        toast(T("toast_ar_updated"), true);
-        return;
-      }
-      const doc = await post(`/api/projects/${S.projectId}/source-media/${S.mediaId}/translation/segments/${encodeURIComponent(segId)}/sync-ar`, { it: seg.it });
-      const fresh = doc.segments.find((x) => x.id === segId);
-      if (fresh) { seg.it = fresh.it; seg.ar = fresh.ar; }
-      S.textsDoc = await approveAllGroups(S.projectId, S.mediaId);
-      S.textSaveState = "saved";
-      rebuildCanvasCues();
-      patchStepControls();
-      toast(T("toast_ar_updated"), true);
-    } catch (err) { toast(err.message); }
-  }
-
   async function saveEditedTexts({ silent = false } = {}) {
     if (!S.textsDoc || !S.projectId || !S.mediaId) return;
     window.clearTimeout(textSaveTimer);
@@ -4540,7 +5210,8 @@
   /* --- Step 5: Top Hook Title (Persistent Stage, Patch-only Left Controls) --- */
   function step5LeftColumnHtml() {
     const t = S.settings.title_overlay;
-    const sample = esc((t.text || (S.lang === "ar" ? "اسمع هذه الكلمات…" : "Senti queste parole…")).slice(0, 26));
+    const sample = esc((t.text || (S.lang === "ar" ? "اسمع هذه الكلمات…" : S.lang === "en" ? "Listen to these words…" : "Senti queste parole…")).slice(0, 26));
+    const titleSz = Math.min(130, Math.max(28, Math.round(Number(t.title_font_size) || DEFAULT_TITLE.title_font_size)));
     let details = "";
     if (t.enabled) {
       const durs = [["3", `3 ${T("sec_short")}`], ["5", `5 ${T("sec_short")}`], ["8", `8 ${T("sec_short")}`], ["null", T("s5_dur_all")]].map(([v, l]) => `<button type="button" class="flow-pill${String(t.duration_seconds) === v ? " is-active" : ""}" data-pick-path="title_overlay.duration_seconds" data-pick-value="${v}" data-pick-type="nullnum">${esc(l)}</button>`).join("");
@@ -4549,10 +5220,18 @@
         <div class="flow-field"><span>${esc(T("s5_format_label"))}</span>
           <div class="flow-presets">${TITLE_PRESETS.map((k) => `<button type="button" class="flow-preset${t.preset === k ? " is-active" : ""}" data-pick-path="title_overlay.preset" data-pick-value="${k}" data-pick-type="str"><div class="flow-tp tp-${k}"><span>${sample}</span></div><strong>${esc(T(`tp_${k}`))}</strong></button>`).join("")}</div>
         </div>
+        <label class="flow-field">
+          <span class="flow-lbl-with-icon" style="justify-content:space-between;width:100%"><span class="flow-lbl-with-icon">${ICONS.heading}<span>${esc(T("s4_title_size_label"))}</span></span><b class="flow-val-pill" data-title-size-val>${titleSz}px</b></span>
+          <div class="flow-stepper-row" dir="ltr">
+            <button type="button" class="flow-step-btn" data-action="title-size-step" data-delta="-4" aria-label="-4px">${ICONS.minus}</button>
+            <input type="range" min="28" max="130" step="1" value="${titleSz}" data-path="title_overlay.title_font_size" data-type="num" data-unit="px">
+            <button type="button" class="flow-step-btn" data-action="title-size-step" data-delta="4" aria-label="+4px">${ICONS.plus}</button>
+          </div>
+        </label>
         <div class="flow-field"><span>${esc(T("s5_dur_label"))}</span>
           <div class="flow-pills">${durs}<input class="flow-mini" type="number" min="0.5" max="600" step="0.5" data-path="title_overlay.duration_seconds" data-type="nullnum" value="${t.duration_seconds ?? ""}" placeholder="${esc(T("sec_short"))}"></div>
         </div>
-        <label class="flow-field"><span>${esc(T("s5_top_margin"))} <b class="flow-val">${t.top_margin_percent}%</b></span><input type="range" min="5" max="35" step="1" value="${t.top_margin_percent}" data-path="title_overlay.top_margin_percent" data-type="num" data-unit="%"></label>
+        <label class="flow-field"><span>${esc(T("s5_top_margin"))} <b class="flow-val-pill">${t.top_margin_percent}%</b></span><input type="range" min="5" max="35" step="1" value="${t.top_margin_percent}" data-path="title_overlay.top_margin_percent" data-type="num" data-unit="%"></label>
       </div>`;
     }
     return `<div class="flow-step">
@@ -4702,8 +5381,8 @@
     const { lo, hi } = trimWindow();
     const clipDur = Math.max(0.5, hi - lo);
     const bytes = BrowserRenderer() && typeof BrowserRenderer().estimateRenderSizeBytes === "function"
-      ? BrowserRenderer().estimateRenderSizeBytes(clipDur, qualityPreset)
-      : Math.round((clipDur * (qualityPreset === "high" ? 6_128_000 : qualityPreset === "preview" ? 2_628_000 : 4_128_000)) / 8);
+      ? BrowserRenderer().estimateRenderSizeBytes(clipDur, qualityPreset || "high")
+      : Math.round((clipDur * 16_192_000) / 8);
     return Math.max(0.5, bytes / 1048576).toFixed(bytes >= 10 * 1048576 ? 0 : 1);
   }
 
@@ -4740,7 +5419,7 @@
         </div>`
       : "";
 
-    const curQuality = st.quality_preset || "balanced";
+    const curQuality = st.quality_preset || "high";
     const qualityCards = [
       ["preview", "feather", T("s7_q_preview")],
       ["balanced", "gauge", T("s7_q_balanced")],
@@ -4802,7 +5481,10 @@
       ${bgFillPanel}
       <div class="flow-panel">
         <div class="flow-field" style="margin-bottom:0">
-          <span class="flow-lbl-with-icon">${ICONS.gauge}<span>${esc(T("s7_quality_label"))}</span></span>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+            <span class="flow-lbl-with-icon">${ICONS.gem}<span>${esc(T("s7_quality_label"))}</span></span>
+            <span class="flow-badge-ready">${ICONS.gem}<span>${esc(T("s7_hq_badge"))}</span></span>
+          </div>
           <div class="flow-quality-grid">${qualityCards}</div>
         </div>
       </div>
@@ -4861,7 +5543,7 @@
       crop_offset_percent: st.crop_offset_percent,
       background_fill_mode: st.background_fill_mode === "black" ? "black" : "blur",
       style_options: st.subtitle_style,
-      quality_preset: st.quality_preset || "balanced",
+      quality_preset: st.quality_preset || "high",
       output_mode: st.output_mode,
       trim_start_seconds: full ? null : st.trim_start_seconds,
       trim_end_seconds: full ? null : st.trim_end_seconds,
@@ -4966,7 +5648,7 @@
         cropPosition: st.crop_position,
         cropOffsetPercent: st.crop_offset_percent,
         backgroundFillMode: st.background_fill_mode === "black" ? "black" : "blur",
-        qualityPreset: st.quality_preset || "balanced",
+        qualityPreset: st.quality_preset || "high",
         styleOptions: st.subtitle_style,
         titleOverlay: title.enabled && String(title.text).trim() ? { ...title, text: String(title.text).trim() } : null,
         backgroundMusic: music.enabled && music.track_id ? music : null,
@@ -4986,7 +5668,7 @@
         cropPosition: st.crop_position,
         cropOffsetPercent: st.crop_offset_percent,
         backgroundFillMode: st.background_fill_mode === "black" ? "black" : "blur",
-        qualityPreset: st.quality_preset || "balanced",
+        qualityPreset: st.quality_preset || "high",
         styleOptions: st.subtitle_style,
         titleOverlay: title.enabled && String(title.text).trim() ? { ...title, text: String(title.text).trim() } : null,
         backgroundMusic: music.enabled && music.track_id ? music : null,
@@ -5331,8 +6013,9 @@
       rebuildCanvasCues();
     }
     if (path === "title_overlay.text") {
-      const sample = (st.title_overlay.text || (S.lang === "ar" ? "اسمع هذه الكلمات…" : "Senti queste parole…")).slice(0, 26);
+      const sample = (st.title_overlay.text || (S.lang === "ar" ? "اسمع هذه الكلمات…" : S.lang === "en" ? "Listen to these words…" : "Senti queste parole…")).slice(0, 26);
       document.querySelectorAll(".flow-tp span").forEach((n) => { n.textContent = sample; });
+      syncPreviewOverlayDom();
     }
     if (path.startsWith("title_overlay.") && st.title_overlay.enabled) seekStageToTitle(false);
     saveSettings();
@@ -5437,8 +6120,15 @@
         await FSStore().pickWorkspaceFolder();
         await syncWebWorkspaceState();
         await loadPreferencesFromDisk();
+        applyTheme(S.theme, { persist: false });
         applyStaticLabels();
-        await loadHome({ push: false });
+        const pending = S.pendingNavRestore;
+        S.pendingNavRestore = null;
+        if (pending && pending.projectId) {
+          await restoreTargetNav(pending);
+        } else {
+          await loadHome({ push: false });
+        }
       } catch (err) {
         if (err && err.name !== "AbortError") toast(err.message);
       }
@@ -5450,12 +6140,18 @@
         await syncWebWorkspaceState();
         if (res.status === "ready") {
           await loadPreferencesFromDisk();
+          applyTheme(S.theme, { persist: false });
           applyStaticLabels();
-          await loadHome({ push: false });
+          const pending = S.pendingNavRestore;
+          S.pendingNavRestore = null;
+          if (pending && pending.projectId) {
+            await restoreTargetNav(pending);
+          } else {
+            await loadHome({ push: false });
+          }
         }
       } catch (err) { toast(err.message); }
     },
-    "web-logout": () => webLogout(),
     "web-reselect-video": async () => {
       if (!isWebMode()) return;
       try {
@@ -5579,18 +6275,125 @@
     "apply-custom": (el) => {
       const c = loadCustom().find((x) => x.id === el.dataset.id);
       if (!c) return;
-      Object.assign(S.settings.subtitle_style, c.style);
-      if (c.title) Object.assign(S.settings.title_overlay, { preset: c.title.preset, duration_seconds: c.title.duration_seconds, top_margin_percent: c.title.top_margin_percent });
+      S.selectedTemplateId = c.id;
+      if (c.style) Object.assign(S.settings.subtitle_style, c.style);
+      if (c.title) {
+        Object.assign(S.settings.title_overlay, {
+          preset: c.title.preset ?? S.settings.title_overlay.preset,
+          duration_seconds: c.title.duration_seconds !== undefined ? c.title.duration_seconds : S.settings.title_overlay.duration_seconds,
+          top_margin_percent: c.title.top_margin_percent ?? S.settings.title_overlay.top_margin_percent,
+          title_font_size: c.title.title_font_size ?? S.settings.title_overlay.title_font_size,
+        });
+      }
+      if (c.background_fill_mode === "blur" || c.background_fill_mode === "black") {
+        S.settings.background_fill_mode = c.background_fill_mode;
+      }
       rebuildCanvasCues(); ensureFontFaceLoaded(S.settings.subtitle_style.font_family);
       saveSettings(); clearFfmpegOverlayDom(); patchStepControls();
     },
-    "delete-custom": (el) => { saveCustom(loadCustom().filter((x) => x.id !== el.dataset.id)); patchStepControls(); },
-    "save-custom": () => {
-      const name = (window.prompt(T("prompt_preset")) || "").trim().slice(0, 50);
-      if (!name) return;
-      saveCustom([{ id: `cp-${Date.now()}`, name, style: { ...S.settings.subtitle_style }, title: { ...S.settings.title_overlay } }, ...loadCustom().filter((x) => x.name !== name)]);
+    "delete-custom": (el) => {
+      const id = el.dataset.id;
+      if (S.selectedTemplateId === id) S.selectedTemplateId = null;
+      if (S.defaultPresetId === id) {
+        S.defaultPresetId = null;
+        try { window.localStorage.removeItem(DEFAULT_PRESET_KEY); } catch { /* ignore */ }
+      }
+      saveCustom(loadCustom().filter((x) => x.id !== id));
+      patchStepControls();
+      toast(T("toast_preset_deleted"), true);
+    },
+    "tpl-save-new": () => {
+      const inp = document.querySelector("[data-tpl-name-input]");
+      const rawName = (inp ? inp.value : S.newTemplateName || "").trim().slice(0, 50);
+      const name = rawName || `${S.settings.subtitle_style.font_family || "Cairo"} ${S.settings.subtitle_style.arabic_font_size || 100}`;
+      const id = `cp-${Date.now()}`;
+      const entry = {
+        id,
+        name,
+        style: { ...S.settings.subtitle_style },
+        title: {
+          preset: S.settings.title_overlay.preset,
+          duration_seconds: S.settings.title_overlay.duration_seconds,
+          top_margin_percent: S.settings.title_overlay.top_margin_percent,
+          title_font_size: S.settings.title_overlay.title_font_size,
+        },
+        background_fill_mode: S.settings.background_fill_mode === "black" ? "black" : "blur",
+      };
+      S.selectedTemplateId = id;
+      S.newTemplateName = "";
+      saveCustom([entry, ...loadCustom().filter((x) => x.name.toLowerCase() !== name.toLowerCase())]);
       patchStepControls();
       toast(T("toast_preset_saved", name), true);
+    },
+    "tpl-update": (el) => {
+      const id = el.dataset.id;
+      const list = loadCustom();
+      const target = list.find((x) => x.id === id);
+      if (!target) return;
+      const updated = list.map((x) => (x.id === id
+        ? {
+            ...x,
+            style: { ...S.settings.subtitle_style },
+            title: {
+              preset: S.settings.title_overlay.preset,
+              duration_seconds: S.settings.title_overlay.duration_seconds,
+              top_margin_percent: S.settings.title_overlay.top_margin_percent,
+              title_font_size: S.settings.title_overlay.title_font_size,
+            },
+            background_fill_mode: S.settings.background_fill_mode === "black" ? "black" : "blur",
+          }
+        : x));
+      S.selectedTemplateId = id;
+      saveCustom(updated);
+      patchStepControls();
+      toast(T("toast_preset_updated", target.name), true);
+    },
+    "tpl-set-default": (el) => {
+      const id = el.dataset.id;
+      const target = loadCustom().find((x) => x.id === id);
+      if (!target) return;
+      S.defaultPresetId = S.defaultPresetId === id ? null : id;
+      try {
+        if (S.defaultPresetId) window.localStorage.setItem(DEFAULT_PRESET_KEY, S.defaultPresetId);
+        else window.localStorage.removeItem(DEFAULT_PRESET_KEY);
+      } catch { /* ignore */ }
+      persistPreferencesToDisk();
+      patchStepControls();
+      if (S.defaultPresetId) toast(T("toast_preset_default", target.name), true);
+    },
+    "title-size-step": (el) => {
+      if (!S.settings) return;
+      const delta = Number(el.dataset.delta) || 0;
+      const cur = Number(S.settings.title_overlay.title_font_size) || DEFAULT_TITLE.title_font_size;
+      const next = Math.min(130, Math.max(28, Math.round(cur + delta)));
+      S.settings.title_overlay.title_font_size = next;
+      document.querySelectorAll("[data-title-size-val]").forEach((n) => { n.textContent = `${next}px`; });
+      document.querySelectorAll('input[data-path="title_overlay.title_font_size"]').forEach((r) => { r.value = String(next); });
+      afterChange("title_overlay.title_font_size", { patchControls: false, fullRerender: false });
+    },
+    "pick-preview-overlay": (el) => {
+      const next = el.dataset.ov || "none";
+      S.previewOverlay = ["none", "youtube_shorts", "tiktok"].includes(next) ? next : "none";
+      const controls = document.querySelector(".flow-ov-controls");
+      if (controls) {
+        controls.querySelectorAll('[data-action="pick-preview-overlay"]').forEach((b) => {
+          b.classList.toggle("is-active", b.dataset.ov === S.previewOverlay);
+        });
+      }
+      // Update stage overlay & controls smoothly without recreating <video>/<canvas>
+      const stageCol = document.querySelector(".flow-stage-col");
+      if (stageCol) {
+        syncPreviewOverlayDom();
+        const oldMeta = stageCol.querySelector(".flow-ov-meta-row");
+        if (S.previewOverlay === "none") {
+          if (oldMeta) oldMeta.remove();
+        } else if (!oldMeta && controls) {
+          const row = document.createElement("div");
+          row.className = "flow-ov-meta-row";
+          row.innerHTML = `<input type="text" class="flow-ov-channel-input" data-ov-channel-input maxlength="60" value="${esc(S.channelName)}" placeholder="${esc(T("s4_ov_channel_ph"))}"><span data-ov-counter-wrap>${buildPreviewCounterHtml()}</span>`;
+          controls.appendChild(row);
+        }
+      }
     },
     "choose-font": () => { const i = document.querySelector("[data-file-font]"); if (i) i.click(); },
     "jump-seg": (el) => seekStageTo(Number(el.dataset.start) + 0.05, { play: false }),
@@ -5598,7 +6401,6 @@
       const seg = S.textsDoc && S.textsDoc.segments.find((x) => x.id === el.dataset.segId);
       if (seg) playReviewSegment(seg);
     },
-    "sync-ar": (el) => syncArSegment(el.dataset.seg),
     "save-texts": () => saveEditedTexts({ silent: false }),
     "stage-skip": (el) => skipStageBy(Number(el.dataset.delta || 0)),
     "stage-play": () => {
@@ -5759,16 +6561,24 @@
         if (Number.isFinite(v)) {
           S.settings.subtitle_style.arabic_font_size = v;
           S.settings.subtitle_style.italian_font_size = v;
-          const out = el.closest(".flow-field")?.querySelector(".flow-val");
-          if (out) out.textContent = String(v);
+          const out = el.closest(".flow-field")?.querySelector(".flow-val, .flow-val-pill");
+          if (out) out.textContent = `${v}px`;
           saveSettings(); clearFfmpegOverlayDom(); CanvasLoop.markDirty();
         }
       } else if (el.matches("[data-path]") && S.settings) {
         const raw = el.type === "checkbox" ? el.checked : el.value;
         setPath(S.settings, el.dataset.path, parseVal(raw, el.dataset.type));
-        const out = el.closest("label")?.querySelector(".flow-val");
+        const out = el.closest("label, .flow-field")?.querySelector(".flow-val, .flow-val-pill");
         if (out && el.type === "range") out.textContent = `${el.value}${el.dataset.unit || ""}`;
         afterChange(el.dataset.path, { patchControls: false, fullRerender: false });
+      } else if (el.matches("[data-tpl-name-input]")) {
+        S.newTemplateName = el.value;
+      } else if (el.matches("[data-ov-channel-input]")) {
+        S.channelName = el.value;
+        try { window.localStorage.setItem(CHANNEL_KEY, S.channelName.trim() || DEFAULT_CHANNEL_NAME); } catch { /* ignore */ }
+        syncPreviewOverlayDom();
+        window.clearTimeout(navPrefsTimer);
+        navPrefsTimer = window.setTimeout(() => persistPreferencesToDisk(), 600);
       } else if (el.matches("[data-topic]")) {
         S.topic = el.value;
       } else if (el.matches("[data-text-search]")) {
@@ -5789,10 +6599,7 @@
       if (el.matches("[data-file-video]") && el.files[0]) handleVideoFile(el.files[0]);
       else if (el.matches("[data-file-font]") && el.files[0]) uploadFontFile(el.files[0]);
       else if (el.matches("[data-file-music]") && el.files[0]) uploadMusicFile(el.files[0]);
-      else if (el.matches("[data-safezone]")) {
-        S.safeZone = el.checked;
-        document.querySelectorAll(".flow-safezone").forEach((n) => { n.hidden = !S.safeZone; });
-      } else if (el.matches("[data-path]") && el.tagName === "SELECT") {
+      else if (el.matches("[data-path]") && el.tagName === "SELECT") {
         afterChange(el.dataset.path, { patchControls: false, fullRerender: false });
       }
     });
@@ -5822,6 +6629,11 @@
         ytDownload();
         return;
       }
+      if (ev.key === "Enter" && ev.target && ev.target.matches("[data-tpl-name-input]")) {
+        ev.preventDefault();
+        ACTIONS["tpl-save-new"]();
+        return;
+      }
       const tag = ev.target && ev.target.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (ev.target && ev.target.isContentEditable)) {
         return;
@@ -5842,11 +6654,16 @@
     window.addEventListener("popstate", () => {
       if (S.booted) restoreFromUrlOrSession();
     });
+    window.addEventListener("hashchange", () => {
+      if (S.booted) restoreFromUrlOrSession();
+    });
 
     $("flow-logo-btn").addEventListener("click", () => loadHome({ push: true }));
     $("flow-new-btn").addEventListener("click", () => startNewVideo({ push: true }));
     $("flow-lang-ar").addEventListener("click", () => setLanguage("ar"));
     $("flow-lang-it").addEventListener("click", () => setLanguage("it"));
+    $("flow-lang-en").addEventListener("click", () => setLanguage("en"));
+    $("flow-theme-btn").addEventListener("click", () => toggleTheme());
     $("flow-survey-back").addEventListener("click", () => gotoStep(S.step - 1));
     $("flow-survey-next").addEventListener("click", () => gotoStep(S.step + 1));
     $("flow-yt-paste").addEventListener("click", ytPaste);
@@ -5888,16 +6705,12 @@
       await syncWebWorkspaceState();
     }
     await loadPreferencesFromDisk();
+    applyTheme(S.theme, { persist: false });
     applyStaticLabels();
-    if (web) {
-      const auth = await checkWebAuthStatus();
-      if (!auth.authenticated) {
-        showWebPinModal();
-      }
-    }
     // Probe browser WebCodecs capability in parallel with deterministic state restore
     detectBrowserRenderCapability();
     await restoreFromUrlOrSession();
+    renderWebReconnectBar();
     S.booted = true;
     saveNavState({ push: false });
   }

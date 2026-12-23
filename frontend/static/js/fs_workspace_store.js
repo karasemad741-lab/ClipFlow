@@ -46,6 +46,7 @@
   const FALLBACK_NOTICES = {
     ar: "متصفحك الحالي لا يدعم الحفظ المباشر داخل مجلد على جهازك. للحصول على أفضل تجربة وحفظ تلقائي، يُنصح باستخدام Chrome أو Edge على الكمبيوتر.",
     it: "Questo browser non supporta il salvataggio diretto nella tua cartella locale. Per l'esperienza migliore ti consigliamo Chrome o Edge su PC.",
+    en: "Your current browser does not support direct saving into a local folder. For the best experience we recommend Chrome or Edge on desktop.",
   };
 
   let rootHandle = null;
@@ -186,7 +187,9 @@
   }
 
   function getFallbackNotice(lang = "ar") {
-    return lang === "it" ? FALLBACK_NOTICES.it : FALLBACK_NOTICES.ar;
+    if (lang === "it") return FALLBACK_NOTICES.it;
+    if (lang === "en") return FALLBACK_NOTICES.en;
+    return FALLBACK_NOTICES.ar;
   }
 
   function getWorkspaceState(lang = "ar") {
@@ -925,16 +928,25 @@
   async function readPreferences() {
     return (await readJson("root", FILE_PREFERENCES)) || {
       language: "ar",
+      theme: "light",
       custom_presets: [],
+      default_preset_id: null,
+      channel_name: "Chiesa di San Atanasio BO",
       last_view: "home",
+      last_nav: null,
     };
   }
 
   async function writePreferences(prefs) {
+    const lang = prefs?.language === "it" || prefs?.language === "en" ? prefs.language : "ar";
     const payload = {
-      language: prefs?.language === "it" ? "it" : "ar",
-      custom_presets: Array.isArray(prefs?.custom_presets) ? prefs.custom_presets.slice(0, 20) : [],
+      language: lang,
+      theme: prefs?.theme === "dark" ? "dark" : "light",
+      custom_presets: Array.isArray(prefs?.custom_presets) ? prefs.custom_presets.slice(0, 30) : [],
+      default_preset_id: prefs?.default_preset_id ? String(prefs.default_preset_id).slice(0, 80) : null,
+      channel_name: prefs?.channel_name ? String(prefs.channel_name).trim().slice(0, 80) : "Chiesa di San Atanasio BO",
       last_view: prefs?.last_view || "home",
+      last_nav: prefs?.last_nav && typeof prefs.last_nav === "object" ? prefs.last_nav : null,
       updated_at: new Date().toISOString(),
     };
     await writeJson("root", FILE_PREFERENCES, payload);

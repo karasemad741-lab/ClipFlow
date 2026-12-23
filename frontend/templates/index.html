@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ClipFlow</title>
   <link rel="icon" href="/static/clipflow.ico" type="image/x-icon">
+  <script>
+    (function(){try{var t=localStorage.getItem("clipflow.ui.theme");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t;}catch(e){}})();
+  </script>
   <link rel="stylesheet" href="/static/css/style.css">
   <script src="/static/js/vendor/mp4box.all.min.js" defer></script>
   <script src="/static/js/vendor/mp4-muxer.js" defer></script>
@@ -37,9 +40,11 @@
       <div class="flow-topbar-end">
         <span id="flow-bg-pill" class="flow-bg-pill" hidden aria-live="polite"></span>
         <div class="flow-lang-switch" role="group" aria-label="Language">
-          <button id="flow-lang-ar" type="button" class="is-active" aria-pressed="true">العربية</button>
-          <button id="flow-lang-it" type="button" aria-pressed="false">Italiano</button>
+          <button id="flow-lang-ar" type="button" class="is-active" aria-pressed="true" title="العربية">AR</button>
+          <button id="flow-lang-it" type="button" aria-pressed="false" title="Italiano">IT</button>
+          <button id="flow-lang-en" type="button" aria-pressed="false" title="English">EN</button>
         </div>
+        <button id="flow-theme-btn" class="flow-icon-toggle" type="button" aria-label="Theme"></button>
       </div>
     </header>
 

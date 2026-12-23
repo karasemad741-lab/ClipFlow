@@ -19,6 +19,12 @@ MAX_PROMPT_CHARS = 12_000
 BLOCK_TARGET_SECONDS = 18.0
 MAX_OVERLAP_RATIO = 0.15
 YOUTUBE_TAGS_MAX_CHARS = 500
+_AR_CHAR_RE = re.compile(r"[\u0600-\u06FF]")
+_LATIN_CHAR_RE = re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ]")
+DEFAULT_AR_HASHTAGS = ["#شورتس", "#رييلز", "#مقتطفات"]
+DEFAULT_IT_HASHTAGS = ["#shorts", "#reels", "#video"]
+DEFAULT_AR_YT_TAGS = ["شورتس", "رييلز", "مقتطفات", "فيديو قصير"]
+DEFAULT_IT_YT_TAGS = ["shorts", "reels", "video breve", "italiano"]
 
 SYSTEM_SHORTS_PROMPT = (
     "Sei un editor video esperto di Reels, TikTok e YouTube Shorts. "
@@ -84,6 +90,38 @@ def normalize_hashtags(raw_hashtags: Any) -> list[str]:
     return result
 
 
+def ensure_bilingual_tags(
+    hashtags: list[str],
+    youtube_tags_str: str,
+    *,
+    max_chars: int = YOUTUBE_TAGS_MAX_CHARS,
+) -> tuple[list[str], str]:
+    """Ensure both Arabic and Italian tags appear in hashtags and youtube_tags (<= 500 chars)."""
+    ht = list(hashtags)
+    has_ar_ht = any(_AR_CHAR_RE.search(h) for h in ht)
+    has_it_ht = any(_LATIN_CHAR_RE.search(h) for h in ht)
+    if not has_ar_ht:
+        ht = normalize_hashtags(ht + DEFAULT_AR_HASHTAGS)
+    if not has_it_ht:
+        ht = normalize_hashtags(ht + DEFAULT_IT_HASHTAGS)
+
+    yt_items = [p.strip() for p in youtube_tags_str.split(",") if p.strip()]
+    ar_items = [t for t in yt_items if _AR_CHAR_RE.search(t)]
+    it_items = [t for t in yt_items if _LATIN_CHAR_RE.search(t) and not _AR_CHAR_RE.search(t)]
+    if not ar_items:
+        ar_items = list(DEFAULT_AR_YT_TAGS)
+    if not it_items:
+        it_items = list(DEFAULT_IT_YT_TAGS)
+
+    # Interleave Arabic and Italian tags so both languages survive cleanly within the 500-char YouTube cap
+    interleaved: list[str] = []
+    max_len = max(len(ar_items), len(it_items))
+    for i in range(max_len):
+        if i < len(ar_items):
+            interleaved.append(ar_items[i])
+        if i < len(it_items):
+            interleaved.append(it_items[i])
+    return ht, normalize_youtube_tags(interleaved, max_chars=max_chars)
 def compute_overlap_ratio(start_a: float, end_a: float, start_b: float, end_b: float) -> float:
     overlap = max(0.0, min(end_a, end_b) - max(start_a, start_b))
     if overlap <= 0.0:
@@ -326,13 +364,13 @@ def handle_find_short(
         f"INTERVALLI GIÀ USATI (VIETATO sovrapporsi):\n{forbidden_block}\n\n"
         f"BLOCCHI LIBERI (indici originali seg start..end):\n"
         + "\n".join(compact_blocks)
-        + "\n\nRestituisci ESCLUSIVAMENTE questo JSON:\n"
+        + "\n\nRestituisci ESCLUSIVAMENTE questo JSON (genera sempre hashtags e youtube_tags bilingui con tag sia in Arabo sia in Italiano insieme, bilanciati tra le due lingue, max 500 caratteri totali per youtube_tags):\n"
         '{"start_segment_index": 0, "end_segment_index": 3, '
         '"title_hook": "Titolo breve max 70 caratteri", '
         '"social_title": "Titolo per Reels/YouTube", '
         '"social_description": "Descrizione breve in italiano", '
-        '"hashtags": ["#shorts", "#reels"], '
-        '"youtube_tags": "tag uno, tag due, tag tre", '
+        '"hashtags": ["#شورتس", "#رييلز", "#shorts", "#reels"], '
+        '"youtube_tags": "شورتس, مقتطفات, shorts, reels, tag italiano", '
         '"reason": "Breve motivazione"}'
     )[:MAX_PROMPT_CHARS]
 
@@ -394,10 +432,11 @@ def handle_find_short(
         str(parsed_meta.get("social_description") or "").strip()[:2000]
         or excerpt_joined[:400]
     )
-    hashtags = normalize_hashtags(parsed_meta.get("hashtags")) or ["#shorts", "#reels", "#clipflow"]
-    youtube_tags = normalize_youtube_tags(
-        parsed_meta.get("youtube_tags") or [h.lstrip("#") for h in hashtags]
+    raw_hashtags = normalize_hashtags(parsed_meta.get("hashtags")) or (DEFAULT_AR_HASHTAGS + DEFAULT_IT_HASHTAGS)
+    raw_yt_tags = normalize_youtube_tags(
+        parsed_meta.get("youtube_tags") or [h.lstrip("#") for h in raw_hashtags]
     )
+    hashtags, youtube_tags = ensure_bilingual_tags(raw_hashtags, raw_yt_tags)
     reason = (
         str(parsed_meta.get("reason") or "").strip()[:500]
         or f"Estratto coerente di {round(duration_sec)}s senza sovrapposizioni."

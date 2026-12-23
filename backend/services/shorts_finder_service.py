@@ -33,6 +33,12 @@ MAX_PROMPT_CHARS = 12_000
 BLOCK_TARGET_SECONDS = 18.0
 MAX_OVERLAP_RATIO = 0.15
 YOUTUBE_TAGS_MAX_CHARS = 500
+_AR_CHAR_RE = re.compile(r"[\u0600-\u06FF]")
+_LATIN_CHAR_RE = re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ]")
+DEFAULT_AR_HASHTAGS = ["#شورتس", "#رييلز", "#مقتطفات"]
+DEFAULT_IT_HASHTAGS = ["#shorts", "#reels", "#video"]
+DEFAULT_AR_YT_TAGS = ["شورتس", "رييلز", "مقتطفات", "فيديو قصير"]
+DEFAULT_IT_YT_TAGS = ["shorts", "reels", "video breve", "italiano"]
 ACTIVE_SHORT_JOB_STATES = {"queued", "loading", "analyzing", "validating"}
 LOGGER = logging.getLogger(__name__)
 
@@ -783,13 +789,13 @@ class ShortsFinderService:
             f"INTERVALLI GIÀ USATI (VIETATO sovrapporsi):\n{forbidden_block}\n\n"
             f"BLOCCHI LIBERI (indici originali seg start..end):\n"
             + "\n".join(compact_blocks)
-            + "\n\nRestituisci ESCLUSIVAMENTE questo JSON:\n"
+            + "\n\nRestituisci ESCLUSIVAMENTE questo JSON (genera sempre hashtags e youtube_tags bilingui con tag sia in Arabo sia in Italiano insieme, bilanciati tra le due lingue, max 500 caratteri totali per youtube_tags):\n"
             '{"start_segment_index": 0, "end_segment_index": 3, '
             '"title_hook": "Titolo breve max 70 caratteri", '
             '"social_title": "Titolo per Reels/YouTube", '
             '"social_description": "Descrizione breve in italiano", '
-            '"hashtags": ["#shorts", "#reels"], '
-            '"youtube_tags": "tag uno, tag due, tag tre", '
+            '"hashtags": ["#شورتس", "#رييلز", "#shorts", "#reels"], '
+            '"youtube_tags": "شورتس, مقتطفات, shorts, reels, tag italiano", '
             '"reason": "Breve motivazione"}'
         )[:MAX_PROMPT_CHARS]
 
@@ -865,10 +871,24 @@ class ShortsFinderService:
             str(parsed_meta.get("social_description") or "").strip()[:2000]
             or excerpt_joined[:400]
         )
-        hashtags = normalize_hashtags(parsed_meta.get("hashtags")) or ["#shorts", "#reels", "#clipflow"]
-        youtube_tags = normalize_youtube_tags(
+        hashtags = normalize_hashtags(parsed_meta.get("hashtags")) or (DEFAULT_AR_HASHTAGS + DEFAULT_IT_HASHTAGS)
+        if not any(_AR_CHAR_RE.search(h) for h in hashtags):
+            hashtags = normalize_hashtags(hashtags + DEFAULT_AR_HASHTAGS)
+        if not any(_LATIN_CHAR_RE.search(h) for h in hashtags):
+            hashtags = normalize_hashtags(hashtags + DEFAULT_IT_HASHTAGS)
+        raw_yt = normalize_youtube_tags(
             parsed_meta.get("youtube_tags") or [h.lstrip("#") for h in hashtags]
         )
+        yt_parts = [p.strip() for p in raw_yt.split(",") if p.strip()]
+        ar_parts = [t for t in yt_parts if _AR_CHAR_RE.search(t)] or list(DEFAULT_AR_YT_TAGS)
+        it_parts = [t for t in yt_parts if _LATIN_CHAR_RE.search(t) and not _AR_CHAR_RE.search(t)] or list(DEFAULT_IT_YT_TAGS)
+        bilingual_yt: list[str] = []
+        for i in range(max(len(ar_parts), len(it_parts))):
+            if i < len(ar_parts):
+                bilingual_yt.append(ar_parts[i])
+            if i < len(it_parts):
+                bilingual_yt.append(it_parts[i])
+        youtube_tags = normalize_youtube_tags(bilingual_yt)
         reason = (
             str(parsed_meta.get("reason") or "").strip()[:500]
             or f"Estratto coerente di {round(duration_sec)}s senza sovrapposizioni."

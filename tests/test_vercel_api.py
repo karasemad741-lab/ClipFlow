@@ -118,8 +118,6 @@ def _invoke_base_handler(
 class VercelAuthAndRuntimeTests(unittest.TestCase):
     def setUp(self) -> None:
         self.env = {
-            "CLIPFLOW_PIN": "4829",
-            "SESSION_SECRET": "test-super-secret-key-for-hmac-256",
             "GROQ_API_KEY": "gsk_test_fake_key",
             "OPENROUTER_API_KEY": "sk-or-test-fake-key",
         }
@@ -134,115 +132,108 @@ class VercelAuthAndRuntimeTests(unittest.TestCase):
                 "youtube": False,
                 "server_render": False,
                 "open_folder": False,
-                "pin_auth": True,
+                "pin_auth": False,
             },
         )
         self.assertEqual(headers.get("Cache-Control"), "no-store")
 
-    def test_auth_login_cookie_verification_expiry_and_logout(self) -> None:
-        with mock.patch.dict(os.environ, self.env, clear=True):
-            # Unauthenticated GET
+    def test_direct_access_without_pin_or_cookie(self) -> None:
+        with mock.patch.dict(os.environ, {}, clear=True):
+            # GET /api/auth -> authenticated=True, pin_required=False without any cookie or PIN env
             st, payload, _ = auth_endpoint.handle_auth_get({})
             self.assertEqual(st, 200)
-            self.assertFalse(payload["authenticated"])
-
-            # Wrong PIN -> 401
-            st, payload, extra = auth_endpoint.handle_auth_post(json.dumps({"pin": "0000"}).encode("utf-8"))
-            self.assertEqual(st, 401)
-            self.assertFalse(payload["authenticated"])
-            self.assertEqual(extra, [])
-
-            # Valid PIN -> 200 + Secure HttpOnly HMAC cookie
-            now_ts = 1_700_000_000
-            st, payload, extra = auth_endpoint.handle_auth_post(
-                json.dumps({"pin": "4829"}).encode("utf-8"),
-                now=now_ts,
-            )
-            self.assertEqual(st, 200)
             self.assertTrue(payload["authenticated"])
-            cookie_hdr = dict(extra)["Set-Cookie"]
-            self.assertIn("clipflow_session=v1.", cookie_hdr)
-            self.assertIn("HttpOnly", cookie_hdr)
-            self.assertIn("Secure", cookie_hdr)
-            self.assertIn("SameSite=Lax", cookie_hdr)
-            self.assertIn("Path=/", cookie_hdr)
+            self.assertFalse(payload["pin_required"])
 
-            cookie_pair = cookie_hdr.split(";", 1)[0]
+            # POST /api/auth -> authenticated=True, pin_required=False
+            st2, payload2, _ = auth_endpoint.handle_auth_post(b"{}")
+            self.assertEqual(st2, 200)
+            self.assertTrue(payload2["authenticated"])
+            self.assertFalse(payload2["pin_required"])
 
-            # Valid session check right after login
-            st, payload, _ = auth_endpoint.handle_auth_get({"Cookie": cookie_pair}, now=now_ts + 60)
-            self.assertEqual(st, 200)
-            self.assertTrue(payload["authenticated"])
-
-            # Tampered signature rejected
-            tampered = cookie_pair[:-4] + ("0000" if not cookie_pair.endswith("0000") else "ffff")
-            ok, auth_st, _ = vercel_auth.require_auth({"Cookie": tampered}, now=now_ts + 60)
-            self.assertFalse(ok)
-            self.assertEqual(auth_st, 401)
-
-            # Expired token (after 7 days) rejected
-            ok, auth_st, _ = vercel_auth.require_auth(
-                {"Cookie": cookie_pair},
-                now=now_ts + vercel_auth.SESSION_TTL_SECONDS + 10,
-            )
-            self.assertFalse(ok)
-            self.assertEqual(auth_st, 401)
-
-            # Logout clears cookie
-            st, payload, extra = auth_endpoint.handle_auth_post(
-                json.dumps({"action": "logout"}).encode("utf-8")
-            )
-            self.assertEqual(st, 200)
-            self.assertFalse(payload["authenticated"])
-            logout_cookie = dict(extra)["Set-Cookie"]
-            self.assertIn("Max-Age=0", logout_cookie)
-            self.assertIn("HttpOnly", logout_cookie)
-
-    def test_auth_rejects_missing_server_config(self) -> None:
-        with mock.patch.dict(os.environ, {}, clear=True):
-            st, payload, _ = auth_endpoint.handle_auth_post(json.dumps({"pin": "1234"}).encode("utf-8"))
-            self.assertEqual(st, 503)
-            self.assertFalse(payload["authenticated"])
+            # require_auth allows direct same-origin / test requests without cookie
             ok, auth_st, _ = vercel_auth.require_auth({})
-            self.assertFalse(ok)
-            self.assertEqual(auth_st, 401)
+            self.assertTrue(ok)
+            self.assertEqual(auth_st, 200)
 
-    def test_allow_insecure_cookie_only_when_explicitly_enabled(self) -> None:
-        env = {**self.env, "CLIPFLOW_ALLOW_INSECURE_COOKIE": "1"}
-        with mock.patch.dict(os.environ, env, clear=True):
-            st, hdrs, payload = _invoke_base_handler(
-                auth_endpoint.handler,
-                "POST",
-                body=json.dumps({"pin": "4829"}).encode("utf-8"),
-            )
-            self.assertEqual(st, 200)
-            self.assertTrue(payload["authenticated"])
-            self.assertIn("HttpOnly", hdrs["Set-Cookie"])
-            self.assertNotIn("Secure", hdrs["Set-Cookie"])
+    def test_same_origin_guard_allows_matching_and_blocks_cross_origin(self) -> None:
+        # Matching Origin and Host -> allowed
+        ok, st, _ = vercel_auth.require_auth(
+            {"Host": "clipflow.vercel.app", "Origin": "https://clipflow.vercel.app"}
+        )
+        self.assertTrue(ok)
+        self.assertEqual(st, 200)
+
+        # Matching Origin and X-Forwarded-Host -> allowed
+        ok, st, _ = vercel_auth.require_auth(
+            {"X-Forwarded-Host": "clipflow.vercel.app", "Origin": "https://clipflow.vercel.app"}
+        )
+        self.assertTrue(ok)
+        self.assertEqual(st, 200)
+
+        # Localhost <-> 127.0.0.1 equivalence -> allowed
+        ok, st, _ = vercel_auth.require_auth(
+            {"Host": "localhost:8000", "Origin": "http://127.0.0.1:8000"}
+        )
+        self.assertTrue(ok)
+        self.assertEqual(st, 200)
+
+        # Cross-origin Origin -> 403
+        ok, st, payload = vercel_auth.require_auth(
+            {"Host": "clipflow.vercel.app", "Origin": "https://evil.example.com"}
+        )
+        self.assertFalse(ok)
+        self.assertEqual(st, 403)
+        self.assertIn("cross-origin", payload["detail"].lower())
+
+        # Origin: null -> 403
+        ok, st, _ = vercel_auth.require_auth(
+            {"Host": "clipflow.vercel.app", "Origin": "null"}
+        )
+        self.assertFalse(ok)
+        self.assertEqual(st, 403)
+
+        # Cross-origin Referer -> 403
+        ok, st, _ = vercel_auth.require_auth(
+            {"Host": "clipflow.vercel.app", "Referer": "https://evil.example.com/page"}
+        )
+        self.assertFalse(ok)
+        self.assertEqual(st, 403)
+
+        # HTTP handler rejects cross-origin on /api/auth
+        st_http, _, _ = _invoke_base_handler(
+            auth_endpoint.handler,
+            "GET",
+            headers={"Host": "clipflow.vercel.app", "Origin": "https://evil.example.com"},
+        )
+        self.assertEqual(st_http, 403)
 
 
 class VercelTranscribeChunkTests(unittest.TestCase):
     def setUp(self) -> None:
         self.env = {
-            "CLIPFLOW_PIN": "4829",
-            "SESSION_SECRET": "test-super-secret-key-for-hmac-256",
             "GROQ_API_KEY": "gsk_test_fake_key",
         }
         self.now = int(time.time())
-        token = vercel_auth.create_session_token(self.env["SESSION_SECRET"], now=self.now)
-        self.auth_cookie = f"{vercel_auth.COOKIE_NAME}={token}"
+        self.same_origin_headers = {
+            "Host": "clipflow.vercel.app",
+            "Origin": "https://clipflow.vercel.app",
+        }
 
-    def test_requires_auth_returns_401(self) -> None:
+    def test_blocks_cross_origin_with_403(self) -> None:
         with mock.patch.dict(os.environ, self.env, clear=True):
-            st, payload, _ = transcribe_endpoint.handle_transcribe_chunk({}, b"")
-            self.assertEqual(st, 401)
-            self.assertFalse(payload["authenticated"])
+            st, payload, _ = transcribe_endpoint.handle_transcribe_chunk(
+                {"Host": "clipflow.vercel.app", "Origin": "https://attacker.example"},
+                b"",
+            )
+            self.assertEqual(st, 403)
+            self.assertIn("cross-origin", payload["detail"].lower())
 
     def test_rejects_payload_over_4_2_mb_with_413(self) -> None:
         with mock.patch.dict(os.environ, self.env, clear=True):
             st, _, _ = transcribe_endpoint.handle_transcribe_chunk(
                 {
-                    "Cookie": self.auth_cookie,
+                    **self.same_origin_headers,
                     "Content-Length": str(transcribe_endpoint.MAX_CHUNK_UPLOAD_BYTES + 1),
                     "Content-Type": "multipart/form-data; boundary=abc",
                 },
@@ -255,7 +246,7 @@ class VercelTranscribeChunkTests(unittest.TestCase):
             oversized = b"x" * (transcribe_endpoint.MAX_CHUNK_UPLOAD_BYTES + 10)
             st2, _, _ = transcribe_endpoint.handle_transcribe_chunk(
                 {
-                    "Cookie": self.auth_cookie,
+                    **self.same_origin_headers,
                     "Content-Type": "multipart/form-data; boundary=abc",
                 },
                 oversized,
@@ -294,7 +285,7 @@ class VercelTranscribeChunkTests(unittest.TestCase):
         )
         with mock.patch.dict(os.environ, self.env, clear=True):
             st, payload, _ = transcribe_endpoint.handle_transcribe_chunk(
-                {"Cookie": self.auth_cookie, "Content-Type": ctype},
+                {**self.same_origin_headers, "Content-Type": ctype},
                 body,
                 request_sender=fake_sender,
                 now=self.now,
@@ -323,7 +314,7 @@ class VercelTranscribeChunkTests(unittest.TestCase):
         )
         with mock.patch.dict(os.environ, self.env, clear=True):
             st, payload, extra = transcribe_endpoint.handle_transcribe_chunk(
-                {"Cookie": self.auth_cookie, "Content-Type": ctype},
+                {**self.same_origin_headers, "Content-Type": ctype},
                 body,
                 request_sender=fake_429,
                 now=self.now,
@@ -336,26 +327,29 @@ class VercelTranscribeChunkTests(unittest.TestCase):
 class VercelTranslateBatchTests(unittest.TestCase):
     def setUp(self) -> None:
         self.env = {
-            "CLIPFLOW_PIN": "4829",
-            "SESSION_SECRET": "test-super-secret-key-for-hmac-256",
             "GROQ_API_KEY": "gsk_test_fake_key",
             "OPENROUTER_API_KEY": "sk-or-test-fake-key",
             "LLM_TRANSLATION_CHAIN": "groq:openai/gpt-oss-120b,openrouter:openrouter/free",
         }
         self.now = int(time.time())
-        token = vercel_auth.create_session_token(self.env["SESSION_SECRET"], now=self.now)
-        self.auth_cookie = f"{vercel_auth.COOKIE_NAME}={token}"
+        self.same_origin_headers = {
+            "Host": "clipflow.vercel.app",
+            "Origin": "https://clipflow.vercel.app",
+        }
 
-    def test_requires_auth_returns_401(self) -> None:
+    def test_blocks_cross_origin_with_403(self) -> None:
         with mock.patch.dict(os.environ, self.env, clear=True):
-            st, _, _ = translate_endpoint.handle_translate_batch({}, b"{}")
-            self.assertEqual(st, 401)
+            st, _, _ = translate_endpoint.handle_translate_batch(
+                {"Host": "clipflow.vercel.app", "Origin": "https://evil.example"},
+                b"{}",
+            )
+            self.assertEqual(st, 403)
 
     def test_rejects_more_than_25_segments(self) -> None:
         segs = [{"id": f"seg-{i}", "text": "أهلاً"} for i in range(26)]
         with mock.patch.dict(os.environ, self.env, clear=True):
             st, payload, _ = translate_endpoint.handle_translate_batch(
-                {"Cookie": self.auth_cookie},
+                self.same_origin_headers,
                 json.dumps({"segments": segs}).encode("utf-8"),
                 now=self.now,
             )
@@ -388,7 +382,7 @@ class VercelTranslateBatchTests(unittest.TestCase):
 
         with mock.patch.dict(os.environ, self.env, clear=True):
             st, payload, _ = translate_endpoint.handle_translate_batch(
-                {"Cookie": self.auth_cookie},
+                self.same_origin_headers,
                 json.dumps({"segments": [{"id": "seg-1", "text": "اهلا بيكم النهارده"}]}).encode("utf-8"),
                 request_sender=fake_sender,
                 now=self.now,
@@ -404,6 +398,47 @@ class VercelTranslateBatchTests(unittest.TestCase):
         self.assertEqual(payload["segments"][0]["it"], "Ciao a tutti oggi")
         self.assertEqual(payload["segments"][0]["ar"], "أهلاً بيكم النهاردة")
 
+    def test_metadata_mode_guarantees_bilingual_arabic_and_italian_tags_within_500_chars(self) -> None:
+        def fake_sender(req: Any, timeout: float = 0) -> _FakeHTTPResponse:
+            # Simulate LLM returning only Italian tags -> validator must still ensure bilingual AR + IT tags
+            reply = {
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "title": "Riflessione spirituale di oggi",
+                                    "description": "Un messaggio breve e profondo per tutti.",
+                                    "tags": ["riflessione", "fede", "parola di vita", "shorts"],
+                                },
+                                ensure_ascii=False,
+                            )
+                        }
+                    }
+                ]
+            }
+            return _FakeHTTPResponse(json.dumps(reply).encode("utf-8"))
+
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            st, payload, _ = translate_endpoint.handle_translate_batch(
+                self.same_origin_headers,
+                json.dumps(
+                    {
+                        "mode": "metadata",
+                        "segments": [{"id": "seg-1", "it": "Oggi parliamo di speranza", "ar": "النهاردة بنتكلم عن الرجاء"}],
+                    }
+                ).encode("utf-8"),
+                request_sender=fake_sender,
+                now=self.now,
+            )
+
+        self.assertEqual(st, 200)
+        tags = payload["metadata"]["tags"]
+        joined = ", ".join(tags)
+        self.assertLessEqual(len(joined), 500)
+        self.assertTrue(any(any("\u0600" <= ch <= "\u06FF" for ch in t) for t in tags), f"Expected Arabic tag in {tags}")
+        self.assertTrue(any(any("a" <= ch.lower() <= "z" for ch in t) for t in tags), f"Expected Italian tag in {tags}")
+
     def test_falls_back_on_429_and_propagates_429_when_all_exhausted(self) -> None:
         calls: list[str] = []
 
@@ -416,7 +451,7 @@ class VercelTranslateBatchTests(unittest.TestCase):
 
         with mock.patch.dict(os.environ, self.env, clear=True):
             st, payload, _ = translate_endpoint.handle_translate_batch(
-                {"Cookie": self.auth_cookie},
+                self.same_origin_headers,
                 json.dumps({"mode": "sync_ar", "italian_text": "Come stai amico?"}).encode("utf-8"),
                 request_sender=fake_fallback,
                 now=self.now,
@@ -432,7 +467,7 @@ class VercelTranslateBatchTests(unittest.TestCase):
 
         with mock.patch.dict(os.environ, self.env, clear=True):
             st2, payload2, extra2 = translate_endpoint.handle_translate_batch(
-                {"Cookie": self.auth_cookie},
+                self.same_origin_headers,
                 json.dumps({"segments": [{"id": "seg-1", "text": "أهلاً"}]}).encode("utf-8"),
                 request_sender=fake_all_429,
                 now=self.now,
@@ -445,25 +480,28 @@ class VercelTranslateBatchTests(unittest.TestCase):
 class VercelFindShortTests(unittest.TestCase):
     def setUp(self) -> None:
         self.env = {
-            "CLIPFLOW_PIN": "4829",
-            "SESSION_SECRET": "test-super-secret-key-for-hmac-256",
             "GROQ_API_KEY": "gsk_test_fake_key",
             "LLM_TRANSLATION_CHAIN": "groq:openai/gpt-oss-120b",
         }
         self.now = int(time.time())
-        token = vercel_auth.create_session_token(self.env["SESSION_SECRET"], now=self.now)
-        self.auth_cookie = f"{vercel_auth.COOKIE_NAME}={token}"
+        self.same_origin_headers = {
+            "Host": "clipflow.vercel.app",
+            "Origin": "https://clipflow.vercel.app",
+        }
         self.segments = [
             {"id": f"seg-{i}", "start": float(i * 15), "end": float((i + 1) * 15), "text": f"Frase interessante numero {i}"}
             for i in range(8)
         ]
 
-    def test_requires_auth_returns_401(self) -> None:
+    def test_blocks_cross_origin_with_403(self) -> None:
         with mock.patch.dict(os.environ, self.env, clear=True):
-            st, _, _ = find_short_endpoint.handle_find_short({}, b"{}")
-            self.assertEqual(st, 401)
+            st, _, _ = find_short_endpoint.handle_find_short(
+                {"Host": "clipflow.vercel.app", "Origin": "https://evil.example"},
+                b"{}",
+            )
+            self.assertEqual(st, 403)
 
-    def test_validates_short_output_and_normalizes_youtube_tags(self) -> None:
+    def test_validates_short_output_and_normalizes_bilingual_youtube_tags(self) -> None:
         sent: list[dict[str, Any]] = []
 
         def fake_sender(req: Any, timeout: float = 0) -> _FakeHTTPResponse:
@@ -484,7 +522,7 @@ class VercelFindShortTests(unittest.TestCase):
 
         with mock.patch.dict(os.environ, self.env, clear=True):
             st, payload, _ = find_short_endpoint.handle_find_short(
-                {"Cookie": self.auth_cookie},
+                self.same_origin_headers,
                 json.dumps(
                     {
                         "segments": self.segments,
@@ -505,12 +543,28 @@ class VercelFindShortTests(unittest.TestCase):
         self.assertEqual(payload["title_hook"], "Il segreto che cambia tutto")
         self.assertNotIn("#", payload["youtube_tags"])
         self.assertLessEqual(len(payload["youtube_tags"]), 500)
-        self.assertEqual(payload["hashtags"][0], "#Shorts")
+        # Bilingual Arabic + Italian guaranteed in both hashtags and youtube_tags
+        self.assertTrue(
+            any(any("\u0600" <= ch <= "\u06FF" for ch in h) for h in payload["hashtags"]),
+            f"Expected Arabic hashtag in {payload['hashtags']}",
+        )
+        self.assertTrue(
+            any(any("a" <= ch.lower() <= "z" for ch in h) for h in payload["hashtags"]),
+            f"Expected Italian hashtag in {payload['hashtags']}",
+        )
+        self.assertTrue(
+            any("\u0600" <= ch <= "\u06FF" for ch in payload["youtube_tags"]),
+            f"Expected Arabic keyword in youtube_tags: {payload['youtube_tags']}",
+        )
+        self.assertTrue(
+            any("a" <= ch.lower() <= "z" for ch in payload["youtube_tags"]),
+            f"Expected Italian keyword in youtube_tags: {payload['youtube_tags']}",
+        )
 
     def test_returns_409_when_no_free_windows_remain(self) -> None:
         with mock.patch.dict(os.environ, self.env, clear=True):
             st, _, _ = find_short_endpoint.handle_find_short(
-                {"Cookie": self.auth_cookie},
+                self.same_origin_headers,
                 json.dumps(
                     {
                         "segments": self.segments[:2],

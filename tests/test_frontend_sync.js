@@ -93,7 +93,7 @@ function testLegacyRemovalAndDomParity() {
   assert.ok(htmlIds.length >= 40, `Expected at least 40 flow-* IDs in index.html, got ${htmlIds.length}.`);
 }
 
-/* ---------- 2. Bilingual i18n Parity (AR default RTL + IT LTR) ---------- */
+/* ---------- 2. Trilingual i18n Parity (AR default RTL + IT LTR + EN LTR) ---------- */
 function testBilingualI18nParity() {
   const start = jsSource.indexOf("const I18N = {");
   const end = jsSource.indexOf("\n  function getSavedLang(", start);
@@ -101,23 +101,26 @@ function testBilingualI18nParity() {
   assert.notEqual(end, -1, "getSavedLang boundary not found.");
   const sandbox = {};
   vm.runInNewContext(`${jsSource.slice(start, end)}\nthis.I18N = I18N;`, sandbox);
-  const { ar, it } = sandbox.I18N;
+  const { ar, it, en } = sandbox.I18N;
+  assert.ok(ar && it && en, "I18N must define ar, it, and en dictionaries.");
   assert.equal(ar.dir, "rtl", "Arabic must be RTL.");
   assert.equal(it.dir, "ltr", "Italian must be LTR.");
+  assert.equal(en.dir, "ltr", "English must be LTR.");
 
   const arKeys = Object.keys(ar).sort();
-  const itKeys = Object.keys(it).sort();
-  const missingInIt = arKeys.filter((k) => !(k in it));
-  const missingInAr = itKeys.filter((k) => !(k in ar));
-  assert.deepEqual(missingInIt, [], `Keys missing in I18N.it: ${missingInIt.join(", ")}`);
-  assert.deepEqual(missingInAr, [], `Keys missing in I18N.ar: ${missingInAr.join(", ")}`);
-
-  for (const key of arKeys) {
-    assert.equal(
-      typeof ar[key],
-      typeof it[key],
-      `Type mismatch for i18n key '${key}': ar=${typeof ar[key]} vs it=${typeof it[key]}`,
-    );
+  for (const [code, dict] of [["it", it], ["en", en]]) {
+    const keys = Object.keys(dict).sort();
+    const missingInTarget = arKeys.filter((k) => !(k in dict));
+    const missingInAr = keys.filter((k) => !(k in ar));
+    assert.deepEqual(missingInTarget, [], `Keys missing in I18N.${code}: ${missingInTarget.join(", ")}`);
+    assert.deepEqual(missingInAr, [], `Keys missing in I18N.ar (present in ${code}): ${missingInAr.join(", ")}`);
+    for (const key of arKeys) {
+      assert.equal(
+        typeof ar[key],
+        typeof dict[key],
+        `Type mismatch for i18n key '${key}': ar=${typeof ar[key]} vs ${code}=${typeof dict[key]}`,
+      );
+    }
   }
   assert.doesNotMatch(jsSource, /Prepara i testi del video/u, "Step 3 must not contain manual prepare-texts button.");
 }
@@ -403,6 +406,28 @@ function testCanvasCompositorParity() {
     );
   }
 
+  // Fixed Title Font Size (title_font_size: 28..130px) scales title & wraps cleanly without overflow
+  const bigTitleCtx = createMockCanvasContext();
+  renderOverlayFrame(bigTitleCtx.ctx, 1.0, {
+    width: 1080,
+    height: 1920,
+    cues: [],
+    style: baseStyle,
+    titleOverlay: {
+      enabled: true,
+      text: "Titolo molto grande che deve andare a capo senza uscire dai bordi",
+      preset: "reels_pill",
+      duration_seconds: 5,
+      top_margin_percent: 12,
+      title_font_size: 120,
+    },
+    trimStart: null,
+    trimEnd: null,
+    videoDuration: 10,
+  });
+  const bigTitleTexts = bigTitleCtx.calls.filter((c) => c[0] === "fillText");
+  assert.ok(bigTitleTexts.length >= 2, `Expected large 120px title to wrap into >=2 lines, got ${bigTitleTexts.length}.`);
+
   // Defensive safety on transient NaN / empty inputs during rapid editing
   const nanRes = createMockCanvasContext();
   renderOverlayFrame(nanRes.ctx, 1.5, {
@@ -524,12 +549,41 @@ async function testBrowserRendererHelpers() {
   assert.equal(br.extractTrackRotation({ matrix: [-65536, 0, 0, 0, -65536, 0, 0, 0, 1073741824] }), 180);
   assert.equal(br.extractTrackRotation({ matrix: [0, -65536, 0, 65536, 0, 0, 0, 0, 1073741824] }), 270);
 
-  // Quality bitrate presets & estimated output size (MB)
-  assert.equal(br.resolveQualityBitrate("preview"), 2_500_000);
-  assert.equal(br.resolveQualityBitrate("balanced"), 4_000_000);
-  assert.equal(br.resolveQualityBitrate("high"), 6_000_000);
-  const est60 = br.estimateRenderSizeBytes(60, "balanced");
-  assert.ok(est60 > 30_000_000 && est60 < 32_000_000, `Expected ~31MB for 60s balanced, got ${est60}`);
+  // Always High Quality bitrate presets (>=16 Mbps @ 1080p30, 24-26 Mbps @ 1080p60) & High-Quality Audio (>=192 kbps)
+  assert.ok(br.resolveQualityBitrate("preview", { width: 1080, height: 1920, fps: 30 }) >= 16_000_000);
+  assert.ok(br.resolveQualityBitrate("balanced", { width: 1080, height: 1920, fps: 30 }) >= 16_000_000);
+  assert.ok(br.resolveQualityBitrate("high", { width: 1080, height: 1920, fps: 30 }) >= 16_000_000);
+  assert.ok(br.resolveQualityBitrate("high", { width: 1080, height: 1920, fps: 60 }) >= 24_000_000);
+  assert.ok(br.AUDIO_BITRATE_BPS >= 192_000, `Expected high audio bitrate >= 192 kbps, got ${br.AUDIO_BITRATE_BPS}`);
+  const est60 = br.estimateRenderSizeBytes(60, "high");
+  assert.ok(est60 >= 120_000_000, `Expected >=120MB for 60s 1080p high-quality export, got ${est60}`);
+
+  // High Profile H.264 selection with graceful Main/Baseline fallback & stereo 48kHz audio config
+  const testedVideoCodecs = [];
+  function FakeVideoEncoder() {}
+  FakeVideoEncoder.isConfigSupported = async (cfg) => {
+    testedVideoCodecs.push(cfg.codec);
+    return { supported: cfg.codec === "avc1.64002a" };
+  };
+  function FakeAudioEncoder() {}
+  FakeAudioEncoder.isConfigSupported = async (cfg) => ({ supported: cfg.bitrate === 256_000 });
+  sandbox.window.VideoEncoder = FakeVideoEncoder;
+  sandbox.window.AudioEncoder = FakeAudioEncoder;
+
+  const pickedVid = await br.pickVideoEncoderConfig(1080, 1920, 18_000_000, 30);
+  assert.ok(pickedVid && pickedVid.codec === "avc1.64002a", "pickVideoEncoderConfig must prefer H.264 High Profile.");
+  assert.equal(pickedVid.hardwareAcceleration, "prefer-hardware");
+  assert.equal(testedVideoCodecs[0], "avc1.64002a", "High Profile avc1.64002a must be tried first at 1080p@30.");
+
+  // Main/Baseline fallback when High Profile is rejected
+  FakeVideoEncoder.isConfigSupported = async (cfg) => ({ supported: cfg.codec === "avc1.4d002a" });
+  const fallbackVid = await br.pickVideoEncoderConfig(1080, 1920, 18_000_000, 30);
+  assert.ok(fallbackVid && fallbackVid.codec === "avc1.4d002a", "pickVideoEncoderConfig must fall back to Main Profile when High Profile is unsupported.");
+
+  const pickedAud = await br.pickAudioEncoderConfig(48000, 2);
+  assert.ok(pickedAud && pickedAud.bitrate >= 192_000 && pickedAud.sampleRate === 48000 && pickedAud.numberOfChannels === 2);
+  delete sandbox.window.VideoEncoder;
+  delete sandbox.window.AudioEncoder;
 
   // Local OPFS/IndexedDB Renders Store module exports & safe fallback when indexedDB is absent
   const storeSandbox = { window: {}, navigator: {} };
@@ -706,7 +760,7 @@ async function testRuntimeAdapter() {
   vm.runInNewContext(runtimeSource, sbGlobal);
   assert.equal(sbGlobal.window.ClipFlowRuntime.isWeb(), true);
   assert.equal(sbGlobal.window.ClipFlowRuntime.supportsDirectoryPicker(), true);
-  assert.equal(sbGlobal.window.ClipFlowRuntime.getFeatures().pin_auth, true);
+  assert.equal(sbGlobal.window.ClipFlowRuntime.getFeatures().pin_auth, false);
 }
 
 function createMockFileSystem(rootName = "ClipFlow_PC") {
@@ -1068,7 +1122,7 @@ async function testStreamingDemuxAndMuxTarget() {
   assert.ok(memOut.blob instanceof Blob && memOut.sizeBytes > 0);
 }
 
-/* ---------- 9. Blocco 3 Web/Vercel Studio Flow Integration Guards ---------- */
+/* ---------- 9. Blocco 3 & Post-Deploy Web/Vercel Studio Flow Guards ---------- */
 function testWebVercelStudioFlowGuards() {
   assert.doesNotMatch(
     htmlSource,
@@ -1078,7 +1132,6 @@ function testWebVercelStudioFlowGuards() {
   assert.match(jsSource, /window\.ClipFlowRuntime/u, "studio_flow.js must use window.ClipFlowRuntime.");
   assert.match(jsSource, /window\.ClipFlowFSStore/u, "studio_flow.js must use window.ClipFlowFSStore.");
   assert.match(jsSource, /window\.ClipFlowAudioExtractor/u, "studio_flow.js must use window.ClipFlowAudioExtractor.");
-  assert.match(jsSource, /\/api\/auth/u, "studio_flow.js must integrate PIN auth endpoint /api/auth.");
   assert.match(jsSource, /\/api\/transcribe-chunk/u, "studio_flow.js must upload audio chunks to /api/transcribe-chunk.");
   assert.match(jsSource, /\/api\/translate-batch/u, "studio_flow.js must call /api/translate-batch in web-vercel mode.");
   assert.match(jsSource, /\/api\/find-short/u, "studio_flow.js must call /api/find-short in web-vercel mode.");
@@ -1089,6 +1142,40 @@ function testWebVercelStudioFlowGuards() {
   assert.match(jsSource, /restoreWorkspaceHandle\(/u, "studio_flow.js must restore workspace handle on boot in web-vercel mode.");
   assert.match(jsSource, /requestWorkspacePermission\(/u, "studio_flow.js must support 1-click folder reopen via requestWorkspacePermission.");
   assert.match(jsSource, /mode-web-vercel/u, "studio_flow.js must toggle body.mode-web-vercel when in web-vercel mode.");
+
+  // Item 1: PIN modal and logout removed for direct access
+  assert.doesNotMatch(jsSource, /data-web-pin-modal/u, "PIN login modal must be removed for direct access.");
+  assert.doesNotMatch(jsSource, /"web-logout"/u, "Logout action must be removed when PIN auth is disabled.");
+  assert.doesNotMatch(jsSource, /\/api\/auth/u, "Frontend must not block entry behind /api/auth PIN checks.");
+
+  // Item 2: Exact reload restore (hash route + pendingNavRestore + compact reconnect bar)
+  assert.match(jsSource, /#\/project\//u, "Navigation must persist exact hash routes (#/project/<id>/<tab>).");
+  assert.match(jsSource, /pendingNavRestore/u, "Must remember target project/tab across 1-click folder reconnect.");
+  assert.match(jsSource, /function renderWebReconnectBar\(/u, "Must render compact 1-click reconnect bar with saved folder name.");
+
+  // Item 3: Remove تحديث العربي (sync-ar) + Fixed Title Font Size (title_font_size)
+  assert.doesNotMatch(jsSource, /data-action="sync-ar"/u, "sync-ar (تحديث العربي) button must be removed from UI.");
+  assert.doesNotMatch(jsSource, /تحديث العربي/u, "Arabic sync-ar label must be removed from UI.");
+  assert.match(jsSource, /title_overlay\.title_font_size/u, "UI must expose dedicated title_font_size slider.");
+  assert.match(jsSource, /data-action="title-size-step"/u, "UI must expose - / + steppers for title_font_size.");
+
+  // Item 5: Improved Style Templates Manager (no window.prompt for saving templates)
+  assert.match(jsSource, /data-action="tpl-save-new"/u, "Template manager must support inline Save New.");
+  assert.match(jsSource, /data-action="tpl-update"/u, "Template manager must support 1-click Update.");
+  assert.match(jsSource, /data-action="tpl-set-default"/u, "Template manager must support Set as Default star.");
+  assert.doesNotMatch(jsSource, /window\.prompt\(T\("prompt_preset"\)\)/u, "Template saving must NOT use window.prompt.");
+
+  // Item 6: Realistic YouTube Shorts & TikTok Preview Overlays (preview-only, replacing generic safe-zone boxes)
+  assert.doesNotMatch(jsSource, /data-safezone/u, "Generic safe-zone checkbox must be replaced by realistic preview overlays.");
+  assert.match(jsSource, /Chiesa di San Atanasio BO/u, "Preview overlay must default to Chiesa di San Atanasio BO.");
+  assert.match(jsSource, /youtube_shorts/u, "Preview must support YouTube Shorts overlay.");
+  assert.match(jsSource, /tiktok/u, "Preview must support TikTok overlay.");
+  assert.match(jsSource, /flow-preview-ov/u, "Preview overlays must render inside preview-only DOM container.");
+
+  // Item 7: Trilingual (AR|IT|EN) + Dark/Light Mode with anti-flash inline script
+  assert.match(htmlSource, /id="flow-lang-en"/u, "Topbar must include EN language button.");
+  assert.match(htmlSource, /id="flow-theme-btn"/u, "Topbar must include Dark/Light theme toggle button.");
+  assert.match(htmlSource, /document\.documentElement\.dataset\.theme/u, "HTML <head> must set initial theme before paint to prevent white flash.");
 }
 
 async function main() {

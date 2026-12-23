@@ -21,21 +21,35 @@
     }
   }
 
-  /* ---------- 1. Quality Bitrate Presets & Real Browser Capability Detection ---------- */
+  /* ---------- 1. Always-High-Quality Dynamic Bitrates & Real Browser Capability Detection ---------- */
   const QUALITY_VIDEO_BITRATES = {
-    preview: 2_500_000,
-    balanced: 4_000_000,
-    high: 6_000_000,
+    preview: 16_000_000,
+    balanced: 16_000_000,
+    high: 18_000_000,
   };
-  const AUDIO_BITRATE_BPS = 128_000;
+  const AUDIO_BITRATE_BPS = 192_000;
 
-  function resolveQualityBitrate(qualityPreset) {
-    return QUALITY_VIDEO_BITRATES[qualityPreset] || QUALITY_VIDEO_BITRATES.balanced;
+  function resolveQualityBitrate(qualityPreset = "high", { width = 1080, height = 1920, fps = 30 } = {}) {
+    const safeW = Math.max(320, Number(width) || 1080);
+    const safeH = Math.max(320, Number(height) || 1920);
+    const safeFps = Math.max(15, Number(fps) || 30);
+    const pixelRatio = Math.max(1.0, (safeW * safeH) / (1920 * 1080));
+
+    // Always High Quality: >= 16 Mbps for 1080p@30fps, 24 Mbps for 1080p@60fps (22-26 Mbps)
+    let baseBps;
+    if (safeFps >= 50) {
+      baseBps = qualityPreset === "high" ? 26_000_000 : 24_000_000;
+    } else if (safeFps >= 40) {
+      baseBps = 20_000_000;
+    } else {
+      baseBps = QUALITY_VIDEO_BITRATES[qualityPreset] || QUALITY_VIDEO_BITRATES.balanced;
+    }
+    return Math.round(baseBps * pixelRatio);
   }
 
-  function estimateRenderSizeBytes(durationSeconds, qualityPreset = "balanced") {
+  function estimateRenderSizeBytes(durationSeconds, qualityPreset = "high", videoMeta = {}) {
     const dur = Math.max(0.5, Number(durationSeconds) || 0);
-    const totalBps = resolveQualityBitrate(qualityPreset) + AUDIO_BITRATE_BPS;
+    const totalBps = resolveQualityBitrate(qualityPreset, videoMeta) + AUDIO_BITRATE_BPS;
     return Math.round((dur * totalBps) / 8);
   }
 
@@ -43,7 +57,10 @@
 
   async function pickVideoEncoderConfig(width, height, bitrate, fps) {
     if (typeof window.VideoEncoder !== "function") return null;
-    const codecs = ["avc1.4d002a", "avc1.640028", "avc1.4d0028", "avc1.42001f"];
+    // Prefer H.264 High Profile (Level 5.0 for >=50fps/high-res, Level 4.2 for 1080p@30) with Main/Baseline fallback
+    const codecs = fps >= 50 || (width * height) > (1920 * 1080)
+      ? ["avc1.640032", "avc1.64002a", "avc1.640028", "avc1.4d002a", "avc1.4d0028", "avc1.42001f"]
+      : ["avc1.64002a", "avc1.640032", "avc1.640028", "avc1.4d002a", "avc1.4d0028", "avc1.42001f"];
     const accelModes = ["prefer-hardware", "no-preference"];
     for (const hardwareAcceleration of accelModes) {
       for (const codec of codecs) {
@@ -68,17 +85,20 @@
   async function pickAudioEncoderConfig(sampleRate = 48000, numberOfChannels = 2) {
     if (typeof window.AudioEncoder !== "function") return null;
     const rates = [sampleRate, 48000, 44100];
+    const bitrates = [256_000, 192_000, 128_000];
     for (const sr of [...new Set(rates)]) {
-      const cfg = {
-        codec: "mp4a.40.2",
-        sampleRate: sr,
-        numberOfChannels,
-        bitrate: 128_000,
-      };
-      try {
-        const res = await window.AudioEncoder.isConfigSupported(cfg);
-        if (res && res.supported) return cfg;
-      } catch { /* try next sample rate */ }
+      for (const bitrate of bitrates) {
+        const cfg = {
+          codec: "mp4a.40.2",
+          sampleRate: sr,
+          numberOfChannels,
+          bitrate,
+        };
+        try {
+          const res = await window.AudioEncoder.isConfigSupported(cfg);
+          if (res && res.supported) return cfg;
+        } catch { /* try next bitrate / sample rate */ }
+      }
     }
     return null;
   }
@@ -99,7 +119,7 @@
       cachedCapability = { supported: false, reason: "WebCodecs API non supportata da questo browser." };
       return cachedCapability;
     }
-    const videoCfg = await pickVideoEncoderConfig(1080, 1920, 5_000_000, 30);
+    const videoCfg = await pickVideoEncoderConfig(1080, 1920, 16_000_000, 30);
     if (!videoCfg) {
       cachedCapability = { supported: false, reason: "Encoder H.264 WebCodecs non disponibile." };
       return cachedCapability;
@@ -649,11 +669,10 @@
     const cropPosition = options.cropPosition || "center";
     const cropOffsetPercent = options.cropOffsetPercent ?? null;
     const backgroundFillMode = options.backgroundFillMode === "black" ? "black" : "blur";
-    const quality = options.qualityPreset || "balanced";
-    const isPreview = quality === "preview";
-    const outW = aspectRatio === "16:9" ? (isPreview ? 1280 : 1920) : (isPreview ? 720 : 1080);
-    const outH = aspectRatio === "16:9" ? (isPreview ? 720 : 1080) : (isPreview ? 1280 : 1920);
-    const bitrate = resolveQualityBitrate(quality);
+    const quality = options.qualityPreset || "high";
+    // Always export full resolution (no downscaling) in High Quality
+    const outW = aspectRatio === "16:9" ? 1920 : 1080;
+    const outH = aspectRatio === "16:9" ? 1080 : 1920;
 
     // 1 & 2. Demux MP4 video track (chunked file.slice for File/Blob to keep RAM flat; URL fallback)
     emit(2, "loading");
@@ -689,6 +708,7 @@
     const clipEnd = options.trimEnd != null ? Math.min(totalDur, Number(options.trimEnd)) : totalDur;
     const clipDuration = Math.max(0.25, clipEnd - clipStart);
     const fps = Math.max(15, Math.min(60, Math.round((track.nb_samples || 30) / Math.max(0.1, totalDur)) || 30));
+    const bitrate = resolveQualityBitrate(quality, { width: outW, height: outH, fps });
 
     const decoderConfig = {
       codec: track.codec,
@@ -841,6 +861,8 @@
 
     const canvas = createRenderCanvas(outW, outH);
     const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
     const blackProbe = createBlackProbe();
     const stagingHolder = { canvas: null, ctx: null, buf: null };
     const cues = window.ClipFlowCompositor.buildCanvasCues(options.segments || [], options.styleOptions || {});
@@ -1078,8 +1100,11 @@
     DEFAULT_DEMUX_CHUNK_BYTES,
     DEFAULT_MUX_CHUNK_BYTES,
     QUALITY_VIDEO_BITRATES,
+    AUDIO_BITRATE_BPS,
     resolveQualityBitrate,
     estimateRenderSizeBytes,
+    pickVideoEncoderConfig,
+    pickAudioEncoderConfig,
     canRenderInBrowser,
     extractTrackRotation,
     demuxMp4FileInChunks,
