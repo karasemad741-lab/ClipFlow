@@ -779,6 +779,24 @@
     return items;
   }
 
+  async function deleteRender(projectId, filename) {
+    const safeName = sanitizeFileName(filename || "", ".mp4");
+    if (!safeName || !supportsDirectoryPicker() || workspaceStatus !== "ready") return false;
+    const projectDir = await resolveProjectDir(projectId);
+    try {
+      const rendersDir = await projectDir.getDirectoryHandle(SUB_RENDERS, { create: false });
+      await rendersDir.removeEntry(safeName);
+    } catch {
+      return false;
+    }
+    try {
+      const manifestName = `${safeName.replace(/\.mp4$/i, "")}.json`;
+      const mDir = await resolveDirPath(projectDir, [SUB_META, META_RENDER_MANIFESTS], { create: false });
+      await mDir.removeEntry(manifestName);
+    } catch { /* optional manifest */ }
+    return true;
+  }
+
   /* ---------- 8. Readable Text Exports ('3 - Testi/'), Music, Fonts, Audio & Prefs ---------- */
   async function writeTextExports(projectId, baseName, txtContent, srtContent) {
     const safeBase = sanitizeFolderName(baseName || "Testi", "Testi").replace(/\s+/g, "_");
@@ -817,7 +835,15 @@
   }
 
   async function listMusic() {
-    if (!supportsDirectoryPicker() || workspaceStatus !== "ready") return [];
+    if (!supportsDirectoryPicker() || workspaceStatus !== "ready") {
+      const out = [];
+      for (const [k, f] of sessionFiles.entries()) {
+        if (!k.startsWith("music:") || !f) continue;
+        const name = k.slice("music:".length);
+        out.push({ id: name, filename: name, original_name: f.name || name, size_bytes: f.size || 0, file: f });
+      }
+      return out;
+    }
     const root = requireReadyRoot();
     const musicDir = await root.getDirectoryHandle(DIR_MUSIC, { create: true });
     const out = [];
@@ -846,7 +872,15 @@
   }
 
   async function listFonts() {
-    if (!supportsDirectoryPicker() || workspaceStatus !== "ready") return [];
+    if (!supportsDirectoryPicker() || workspaceStatus !== "ready") {
+      const out = [];
+      for (const [k, f] of sessionFiles.entries()) {
+        if (!k.startsWith("font:") || !f) continue;
+        const name = k.slice("font:".length);
+        out.push({ filename: name, file: f });
+      }
+      return out;
+    }
     const root = requireReadyRoot();
     const fontsDir = await root.getDirectoryHandle(DIR_FONTS, { create: true });
     const out = [];
@@ -956,6 +990,7 @@
     writeJson,
     listProjects,
     listRenders,
+    deleteRender,
     deleteProject,
     saveMusic,
     listMusic,

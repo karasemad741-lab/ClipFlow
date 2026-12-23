@@ -40,6 +40,13 @@
   const Compositor = () => window.ClipFlowCompositor;
   const BrowserRenderer = () => window.ClipFlowBrowserRenderer;
   const LocalRenders = () => window.ClipFlowLocalRenders;
+  const Runtime = () => window.ClipFlowRuntime;
+  const FSStore = () => window.ClipFlowFSStore;
+  const AudioExtractor = () => window.ClipFlowAudioExtractor;
+  const isWebMode = () => Boolean(Runtime() && typeof Runtime().isWeb === "function" && Runtime().isWeb());
+  const runtimeFeatures = () => (Runtime() && typeof Runtime().getFeatures === "function"
+    ? Runtime().getFeatures()
+    : { youtube: true, server_render: true, open_folder: true, pin_auth: false });
 
   /* =====================================================================
      1. Bilingual i18n Dictionary (Arabic RTL default + Italian LTR)
@@ -372,6 +379,34 @@
       sec_short: "ث",
       min_short: "د",
       hr_short: "س",
+
+      web_pin_title: "أدخل رمز الدخول",
+      web_pin_sub: "أدخل الرمز السري لاستخدام خدمات التفريغ والترجمة بالذكاء الاصطناعي.",
+      web_pin_ph: "رمز PIN",
+      web_pin_submit: "دخول",
+      web_pin_checking: "جاري التحقق…",
+      web_pin_required: "اكتب رمز الدخول أولاً.",
+      web_logout: "خروج",
+      web_logged_out: "تم تسجيل الخروج.",
+      web_ws_pick_title: "اختر مجلد الحفظ على جهازك",
+      web_ws_pick_sub: "تُحفظ مشاريعك وفيديوهاتك الجاهزة مباشرة على جهازك داخل مجلد منظم، بدون رفع ملفاتك على أي خادم.",
+      web_ws_pick_btn: "اختيار المجلد الآن",
+      web_ws_reopen_title: "أعد فتح مجلد الحفظ",
+      web_ws_reopen_sub: "للمتابعة على مشاريعك المحفوظة في مجلد جهازك، اضغط هنا لمنح الإذن بنقرة واحدة.",
+      web_ws_reopen_btn: "إعادة فتح المجلد",
+      web_ws_change_btn: "تغيير المجلد",
+      web_ws_ready: (name) => `مجلد الحفظ: ${name}`,
+      web_ws_pick_first: "اختر مجلد الحفظ على جهازك أولاً.",
+      web_reselect_video: "أعد اختيار ملف الفيديو الأصلي من جهازك",
+      web_reselect_video_sub: "النصوص والإعدادات محفوظة. اختر ملف الفيديو الأصلي مرة أخرى للمعاينة والتصدير.",
+      web_tr_extracting: (p) => `استخراج الصوت (${p}%)…`,
+      web_tr_chunk: (i, n) => `تفريغ الصوت (${i}/${n})…`,
+      web_tl_batch: (done, tot) => `الترجمة (${done}/${tot})…`,
+      web_mix_note: "ستُدمج الموسيقى تلقائياً مع خفض صوتها أثناء الكلام عند إنشاء الفيديو النهائي.",
+      web_render_stream_saved: (fn) => `تم حفظ الفيديو مباشرة في مجلد «2 - Video Pronti»: ${fn}`,
+      web_render_dl_ready: "الفيديو جاهز وتم بدء التحميل على جهازك!",
+      web_short_analyzing: "جاري تحليل النصوص لاختيار أفضل لقطة…",
+      web_no_browser_export: "متصفحك الحالي لا يدعم تصدير الفيديو المباشر (WebCodecs). استخدم Chrome أو Edge على الكمبيوتر.",
     },
     it: {
       dir: "ltr",
@@ -696,6 +731,34 @@
       sec_short: "sec",
       min_short: "min",
       hr_short: "h",
+
+      web_pin_title: "Inserisci il PIN",
+      web_pin_sub: "Inserisci il PIN di accesso per usare la trascrizione e la traduzione AI.",
+      web_pin_ph: "PIN di accesso",
+      web_pin_submit: "Accedi",
+      web_pin_checking: "Verifica in corso…",
+      web_pin_required: "Inserisci il PIN prima di continuare.",
+      web_logout: "Esci",
+      web_logged_out: "Sessione chiusa.",
+      web_ws_pick_title: "Scegli la cartella sul tuo PC",
+      web_ws_pick_sub: "I tuoi progetti e i video pronti vengono salvati direttamente sul tuo PC in una cartella ordinata, senza salvare file su alcun server.",
+      web_ws_pick_btn: "Scegli la cartella",
+      web_ws_reopen_title: "Riapri la cartella di lavoro",
+      web_ws_reopen_sub: "Per accedere ai progetti salvati sul tuo PC, clicca qui sotto per riaprire la cartella in 1 clic.",
+      web_ws_reopen_btn: "Riapri cartella",
+      web_ws_change_btn: "Cambia cartella",
+      web_ws_ready: (name) => `Cartella: ${name}`,
+      web_ws_pick_first: "Scegli prima la cartella sul tuo PC.",
+      web_reselect_video: "Riseleziona il file video originale dal PC",
+      web_reselect_video_sub: "Testi e impostazioni sono già salvati. Riseleziona il video originale per anteprima ed export.",
+      web_tr_extracting: (p) => `Estrazione audio (${p}%)…`,
+      web_tr_chunk: (i, n) => `Trascrizione parte ${i}/${n}…`,
+      web_tl_batch: (done, tot) => `Traduzione (${done}/${tot})…`,
+      web_mix_note: "La musica verrà mixata automaticamente con riduzione durante la voce quando crei il video finale.",
+      web_render_stream_saved: (fn) => `Video salvato direttamente in «2 - Video Pronti»: ${fn}`,
+      web_render_dl_ready: "Video pronto: download avviato sul tuo PC!",
+      web_short_analyzing: "Analisi AI del momento migliore…",
+      web_no_browser_export: "Il browser attuale non supporta l'export video diretto (WebCodecs). Usa Chrome o Edge desktop.",
     },
   };
 
@@ -914,6 +977,12 @@
     ytDest: "pc_mp4",
     ytBusy: false,
     uploadUi: null,
+    webAuth: { checked: false, authenticated: false, pinConfigured: true },
+    webWorkspace: { status: "uninitialized", folderName: "", fallback: false },
+    webStageObjectUrl: null,
+    webReviewObjectUrl: null,
+    webMusicObjectUrl: null,
+    webPreferredModel: null,
   };
 
   const musicPreviewAudio = new Audio();
@@ -1012,6 +1081,16 @@
     return s;
   }
   async function loadLastSettings() {
+    if (isWebMode() && FSStore()) {
+      try {
+        const ws = FSStore().getWorkspaceState();
+        if (ws.status === "ready" || ws.status === "fallback") {
+          const saved = await FSStore().readJson("root", "last_settings.json");
+          if (saved) return normalizeSettings(saved, { fresh: true });
+        }
+      } catch { /* fallback defaults */ }
+      return normalizeSettings({}, { fresh: true });
+    }
     try { return normalizeSettings(await api("/api/settings/last"), { fresh: true }); }
     catch { return normalizeSettings({}, { fresh: true }); }
   }
@@ -1043,6 +1122,15 @@
       settingsAbort = typeof window.AbortController === "function" ? new window.AbortController() : null;
       const signal = settingsAbort ? settingsAbort.signal : undefined;
       // Never overwrite local S.settings with the PUT response!
+      if (isWebMode() && FSStore()) {
+        const ws = FSStore().getWorkspaceState();
+        if (ws.status === "ready" || ws.status === "fallback") {
+          const payload = buildSettingsPayload();
+          FSStore().writeJson("root", "last_settings.json", payload).catch(() => {});
+          if (pid) FSStore().writeJson(pid, "_dati_app/settings.json", payload).catch(() => {});
+        }
+        return;
+      }
       api(pid ? `/api/projects/${pid}/settings` : "/api/settings/last", {
         method: "PUT",
         body: JSON.stringify(buildSettingsPayload()),
@@ -1055,11 +1143,43 @@
   const loadedFontsCache = new Map(); // key "family|filename" -> Promise<boolean>
   let fontLoadSeq = 0;
 
+  function inferFontFamilyFromFilename(filename) {
+    const stem = String(filename || "").replace(/\.[^.]+$/, "");
+    const cleaned = stem
+      .replace(/[-_ ]+(?:regular|bold|italic|bolditalic|medium|semibold|extrabold|light|thin|black|heavy|variablefont.*)$/i, "")
+      .replace(/[-_ ]+$/g, "")
+      .trim();
+    return cleaned || stem || "Cairo";
+  }
+
   async function loadFontsList() {
+    let baseList = [];
     try {
       const list = await api("/api/fonts");
-      S.fontFiles = Array.isArray(list) ? list : [];
-    } catch { S.fontFiles = []; }
+      baseList = Array.isArray(list) ? list : [];
+    } catch { baseList = []; }
+
+    if (isWebMode() && FSStore()) {
+      try {
+        const ws = FSStore().getWorkspaceState();
+        if (ws.status === "ready" || ws.status === "fallback") {
+          const localFonts = await FSStore().listFonts();
+          const seen = new Set(baseList.map((f) => String(f.filename || "").toLowerCase()));
+          for (const lf of (localFonts || [])) {
+            if (!lf || !lf.filename || seen.has(lf.filename.toLowerCase())) continue;
+            seen.add(lf.filename.toLowerCase());
+            baseList.push({
+              filename: lf.filename,
+              family: inferFontFamilyFromFilename(lf.filename),
+              localHandle: lf.fileHandle || null,
+              localFile: lf.file || null,
+            });
+          }
+        }
+      } catch { /* ignore local font scan errors */ }
+    }
+
+    S.fontFiles = baseList;
     if (S.settings?.subtitle_style?.font_family) {
       ensureFontFaceLoaded(S.settings.subtitle_style.font_family);
     }
@@ -1067,12 +1187,21 @@
 
   function loadSingleFontEntry(item) {
     if (!item || typeof window.FontFace !== "function") return Promise.resolve(false);
-    const key = `${item.family}|${item.filename}`;
+    const key = `${item.family}|${item.filename}|${item.localHandle || item.localFile ? "local" : "remote"}`;
     if (loadedFontsCache.has(key)) return loadedFontsCache.get(key);
     const isBold = /bold|700|800|heavy|black/i.test(item.filename);
     const promise = (async () => {
       try {
-        const ff = new window.FontFace(item.family, `url("/api/fonts/files/${encodeURIComponent(item.filename)}")`, {
+        let source;
+        if (item.localHandle && typeof item.localHandle.getFile === "function") {
+          const f = await item.localHandle.getFile();
+          source = await f.arrayBuffer();
+        } else if (item.localFile && typeof item.localFile.arrayBuffer === "function") {
+          source = await item.localFile.arrayBuffer();
+        } else {
+          source = `url("/api/fonts/files/${encodeURIComponent(item.filename)}")`;
+        }
+        const ff = new window.FontFace(item.family, source, {
           weight: isBold ? "700" : "400",
         });
         await ff.load();
@@ -1109,9 +1238,39 @@
     return $("flow-review-audio");
   }
 
+  function setWebReviewBlob(blob, cacheTag = "") {
+    const el = reviewAudioEl();
+    if (!el || !blob) return;
+    stopReviewAudio();
+    if (S.webReviewObjectUrl) {
+      try { URL.revokeObjectURL(S.webReviewObjectUrl); } catch { /* ignore */ }
+      S.webReviewObjectUrl = null;
+    }
+    const url = URL.createObjectURL(blob);
+    S.webReviewObjectUrl = url;
+    S.reviewAudioUrl = cacheTag || url;
+    S.reviewAudioReady = false;
+    el.src = url;
+    el.load();
+  }
+
   function preloadReviewAudio(projectId, mediaId) {
     const el = reviewAudioEl();
     if (!el || !projectId || !mediaId) return;
+    if (isWebMode() && AudioExtractor()) {
+      const tag = `web:${projectId}:${mediaId}`;
+      if (S.reviewAudioUrl === tag && S.reviewAudioReady) return;
+      (async () => {
+        try {
+          let blob = await AudioExtractor().readPlaybackAudioFromWorkspace(projectId, mediaId, { filename: "review.m4a" });
+          if (!blob) blob = await AudioExtractor().readPlaybackAudioFromWorkspace(projectId, mediaId, { filename: "review.wav" });
+          if (blob && S.projectId === projectId && S.mediaId === mediaId) {
+            setWebReviewBlob(blob, tag);
+          }
+        } catch { /* audio will be saved right after extraction */ }
+      })();
+      return;
+    }
     const url = `/api/projects/${projectId}/source-media/${mediaId}/audio`;
     if (S.reviewAudioUrl === url && S.reviewAudioReady) return;
     stopReviewAudio();
@@ -1298,6 +1457,606 @@
     CanvasLoop.markDirty();
   }
 
+  /* =====================================================================
+     5b. Web/Vercel Mode Orchestrator (PIN Auth + Local Folder + Client AI)
+     ===================================================================== */
+  let webAuthWaiters = [];
+
+  function resolveWebAuthWaiters(ok) {
+    const pending = webAuthWaiters.slice();
+    webAuthWaiters = [];
+    for (const w of pending) {
+      if (ok) w.resolve(true);
+      else w.reject(new Error(T("web_pin_required")));
+    }
+  }
+
+  function renderWebTopbarControls() {
+    const endSlot = document.querySelector(".flow-topbar-end");
+    if (!endSlot) return;
+    let btn = endSlot.querySelector("[data-web-logout-btn]");
+    if (!isWebMode() || !runtimeFeatures().pin_auth) {
+      if (btn) btn.remove();
+      return;
+    }
+    if (!btn) {
+      btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "flow-btn flow-btn-ghost flow-btn-sm flow-web-logout-btn";
+      btn.dataset.action = "web-logout";
+      btn.dataset.webLogoutBtn = "1";
+      endSlot.appendChild(btn);
+    }
+    btn.hidden = !S.webAuth.authenticated;
+    btn.textContent = T("web_logout");
+  }
+
+  function hideWebPinModal() {
+    const modal = document.querySelector("[data-web-pin-modal]");
+    if (modal) modal.remove();
+  }
+
+  function showWebPinModal(errorMsg = "") {
+    if (!isWebMode() || !runtimeFeatures().pin_auth) return;
+    let backdrop = document.querySelector("[data-web-pin-modal]");
+    if (!backdrop) {
+      backdrop = document.createElement("div");
+      backdrop.className = "flow-pin-backdrop";
+      backdrop.dataset.webPinModal = "1";
+      backdrop.setAttribute("role", "dialog");
+      backdrop.setAttribute("aria-modal", "true");
+      document.body.appendChild(backdrop);
+    }
+    backdrop.innerHTML = `<div class="flow-pin-modal">
+      <div class="flow-pin-brand"><span class="flow-logo-dot" aria-hidden="true"></span><span>ClipFlow</span></div>
+      <h2>${esc(T("web_pin_title"))}</h2>
+      <p>${esc(T("web_pin_sub"))}</p>
+      <form class="flow-pin-form" data-web-pin-form>
+        <input class="flow-pin-input" type="password" inputmode="numeric" autocomplete="current-password" placeholder="${esc(T("web_pin_ph"))}" data-web-pin-input required>
+        <p class="flow-pin-error" data-web-pin-error ${errorMsg ? "" : "hidden"}>${esc(errorMsg)}</p>
+        <button type="submit" class="flow-btn flow-btn-primary flow-btn-lg flow-btn-full" data-web-pin-submit>${esc(T("web_pin_submit"))}</button>
+      </form>
+    </div>`;
+    const form = backdrop.querySelector("[data-web-pin-form]");
+    const input = backdrop.querySelector("[data-web-pin-input]");
+    const errEl = backdrop.querySelector("[data-web-pin-error]");
+    const submitBtn = backdrop.querySelector("[data-web-pin-submit]");
+    if (input) window.setTimeout(() => input.focus(), 30);
+
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const pin = (input.value || "").trim();
+      if (!pin) {
+        errEl.textContent = T("web_pin_required");
+        errEl.hidden = false;
+        return;
+      }
+      submitBtn.disabled = true;
+      submitBtn.textContent = T("web_pin_checking");
+      errEl.hidden = true;
+      try {
+        const res = await fetch("/api/auth", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pin }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.authenticated) {
+          errEl.textContent = data.detail || T("web_pin_required");
+          errEl.hidden = false;
+          submitBtn.disabled = false;
+          submitBtn.textContent = T("web_pin_submit");
+          input.select();
+          return;
+        }
+        S.webAuth = { checked: true, authenticated: true, pinConfigured: true };
+        hideWebPinModal();
+        renderWebTopbarControls();
+        resolveWebAuthWaiters(true);
+      } catch {
+        errEl.textContent = S.lang === "ar" ? "تعذر الاتصال بالخادم، حاول مرة أخرى." : "Errore di connessione, riprova.";
+        errEl.hidden = false;
+        submitBtn.disabled = false;
+        submitBtn.textContent = T("web_pin_submit");
+      }
+    });
+  }
+
+  async function checkWebAuthStatus() {
+    if (!isWebMode() || !runtimeFeatures().pin_auth) {
+      S.webAuth = { checked: true, authenticated: true, pinConfigured: false };
+      return S.webAuth;
+    }
+    try {
+      const res = await fetch("/api/auth", { method: "GET", credentials: "same-origin", cache: "no-store" });
+      const data = await res.json().catch(() => ({}));
+      S.webAuth = {
+        checked: true,
+        authenticated: Boolean(res.ok && data.authenticated),
+        pinConfigured: data.pin_configured !== false,
+      };
+    } catch {
+      S.webAuth = { checked: true, authenticated: false, pinConfigured: true };
+    }
+    renderWebTopbarControls();
+    return S.webAuth;
+  }
+
+  async function ensureWebAuthenticated() {
+    if (!isWebMode() || !runtimeFeatures().pin_auth) return true;
+    if (S.webAuth.authenticated) return true;
+    const status = await checkWebAuthStatus();
+    if (status.authenticated) return true;
+    return new Promise((resolve, reject) => {
+      webAuthWaiters.push({ resolve, reject });
+      showWebPinModal();
+    });
+  }
+
+  async function webLogout() {
+    try {
+      await fetch("/api/auth", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "logout" }),
+      });
+    } catch { /* ignore */ }
+    S.webAuth = { checked: true, authenticated: false, pinConfigured: true };
+    renderWebTopbarControls();
+    toast(T("web_logged_out"));
+    showWebPinModal();
+  }
+
+  async function syncWebWorkspaceState() {
+    if (!isWebMode() || !FSStore()) return { status: "ready", folderName: "" };
+    const ws = FSStore().getWorkspaceState();
+    S.webWorkspace = {
+      status: ws.status || "uninitialized",
+      folderName: ws.folderName || "",
+      fallback: ws.status === "fallback",
+    };
+    return S.webWorkspace;
+  }
+
+  async function ensureWebWorkspaceReadyFromGesture() {
+    if (!isWebMode() || !FSStore()) return true;
+    const ws = await syncWebWorkspaceState();
+    if (ws.status === "ready" || ws.status === "fallback") return true;
+    if (ws.status === "needs-permission") {
+      const req = await FSStore().requestWorkspacePermission();
+      await syncWebWorkspaceState();
+      if (req.status === "ready") return true;
+    }
+    try {
+      await FSStore().pickWorkspaceFolder();
+      await syncWebWorkspaceState();
+      await loadPreferencesFromDisk();
+      applyStaticLabels();
+      return true;
+    } catch (err) {
+      if (err && err.name === "AbortError") return false;
+      toast(err.message || T("web_ws_pick_first"));
+      return false;
+    }
+  }
+
+  function formatSrtTimestamp(sec) {
+    const totalMs = Math.max(0, Math.round((Number(sec) || 0) * 1000));
+    const h = Math.floor(totalMs / 3600000);
+    const m = Math.floor((totalMs % 3600000) / 60000);
+    const s = Math.floor((totalMs % 60000) / 1000);
+    const ms = totalMs % 1000;
+    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")},${String(ms).padStart(3, "0")}`;
+  }
+
+  function buildReadableTextAndSrt(segments, field) {
+    const txtLines = [];
+    const srtBlocks = [];
+    let idx = 0;
+    for (const seg of (segments || [])) {
+      const text = String(seg?.[field] ?? seg?.text ?? "").trim();
+      if (!text) continue;
+      idx += 1;
+      txtLines.push(text);
+      srtBlocks.push(
+        `${idx}\n${formatSrtTimestamp(seg.start)} --> ${formatSrtTimestamp(seg.end)}\n${text}\n`,
+      );
+    }
+    return { txt: txtLines.join("\n"), srt: srtBlocks.join("\n") };
+  }
+
+  async function writeWebReadableTextExports(projectId, doc, { includeOriginal = false } = {}) {
+    if (!isWebMode() || !FSStore() || !projectId || !doc) return;
+    const segs = Array.isArray(doc.segments) ? doc.segments : [];
+    if (!segs.length) return;
+    try {
+      if (includeOriginal) {
+        const orig = buildReadableTextAndSrt(segs, "text");
+        await FSStore().writeTextExports(projectId, "Trascrizione_Originale", orig.txt, orig.srt);
+        return;
+      }
+      const arOut = buildReadableTextAndSrt(segs, "ar");
+      await FSStore().writeTextExports(projectId, "Testo_Arabo", arOut.txt, arOut.srt);
+      if (doc.model !== "passthrough-original") {
+        const itOut = buildReadableTextAndSrt(segs, "it");
+        await FSStore().writeTextExports(projectId, "Traduzione_Italiano", itOut.txt, itOut.srt);
+      }
+    } catch { /* non-fatal readable export */ }
+  }
+
+  async function webFetchJson(url, options = {}, { max429Retries = 4 } = {}) {
+    await ensureWebAuthenticated();
+    for (let attempt = 0; attempt <= max429Retries; attempt += 1) {
+      const headers = { ...(options.headers || {}) };
+      if (options.body && !(options.body instanceof FormData)) {
+        headers["Content-Type"] = "application/json";
+      }
+      const res = await fetch(url, { ...options, headers, credentials: "same-origin" });
+      if (res.status === 401) {
+        S.webAuth.authenticated = false;
+        renderWebTopbarControls();
+        await ensureWebAuthenticated();
+        continue;
+      }
+      if (res.status === 429 && attempt < max429Retries) {
+        let waitSec = 3 * (2 ** attempt);
+        const hdr = res.headers.get("Retry-After");
+        if (hdr && Number.isFinite(Number(hdr))) {
+          waitSec = Math.max(1, Math.min(35, Number(hdr)));
+        } else {
+          try {
+            const payload = await res.json();
+            if (payload && Number.isFinite(Number(payload.retry_after_seconds))) {
+              waitSec = Math.max(1, Math.min(35, Number(payload.retry_after_seconds)));
+            }
+          } catch { /* ignore */ }
+        }
+        await sleep(waitSec * 1000);
+        continue;
+      }
+      if (!res.ok) throw await errorFrom(res);
+      return res.json();
+    }
+    throw new Error(S.lang === "ar" ? "الخدمة مشغولة حالياً، حاول بعد لحظات." : "Servizio AI temporaneamente occupato, riprova tra poco.");
+  }
+
+  function probeLocalVideoMetadata(file) {
+    return new Promise((resolve) => {
+      if (!file || typeof URL === "undefined") {
+        resolve({ duration_seconds: 0, width: 0, height: 0 });
+        return;
+      }
+      const url = URL.createObjectURL(file);
+      const vid = document.createElement("video");
+      vid.preload = "metadata";
+      vid.muted = true;
+      const done = (meta) => {
+        try { URL.revokeObjectURL(url); } catch { /* ignore */ }
+        resolve(meta);
+      };
+      const timer = window.setTimeout(() => done({ duration_seconds: 0, width: 0, height: 0 }), 5000);
+      vid.onerror = () => { window.clearTimeout(timer); done({ duration_seconds: 0, width: 0, height: 0 }); };
+      vid.onloadedmetadata = () => {
+        window.clearTimeout(timer);
+        done({
+          duration_seconds: Number.isFinite(vid.duration) ? Number(vid.duration.toFixed(2)) : 0,
+          width: Number(vid.videoWidth) || 0,
+          height: Number(vid.videoHeight) || 0,
+        });
+      };
+      vid.src = url;
+    });
+  }
+
+  function probeLocalAudioDuration(file) {
+    return new Promise((resolve) => {
+      if (!file || typeof URL === "undefined") { resolve(0); return; }
+      const url = URL.createObjectURL(file);
+      const au = document.createElement("audio");
+      au.preload = "metadata";
+      const done = (d) => { try { URL.revokeObjectURL(url); } catch { /* ignore */ } resolve(d); };
+      const timer = window.setTimeout(() => done(0), 4000);
+      au.onerror = () => { window.clearTimeout(timer); done(0); };
+      au.onloadedmetadata = () => {
+        window.clearTimeout(timer);
+        done(Number.isFinite(au.duration) ? Number(au.duration.toFixed(2)) : 0);
+      };
+      au.src = url;
+    });
+  }
+
+  function attachWordsToSegments(segments, words) {
+    const wordList = Array.isArray(words) ? words : [];
+    return (segments || []).map((seg) => {
+      const segWords = wordList.filter((w) => {
+        const mid = ((Number(w.start) || 0) + (Number(w.end) || 0)) / 2;
+        return mid >= (Number(seg.start) || 0) - 0.08 && mid <= (Number(seg.end) || 0) + 0.08;
+      });
+      return { ...seg, words: segWords };
+    });
+  }
+
+  async function startWebBackgroundTranscription(projectId, mediaId, entry) {
+    if (!FSStore() || !AudioExtractor()) {
+      throw new Error("Moduli Web/Vercel non disponibili.");
+    }
+    const trRelPath = `_dati_app/transcripts/${mediaId}/original.json`;
+    const existing = await FSStore().readJson(projectId, trRelPath).catch(() => null);
+    if (existing && Array.isArray(existing.segments) && existing.segments.length) {
+      entry.trStatus = "completed";
+      entry.trPct = 100;
+      entry.trEta = "";
+      preloadReviewAudio(projectId, mediaId);
+      updateBgUi();
+      return;
+    }
+
+    const sourceFile = (S.projectId === projectId && S.localFile)
+      ? S.localFile
+      : await FSStore().getSourceVideoFile(projectId);
+    if (!sourceFile) {
+      throw new Error(T("web_reselect_video"));
+    }
+
+    await ensureWebAuthenticated();
+    entry.trStatus = "running";
+    entry.trPhase = "extracting_audio";
+    entry.trPct = 3;
+    entry.trEta = "";
+    updateBgUi();
+
+    const extracted = await AudioExtractor().extractAudioChunks(sourceFile, {
+      lang: S.lang,
+      maxChunkBytes: AudioExtractor().DEFAULT_MAX_CHUNK_BYTES,
+      overlapSeconds: AudioExtractor().DEFAULT_OVERLAP_SECONDS,
+      saveToWorkspace: { projectId, mediaId },
+      onProgress: (p) => {
+        entry.trPhase = "extracting_audio";
+        entry.trPct = Math.max(3, Math.round((p.pct || 0) * 0.35));
+        updateBgUi();
+      },
+    });
+
+    if (extracted.playbackBlob && S.projectId === projectId && S.mediaId === mediaId) {
+      setWebReviewBlob(extracted.playbackBlob, `web:${projectId}:${mediaId}`);
+    }
+
+    const chunks = extracted.chunks || [];
+    if (!chunks.length) {
+      throw new Error(S.lang === "ar" ? "لم يتم العثور على صوت داخل هذا الفيديو." : "Nessuna traccia audio rilevata nel video.");
+    }
+
+    const chunkResults = [];
+    for (let i = 0; i < chunks.length; i += 1) {
+      const ch = chunks[i];
+      entry.trPhase = "transcribing";
+      entry.trPct = Math.round(35 + (i / chunks.length) * 58);
+      entry.trEta = T("web_tr_chunk", i + 1, chunks.length);
+      updateBgUi();
+
+      const fd = new FormData();
+      fd.append("file", ch.blob, ch.filename || `chunk-${i}.m4a`);
+      fd.append("language", "ar");
+      const resp = await webFetchJson("/api/transcribe-chunk", { method: "POST", body: fd });
+      chunkResults.push({
+        startOffset: ch.startOffset,
+        endOffset: ch.endOffset,
+        segments: resp.segments || [],
+        words: resp.words || [],
+        language: resp.language || "ar",
+        duration: resp.duration || ch.duration,
+      });
+      // Release encoded blob reference immediately after chunk upload
+      ch.blob = null;
+    }
+
+    entry.trPct = 96;
+    updateBgUi();
+    const merged = AudioExtractor().mergeChunkTranscripts(
+      chunkResults,
+      AudioExtractor().DEFAULT_OVERLAP_SECONDS,
+    );
+    const originalDoc = {
+      media_id: mediaId,
+      language: merged.language || "ar",
+      duration_seconds: merged.duration || (S.media ? Number(S.media.duration_seconds) || 0 : 0),
+      text: merged.text || "",
+      segments: merged.segments || [],
+      words: merged.words || [],
+      created_at: new Date().toISOString(),
+    };
+    await FSStore().writeJson(projectId, trRelPath, originalDoc);
+    await writeWebReadableTextExports(projectId, originalDoc, { includeOriginal: true });
+
+    entry.trStatus = "completed";
+    entry.trPct = 100;
+    entry.trEta = "";
+    updateBgUi();
+  }
+
+  async function ensureWebTextsReady(projectId, mediaId, entry, { translate = true, trimStart = null, trimEnd = null } = {}) {
+    await startBackgroundTranscription(projectId, mediaId);
+
+    const origRel = `_dati_app/transcripts/${mediaId}/original.json`;
+    const trRel = `_dati_app/transcripts/${mediaId}/translated.json`;
+    const originalDoc = await FSStore().readJson(projectId, origRel);
+    if (!originalDoc || !Array.isArray(originalDoc.segments) || !originalDoc.segments.length) {
+      throw new Error(S.lang === "ar" ? "التفريغ الصوتي فارغ." : "La trascrizione non contiene segmenti.");
+    }
+
+    const withWords = attachWordsToSegments(originalDoc.segments, originalDoc.words);
+    const existingDoc = await FSStore().readJson(projectId, trRel).catch(() => null);
+
+    if (!translate) {
+      entry.tlStatus = "approving";
+      entry.tlPct = 95;
+      updateBgUi();
+      const doc = (existingDoc && existingDoc.segments && existingDoc.segments.length)
+        ? existingDoc
+        : {
+            media_id: mediaId,
+            model: "passthrough-original",
+            provider: "local",
+            segments: withWords.map((s) => ({
+              id: s.id,
+              start: s.start,
+              end: s.end,
+              ar: s.text,
+              it: s.text,
+              words: s.words || [],
+            })),
+            metadata: {
+              title: (S.project && S.project.name) || "Video",
+              description: String(originalDoc.text || "").slice(0, 350) || "Video",
+              tags: ["video"],
+            },
+            approvals: { transcript: "approved", translation: "approved", metadata: "approved" },
+            failed_segment_ids: [],
+            updated_at: new Date().toISOString(),
+          };
+      await FSStore().writeJson(projectId, trRel, doc);
+      await writeWebReadableTextExports(projectId, doc);
+      return doc;
+    }
+
+    // Reuse any already-translated segments
+    const prevById = new Map();
+    if (existingDoc && Array.isArray(existingDoc.segments)) {
+      for (const s of existingDoc.segments) {
+        if (s && s.id) prevById.set(s.id, s);
+      }
+    }
+
+    const arRe = Compositor() ? Compositor().ARABIC_CHAR_RE : /[\u0600-\u06FF]/;
+    const lo = trimStart != null ? Math.max(0, Number(trimStart) - 2) : -1;
+    const hi = trimEnd != null && Number(trimEnd) > 0 ? Number(trimEnd) + 2 : 1e9;
+
+    const pending = [];
+    for (const seg of withWords) {
+      const inWindow = (trimStart == null && trimEnd == null) || (seg.end >= lo && seg.start <= hi);
+      if (!inWindow) continue;
+      const prev = prevById.get(seg.id);
+      const alreadyTranslated = prev && prev.it && prev.ar && (prev.it !== prev.ar || !arRe.test(prev.ar));
+      if (!alreadyTranslated) {
+        pending.push({ id: seg.id, text: seg.text });
+      }
+    }
+
+    let finalModel = (existingDoc && existingDoc.model && existingDoc.model !== "passthrough-original")
+      ? existingDoc.model
+      : "web-vercel";
+    let finalProvider = (existingDoc && existingDoc.provider) || "groq";
+    let finalMeta = (existingDoc && existingDoc.metadata && existingDoc.model !== "passthrough-original")
+      ? existingDoc.metadata
+      : null;
+
+    if (pending.length) {
+      await ensureWebAuthenticated();
+      entry.tlStatus = "running";
+      entry.tlPct = 5;
+      updateBgUi();
+
+      const BATCH_SIZE = 16;
+      const batches = [];
+      for (let i = 0; i < pending.length; i += BATCH_SIZE) {
+        batches.push(pending.slice(i, i + BATCH_SIZE));
+      }
+
+      let doneCount = 0;
+      let nextIdx = 0;
+      const workerCount = Math.min(2, batches.length);
+
+      const runWorker = async () => {
+        while (nextIdx < batches.length) {
+          const myBatch = batches[nextIdx];
+          nextIdx += 1;
+          const resp = await webFetchJson("/api/translate-batch", {
+            method: "POST",
+            body: JSON.stringify({
+              mode: "batch",
+              segments: myBatch,
+              preferred_model: S.webPreferredModel,
+            }),
+          });
+          if (resp.provider && resp.model) {
+            finalProvider = resp.provider;
+            finalModel = resp.model;
+            S.webPreferredModel = `${resp.provider}:${resp.model}`;
+          }
+          for (const item of (resp.segments || [])) {
+            prevById.set(item.id, { ...(prevById.get(item.id) || {}), id: item.id, it: item.it, ar: item.ar });
+          }
+          doneCount += myBatch.length;
+          entry.tlPct = Math.round(5 + (doneCount / pending.length) * 84);
+          entry.tlEta = T("web_tl_batch", doneCount, pending.length);
+          updateBgUi();
+        }
+      };
+
+      await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+    }
+
+    if (!finalMeta) {
+      entry.tlStatus = "running";
+      entry.tlPct = 92;
+      updateBgUi();
+      const sampleText = (pending.length ? pending : withWords).slice(0, 60).map((s) => s.text || s.ar || "").join(" ").slice(0, 5000);
+      try {
+        const metaResp = await webFetchJson("/api/translate-batch", {
+          method: "POST",
+          body: JSON.stringify({
+            mode: "metadata",
+            source_text: sampleText,
+            preferred_model: S.webPreferredModel,
+          }),
+        });
+        if (metaResp && metaResp.metadata) finalMeta = metaResp.metadata;
+      } catch {
+        finalMeta = {
+          title: (S.project && S.project.name) || "Video",
+          description: sampleText.slice(0, 350) || "Video",
+          tags: ["video"],
+        };
+      }
+    }
+
+    entry.tlStatus = "approving";
+    entry.tlPct = 97;
+    updateBgUi();
+
+    const mergedSegments = withWords.map((seg) => {
+      const tr = prevById.get(seg.id);
+      return {
+        id: seg.id,
+        start: seg.start,
+        end: seg.end,
+        ar: (tr && tr.ar) || seg.text,
+        it: (tr && tr.it) || seg.text,
+        words: seg.words || [],
+      };
+    });
+
+    const doc = {
+      media_id: mediaId,
+      model: finalModel,
+      provider: finalProvider,
+      segments: mergedSegments,
+      metadata: finalMeta || {
+        title: (S.project && S.project.name) || "Video",
+        description: "Video",
+        tags: ["video"],
+      },
+      approvals: { transcript: "approved", translation: "approved", metadata: "approved" },
+      failed_segment_ids: [],
+      updated_at: new Date().toISOString(),
+    };
+    await FSStore().writeJson(projectId, trRel, doc);
+    await writeWebReadableTextExports(projectId, doc);
+    return doc;
+  }
+
   /**
    * Deterministic hydration on F5 boot BEFORE rendering Step 4/5/6/7:
    * reads transcript, translation, render-readiness and active-jobs from backend.
@@ -1306,6 +2065,27 @@
     const entry = getBgEntry(projectId, mediaId);
     if (!entry) return;
     preloadReviewAudio(projectId, mediaId);
+
+    if (isWebMode() && FSStore()) {
+      const [origDoc, trDoc] = await Promise.all([
+        FSStore().readJson(projectId, `_dati_app/transcripts/${mediaId}/original.json`).catch(() => null),
+        FSStore().readJson(projectId, `_dati_app/transcripts/${mediaId}/translated.json`).catch(() => null),
+      ]);
+      if (origDoc && Array.isArray(origDoc.segments) && origDoc.segments.length) {
+        entry.trStatus = "completed";
+        entry.trPct = 100;
+      }
+      if (trDoc && Array.isArray(trDoc.segments) && trDoc.segments.length) {
+        entry.tlStatus = "completed";
+        entry.tlPct = 100;
+        entry.ready = true;
+        entry.readyMode = trDoc.model === "passthrough-original" ? "skip" : "translate";
+        S.textsDoc = trDoc;
+        rebuildCanvasCues();
+        if (!S.social) S.social = socialFromDoc(trDoc);
+      }
+      return;
+    }
 
     const [trRes, tlRes, readyRes, activeRes] = await Promise.all([
       api(`/api/projects/${projectId}/source-media/${mediaId}/transcript`).then((d) => ({ ok: true, d })).catch((e) => ({ ok: false, e })),
@@ -1355,6 +2135,10 @@
     const promise = (async () => {
       entry.trError = "";
       try {
+        if (isWebMode()) {
+          await startWebBackgroundTranscription(projectId, mediaId, entry);
+          return;
+        }
         try {
           await api(`/api/projects/${projectId}/source-media/${mediaId}/transcript`);
           entry.trStatus = "completed";
@@ -1479,7 +2263,9 @@
     if (entry.ready && (desiredMode === "skip" || entry.readyMode === "translate")) {
       if (S.projectId === projectId && S.mediaId === mediaId) {
         if (!S.textsDoc) {
-          S.textsDoc = await api(`/api/projects/${projectId}/source-media/${mediaId}/translation`).catch(() => null);
+          S.textsDoc = isWebMode() && FSStore()
+            ? await FSStore().readJson(projectId, `_dati_app/transcripts/${mediaId}/translated.json`).catch(() => null)
+            : await api(`/api/projects/${projectId}/source-media/${mediaId}/translation`).catch(() => null);
           rebuildCanvasCues();
         }
         if (desiredMode === "translate" && S.textsDoc && docNeedsTranslation(S.textsDoc, { trimStart, trimEnd })) {
@@ -1502,6 +2288,24 @@
     const promise = (async () => {
       entry.tlError = "";
       try {
+        if (isWebMode()) {
+          const doc = await ensureWebTextsReady(projectId, mediaId, entry, { translate, trimStart, trimEnd });
+          entry.tlStatus = "completed";
+          entry.tlPct = 100;
+          entry.tlEta = "";
+          entry.ready = true;
+          entry.readyMode = doc.model === "passthrough-original" ? "skip" : "translate";
+          if (S.projectId === projectId && S.mediaId === mediaId) {
+            S.textsDoc = doc;
+            rebuildCanvasCues();
+            if (!S.social) S.social = socialFromDoc(doc);
+          }
+          updateBgUi();
+          if (S.projectId === projectId && S.mediaId === mediaId && S.view === "survey" && [4, 5, 7].includes(S.step)) {
+            renderSurvey();
+          }
+          return doc;
+        }
         await startBackgroundTranscription(projectId, mediaId);
 
         if (!translate) {
@@ -1764,21 +2568,39 @@
   const loadCustom = () => cachedCustomPresets;
 
   async function persistPreferencesToDisk() {
+    const payload = {
+      language: S.lang === "it" ? "it" : "ar",
+      custom_presets: cachedCustomPresets.slice(0, 20),
+      last_view: S.view || "home",
+    };
+    if (isWebMode() && FSStore()) {
+      try {
+        const ws = FSStore().getWorkspaceState();
+        if (ws.status === "ready" || ws.status === "fallback") {
+          await FSStore().writePreferences(payload);
+        }
+      } catch { /* ignore */ }
+      return;
+    }
     try {
       await api("/api/preferences", {
         method: "PUT",
-        body: JSON.stringify({
-          language: S.lang === "it" ? "it" : "ar",
-          custom_presets: cachedCustomPresets.slice(0, 20),
-          last_view: S.view || "home",
-        }),
+        body: JSON.stringify(payload),
       });
     } catch { /* secondary cache in localStorage already saved */ }
   }
 
   async function loadPreferencesFromDisk() {
     try {
-      const prefs = await api("/api/preferences");
+      let prefs = null;
+      if (isWebMode() && FSStore()) {
+        const ws = FSStore().getWorkspaceState();
+        if (ws.status === "ready" || ws.status === "fallback") {
+          prefs = await FSStore().readPreferences();
+        }
+      } else {
+        prefs = await api("/api/preferences");
+      }
       if (!prefs || typeof prefs !== "object") return;
       if (prefs.language === "it" || prefs.language === "ar") {
         S.lang = prefs.language;
@@ -1848,6 +2670,12 @@
     $("flow-new-btn").innerHTML = `${ICONS.plus}<span>${esc(T("btn_new_video").replace(/^\+\s*/, ""))}</span>`;
     $("flow-survey-back").textContent = T("btn_back");
     $("flow-survey-next").textContent = T("btn_next");
+    renderWebTopbarControls();
+    if (document.querySelector("[data-web-pin-modal]")) {
+      const curErr = document.querySelector("[data-web-pin-error]");
+      const msg = curErr && !curErr.hidden ? curErr.textContent : "";
+      showWebPinModal(msg);
+    }
   }
 
   function applyLanguage() {
@@ -1902,23 +2730,85 @@
   /* =====================================================================
      8. Home View
      ===================================================================== */
+  function webWorkspaceBannerHtml() {
+    if (!isWebMode() || !FSStore()) return "";
+    const ws = S.webWorkspace || { status: "uninitialized", folderName: "", fallback: false };
+    if (ws.status === "uninitialized") {
+      return `<div class="flow-ws-banner is-cta">
+        <div class="flow-ws-banner-body">
+          ${iconBadge("folderOpen")}
+          <div>
+            <h2>${esc(T("web_ws_pick_title"))}</h2>
+            <p>${esc(T("web_ws_pick_sub"))}</p>
+          </div>
+        </div>
+        <div class="flow-ws-banner-actions">
+          <button type="button" class="flow-btn flow-btn-primary flow-btn-lg" data-action="web-pick-workspace">${ICONS.folderOpen}<span>${esc(T("web_ws_pick_btn"))}</span></button>
+        </div>
+      </div>`;
+    }
+    if (ws.status === "needs-permission") {
+      return `<div class="flow-ws-banner is-cta">
+        <div class="flow-ws-banner-body">
+          ${iconBadge("folderOpen")}
+          <div>
+            <h2>${esc(T("web_ws_reopen_title"))}</h2>
+            <p>${esc(T("web_ws_reopen_sub"))}</p>
+          </div>
+        </div>
+        <div class="flow-ws-banner-actions">
+          <button type="button" class="flow-btn flow-btn-primary flow-btn-lg" data-action="web-reopen-workspace">${ICONS.folderOpen}<span>${esc(T("web_ws_reopen_btn"))}</span></button>
+          <button type="button" class="flow-btn flow-btn-ghost" data-action="web-pick-workspace">${esc(T("web_ws_change_btn"))}</button>
+        </div>
+      </div>`;
+    }
+    if (ws.status === "fallback") {
+      const notice = FSStore().getFallbackNotice(S.lang);
+      return `<div class="flow-ws-banner is-warn">
+        <div class="flow-ws-banner-body">
+          ${iconBadge("alertCircle", { indigo: false, small: true })}
+          <div>
+            <h2>${esc(notice.title)}</h2>
+            <p>${esc(notice.body)}</p>
+          </div>
+        </div>
+      </div>`;
+    }
+    return `<div class="flow-ws-banner is-compact">
+      <span class="flow-ws-chip">${ICONS.folderOpen}<span>${esc(T("web_ws_ready", ws.folderName || "ClipFlow"))}</span></span>
+      <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="web-pick-workspace">${esc(T("web_ws_change_btn"))}</button>
+    </div>`;
+  }
+
   async function loadHome({ push = false } = {}) {
     S.projectId = null; S.project = null; S.mediaId = null; S.media = null; S.hub = null;
     showView("home", { push });
     $("flow-home-grid").innerHTML = `<p class="flow-muted">${esc(T("home_loading"))}</p>`;
     try {
-      S.projects = await api("/api/projects");
+      if (isWebMode() && FSStore()) {
+        const ws = await syncWebWorkspaceState();
+        S.projects = (ws.status === "ready" || ws.status === "fallback")
+          ? await FSStore().listProjects()
+          : [];
+      } else {
+        S.projects = await api("/api/projects");
+      }
       renderHomeCards();
     } catch (err) {
       $("flow-home-grid").innerHTML = `<p class="flow-error">${esc(err.message)}</p>`;
     }
   }
   function renderHomeCards() {
-    if (!S.projects.length) {
-      $("flow-home-grid").innerHTML = `<div class="flow-empty">${ART.empty}<h2>${esc(T("home_empty_title"))}</h2><p class="flow-muted">${esc(T("home_empty_sub"))}</p><button class="flow-btn flow-btn-primary flow-btn-lg" data-action="new-video">${ICONS.plus}<span>${esc(T("btn_new_video").replace(/^\+\s*/, ""))}</span></button></div>`;
+    const banner = webWorkspaceBannerHtml();
+    if (isWebMode() && (S.webWorkspace.status === "uninitialized" || S.webWorkspace.status === "needs-permission")) {
+      $("flow-home-grid").innerHTML = banner;
       return;
     }
-    $("flow-home-grid").innerHTML = S.projects.map((p) => {
+    if (!S.projects.length) {
+      $("flow-home-grid").innerHTML = `${banner}<div class="flow-empty">${ART.empty}<h2>${esc(T("home_empty_title"))}</h2><p class="flow-muted">${esc(T("home_empty_sub"))}</p><button class="flow-btn flow-btn-primary flow-btn-lg" data-action="new-video">${ICONS.plus}<span>${esc(T("btn_new_video").replace(/^\+\s*/, ""))}</span></button></div>`;
+      return;
+    }
+    $("flow-home-grid").innerHTML = banner + S.projects.map((p) => {
       const dur = p.active_media_duration ? fmtDuration(p.active_media_duration) : T("home_no_media");
       const countText = p.render_count > 1 ? T("home_ready_n", p.render_count) : p.render_count === 1 ? T("home_ready_1") : T("home_in_progress");
       const badge = p.render_count > 0
@@ -1945,8 +2835,12 @@
     const p = S.projects.find((x) => x.id === id);
     if (!window.confirm(T("confirm_delete_project", p ? p.name : ""))) return;
     try {
-      await api(`/api/projects/${id}`, { method: "DELETE", body: JSON.stringify({ confirm: true }) });
-      if (LocalRenders()) await LocalRenders().deleteProjectRenders(id).catch(() => {});
+      if (isWebMode() && FSStore()) {
+        await FSStore().deleteProject(id);
+      } else {
+        await api(`/api/projects/${id}`, { method: "DELETE", body: JSON.stringify({ confirm: true }) });
+        if (LocalRenders()) await LocalRenders().deleteProjectRenders(id).catch(() => {});
+      }
       toast(T("toast_deleted"));
       await loadHome();
     } catch (err) { toast(err.message); }
@@ -1965,6 +2859,16 @@
   async function resolveHubSelectedUrl(entry) {
     clearHubBlobUrl();
     if (!entry) return "";
+    if (entry.storage === "fs" && entry.fileHandle && typeof entry.fileHandle.getFile === "function") {
+      try {
+        const f = await entry.fileHandle.getFile();
+        if (!f) return "";
+        S.hubBlobUrl = URL.createObjectURL(f);
+        return S.hubBlobUrl;
+      } catch {
+        return "";
+      }
+    }
     if (entry.storage === "opfs") {
       if (!LocalRenders()) return "";
       const blob = await LocalRenders().getRenderBlob(entry.id);
@@ -1978,40 +2882,81 @@
   async function openHub(projectId, { push = false } = {}) {
     clearHubBlobUrl();
     try {
-      const project = await api(`/api/projects/${projectId}`);
-      S.projectId = project.id; S.project = project; S.draftName = project.name;
-      const media = (project.source_media || [])[project.source_media.length - 1] || null;
-      S.mediaId = media ? media.id : null; S.media = media;
-      if (media) preloadReviewAudio(project.id, media.id);
-      const [settings, serverRenders, localRenders, shorts] = await Promise.all([
-        api(`/api/projects/${projectId}/settings`).catch(() => null),
-        api(`/api/projects/${projectId}/renders`).catch(() => []),
-        LocalRenders() ? LocalRenders().listRenders(projectId).catch(() => []) : Promise.resolve([]),
-        media ? api(`/api/projects/${projectId}/source-media/${media.id}/shorts`).catch(() => []) : Promise.resolve([]),
-      ]);
-      const unifiedRenders = [
-        ...(serverRenders || []).map((r) => ({
-          ...r,
-          source: r.source === "browser" ? "browser" : "server",
-          storage: "disk",
-          key: `srv:${r.filename}`,
-        })),
-        ...(localRenders || []).map((r) => ({
+      let project;
+      let settings;
+      let unifiedRenders;
+      let shorts;
+      if (isWebMode() && FSStore()) {
+        const ws = await syncWebWorkspaceState();
+        if (ws.status !== "ready" && ws.status !== "fallback") {
+          await loadHome({ push: false });
+          return;
+        }
+        project = await FSStore().readJson(projectId, "_dati_app/project.json").catch(() => null);
+        if (!project) {
+          await loadHome({ push: false });
+          return;
+        }
+        S.projectId = project.id; S.project = project; S.draftName = project.name;
+        const media = (project.source_media || [])[project.source_media.length - 1] || null;
+        S.mediaId = media ? media.id : null; S.media = media;
+        if (media) preloadReviewAudio(project.id, media.id);
+        const [rawSettings, fsRenders, rawShorts] = await Promise.all([
+          FSStore().readJson(projectId, "_dati_app/settings.json").catch(() => null),
+          FSStore().listRenders(projectId).catch(() => []),
+          FSStore().readJson(projectId, "_dati_app/shorts_history.json").catch(() => []),
+        ]);
+        settings = rawSettings;
+        shorts = Array.isArray(rawShorts) ? rawShorts : [];
+        unifiedRenders = (fsRenders || []).map((r) => ({
           ...r,
           source: "browser",
-          storage: "opfs",
-          key: `br:${r.id}`,
-        })),
-      ].sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
+          storage: "fs",
+          key: `fs:${r.filename}`,
+        }));
+        S.social = null;
+        if (media) {
+          const trDoc = await FSStore().readJson(projectId, `_dati_app/transcripts/${media.id}/translated.json`).catch(() => null);
+          if (trDoc) S.social = socialFromDoc(trDoc);
+        }
+      } else {
+        project = await api(`/api/projects/${projectId}`);
+        S.projectId = project.id; S.project = project; S.draftName = project.name;
+        const media = (project.source_media || [])[project.source_media.length - 1] || null;
+        S.mediaId = media ? media.id : null; S.media = media;
+        if (media) preloadReviewAudio(project.id, media.id);
+        const [rawSettings, serverRenders, localRenders, rawShorts] = await Promise.all([
+          api(`/api/projects/${projectId}/settings`).catch(() => null),
+          api(`/api/projects/${projectId}/renders`).catch(() => []),
+          LocalRenders() ? LocalRenders().listRenders(projectId).catch(() => []) : Promise.resolve([]),
+          media ? api(`/api/projects/${projectId}/source-media/${media.id}/shorts`).catch(() => []) : Promise.resolve([]),
+        ]);
+        settings = rawSettings;
+        shorts = rawShorts;
+        unifiedRenders = [
+          ...(serverRenders || []).map((r) => ({
+            ...r,
+            source: r.source === "browser" ? "browser" : "server",
+            storage: "disk",
+            key: `srv:${r.filename}`,
+          })),
+          ...(localRenders || []).map((r) => ({
+            ...r,
+            source: "browser",
+            storage: "opfs",
+            key: `br:${r.id}`,
+          })),
+        ].sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
+        S.social = null;
+        if (media) {
+          try { S.social = socialFromDoc(await api(`/api/projects/${projectId}/source-media/${media.id}/translation`)); }
+          catch { /* not ready yet */ }
+        }
+      }
 
       const first = unifiedRenders[0] || null;
       const selectedUrl = await resolveHubSelectedUrl(first);
       S.hub = { settings: normalizeSettings(settings || {}), renders: unifiedRenders, shorts, selected: first, selectedUrl };
-      S.social = null;
-      if (media) {
-        try { S.social = socialFromDoc(await api(`/api/projects/${projectId}/source-media/${media.id}/translation`)); }
-        catch { /* not ready yet */ }
-      }
       showView("hub", { push });
       renderHub();
     } catch (err) {
@@ -2042,21 +2987,27 @@
       [T("lbl_title_top"), settings.title_overlay?.enabled && settings.title_overlay.text ? settings.title_overlay.text : T("lbl_none")],
       [T("lbl_music"), m.enabled ? (tr ? String(tr.original_name || tr.filename).replace(/\.[^.]+$/, "") : T("lbl_active")) : T("lbl_none")],
     ];
+    const canOpenFolder = Boolean(runtimeFeatures().open_folder);
     const rendersHtml = renders.length
       ? renders.map((r) => {
           const isSel = selected && selected.key === r.key;
           const isBrowser = r.source === "browser";
           const isOpfs = r.storage === "opfs";
+          const isFs = r.storage === "fs";
           const fmt = r.aspect_ratio === "16:9" ? T("s7_horiz") : T("s7_vert");
           const srcBadge = isBrowser
             ? `<span class="flow-browser-badge">${ICONS.zap}<span>${esc(T("hub_badge_browser"))}</span></span>`
             : `<span class="flow-server-badge">${ICONS.server}<span>${esc(T("hub_badge_server"))}</span></span>`;
-          const dlControl = isOpfs
-            ? `<button type="button" class="flow-btn flow-btn-success flow-btn-sm" data-action="hub-download-local" data-id="${esc(r.id)}" data-fn="${esc(r.filename)}">${ICONS.download}<span>${esc(T("btn_download"))}</span></button>`
-            : `<a class="flow-btn flow-btn-success flow-btn-sm" href="${esc(r.download_url)}" download>${ICONS.download}<span>${esc(T("btn_download"))}</span></a>`;
-          const delAttrs = isOpfs
-            ? `data-storage="opfs" data-id="${esc(r.id)}"`
-            : `data-storage="disk" data-fn="${esc(r.filename)}"`;
+          const dlControl = isFs
+            ? `<button type="button" class="flow-btn flow-btn-success flow-btn-sm" data-action="hub-download-fs" data-key="${esc(r.key)}" data-fn="${esc(r.filename)}">${ICONS.download}<span>${esc(T("btn_download"))}</span></button>`
+            : isOpfs
+              ? `<button type="button" class="flow-btn flow-btn-success flow-btn-sm" data-action="hub-download-local" data-id="${esc(r.id)}" data-fn="${esc(r.filename)}">${ICONS.download}<span>${esc(T("btn_download"))}</span></button>`
+              : `<a class="flow-btn flow-btn-success flow-btn-sm" href="${esc(r.download_url)}" download>${ICONS.download}<span>${esc(T("btn_download"))}</span></a>`;
+          const delAttrs = isFs
+            ? `data-storage="fs" data-fn="${esc(r.filename)}"`
+            : isOpfs
+              ? `data-storage="opfs" data-id="${esc(r.id)}"`
+              : `data-storage="disk" data-fn="${esc(r.filename)}"`;
           return `<div class="flow-row${isSel ? " is-active" : ""}">
             <div>
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
@@ -2088,7 +3039,7 @@
         <div class="flow-hub-title">
           <h1>${esc(S.project.name)}</h1>
           <button type="button" class="flow-link" data-action="rename-project">${ICONS.edit}<span>${esc(T("btn_rename"))}</span></button>
-          <button type="button" class="flow-link" data-action="open-folder" data-subfolder="root">${ICONS.folderOpen}<span>${esc(T("btn_open_folder"))}</span></button>
+          ${canOpenFolder ? `<button type="button" class="flow-link" data-action="open-folder" data-subfolder="root">${ICONS.folderOpen}<span>${esc(T("btn_open_folder"))}</span></button>` : ""}
         </div>
         <button type="button" class="flow-btn flow-btn-primary flow-btn-lg" data-action="survey-from-project">${ICONS.plus}<span>${esc(T("hub_create_more").replace(/^\+\s*/, ""))}</span></button>
       </div>
@@ -2097,7 +3048,7 @@
           <div class="flow-panel">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
               <h3 class="flow-lbl-with-icon" style="margin:0">${ICONS.film}<span>${esc(T("hub_renders_title"))}</span></h3>
-              <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="open-folder" data-subfolder="renders">${ICONS.folderOpen}<span>${esc(T("btn_open_folder"))}</span></button>
+              ${canOpenFolder ? `<button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="open-folder" data-subfolder="renders">${ICONS.folderOpen}<span>${esc(T("btn_open_folder"))}</span></button>` : ""}
             </div>
             ${selected && selectedUrl ? `<video class="flow-video" data-hub-player controls preload="metadata" src="${esc(selectedUrl)}"></video>` : ""}
             ${rendersHtml}
@@ -2173,6 +3124,10 @@
      10. Deterministic Boot Restore (F5 / Ctrl+R / Back) & Survey Entry
      ===================================================================== */
   async function startNewVideo({ push = true } = {}) {
+    if (isWebMode() && FSStore()) {
+      const ok = await ensureWebWorkspaceReadyFromGesture();
+      if (!ok) return;
+    }
     S.projectId = null; S.project = null; S.draftName = ""; S.mediaId = null; S.media = null;
     S.localFile = null; S.shorts = []; S.localThumb = null; S.textsDoc = null; S.canvasCues = [];
     S.settings = await loadLastSettings();
@@ -2188,6 +3143,9 @@
     resetSurveyState();
     S.step = S.mediaId ? 2 : 1;
     S.maxStep = S.step;
+    if (isWebMode() && FSStore() && S.projectId && !S.localFile) {
+      S.localFile = await FSStore().getSourceVideoFile(S.projectId).catch(() => null);
+    }
     if (S.mediaId) {
       await Promise.all([loadShorts(), hydrateMediaState(S.projectId, S.mediaId)]);
     }
@@ -2206,30 +3164,56 @@
       return;
     }
     let project;
-    try {
-      project = await api(`/api/projects/${projectId}`);
-    } catch (err) {
-      if (err.status === 404) {
+    let rawSettings = null;
+    if (isWebMode() && FSStore()) {
+      const ws = await syncWebWorkspaceState();
+      if (ws.status !== "ready" && ws.status !== "fallback") {
         await loadHome({ push: false });
         return;
       }
-      throw err;
+      project = await FSStore().readJson(projectId, "_dati_app/project.json").catch(() => null);
+      if (!project) {
+        await loadHome({ push: false });
+        return;
+      }
+      S.projectId = project.id;
+      S.project = project;
+      S.draftName = project.name;
+      const list = project.source_media || [];
+      const media = list.find((m) => m.id === mediaId) || list[list.length - 1] || null;
+      S.media = media;
+      S.mediaId = media ? media.id : null;
+      S.localFile = await FSStore().getSourceVideoFile(projectId).catch(() => null);
+      [rawSettings] = await Promise.all([
+        FSStore().readJson(projectId, "_dati_app/settings.json").catch(() => null),
+        loadFontsList(),
+        loadTracks(),
+        loadShorts(),
+      ]);
+    } else {
+      try {
+        project = await api(`/api/projects/${projectId}`);
+      } catch (err) {
+        if (err.status === 404) {
+          await loadHome({ push: false });
+          return;
+        }
+        throw err;
+      }
+      S.projectId = project.id;
+      S.project = project;
+      S.draftName = project.name;
+      const list = project.source_media || [];
+      const media = list.find((m) => m.id === mediaId) || list[list.length - 1] || null;
+      S.media = media;
+      S.mediaId = media ? media.id : null;
+      [rawSettings] = await Promise.all([
+        api(`/api/projects/${projectId}/settings`).catch(() => null),
+        loadFontsList(),
+        loadTracks(),
+        loadShorts(),
+      ]);
     }
-
-    S.projectId = project.id;
-    S.project = project;
-    S.draftName = project.name;
-    const list = project.source_media || [];
-    const media = list.find((m) => m.id === mediaId) || list[list.length - 1] || null;
-    S.media = media;
-    S.mediaId = media ? media.id : null;
-
-    const [rawSettings] = await Promise.all([
-      api(`/api/projects/${projectId}/settings`).catch(() => null),
-      loadFontsList(),
-      loadTracks(),
-      loadShorts(),
-    ]);
     S.settings = normalizeSettings(rawSettings || {});
     resetSurveyState();
     S.step4Mode = step4Mode === "texts" ? "texts" : "style";
@@ -2319,10 +3303,26 @@
     S.social = null; S.renderJob = null; S.jobUi = {}; S.uploadUi = null;
   }
   async function loadTracks() {
+    if (isWebMode() && FSStore()) {
+      try {
+        const ws = FSStore().getWorkspaceState();
+        S.tracks = (ws.status === "ready" || ws.status === "fallback") ? await FSStore().listMusic() : [];
+      } catch { S.tracks = []; }
+      return;
+    }
     try { S.tracks = await api("/api/music"); } catch { S.tracks = []; }
   }
   async function loadShorts() {
     if (!S.projectId || !S.mediaId) { S.shorts = []; return; }
+    if (isWebMode() && FSStore()) {
+      try {
+        const list = await FSStore().readJson(S.projectId, "_dati_app/shorts_history.json");
+        S.shorts = Array.isArray(list)
+          ? list.filter((c) => !c.source_media_id || c.source_media_id === S.mediaId)
+          : [];
+      } catch { S.shorts = []; }
+      return;
+    }
     try { S.shorts = await api(`/api/projects/${S.projectId}/source-media/${S.mediaId}/shorts`); } catch { S.shorts = []; }
   }
 
@@ -2507,10 +3507,16 @@
 
       <div class="flow-stage-tools">
         <label class="flow-check"><input type="checkbox" data-safezone ${S.safeZone ? "checked" : ""}> ${esc(T("s4_safezone"))}</label>
-        ${S.ffmpegCheckUrl
-          ? `<button type="button" class="flow-link" data-action="clear-ffmpeg-check">${esc(T("s4_back_live"))}</button>`
-          : `<button type="button" class="flow-link" data-action="verify-ffmpeg" ${S.ffmpegChecking ? "disabled" : ""}>${esc(S.ffmpegChecking ? T("s4_verifying") : T("s4_verify_ffmpeg"))}</button>`}
+        ${runtimeFeatures().server_render
+          ? (S.ffmpegCheckUrl
+              ? `<button type="button" class="flow-link" data-action="clear-ffmpeg-check">${esc(T("s4_back_live"))}</button>`
+              : `<button type="button" class="flow-link" data-action="verify-ffmpeg" ${S.ffmpegChecking ? "disabled" : ""}>${esc(S.ffmpegChecking ? T("s4_verifying") : T("s4_verify_ffmpeg"))}</button>`)
+          : ""}
       </div>
+      ${isWebMode() && !S.localFile ? `<div class="flow-reselect-box">
+        <p class="flow-muted" style="margin:0">${esc(T("web_reselect_video_sub"))}</p>
+        <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="web-reselect-video">${ICONS.upload}<span>${esc(T("web_reselect_video"))}</span></button>
+      </div>` : ""}
     </div>`;
   }
 
@@ -2576,7 +3582,25 @@
     const canvas = document.querySelector("[data-stage-canvas]");
     if (!slot || !canvas || !S.projectId || !S.mediaId) return;
 
-    const url = `/api/projects/${S.projectId}/source-media/${S.mediaId}/stream`;
+    let url = `/api/projects/${S.projectId}/source-media/${S.mediaId}/stream`;
+    if (isWebMode()) {
+      if (!S.localFile) {
+        ensureFontFaceLoaded(S.settings.subtitle_style.font_family);
+        rebuildCanvasCues();
+        CanvasLoop.start();
+        CanvasLoop.drawNow();
+        return;
+      }
+      const key = `web-file:${S.projectId}:${S.mediaId}:${S.localFile.name}:${S.localFile.size}:${S.localFile.lastModified}`;
+      if (stageSrc !== key || !S.webStageObjectUrl) {
+        if (S.webStageObjectUrl) {
+          try { URL.revokeObjectURL(S.webStageObjectUrl); } catch { /* ignore */ }
+        }
+        S.webStageObjectUrl = URL.createObjectURL(S.localFile);
+      }
+      url = S.webStageObjectUrl;
+    }
+
     if (!stageVideo) {
       stageVideo = document.createElement("video");
       stageVideo.playsInline = true;
@@ -2592,8 +3616,11 @@
       stageVideo.addEventListener("loadeddata", () => CanvasLoop.markDirty());
       stageVideo.addEventListener("seeked", () => CanvasLoop.markDirty());
     }
-    if (stageSrc !== url) {
-      stageSrc = url;
+    const desiredKey = isWebMode()
+      ? `web-file:${S.projectId}:${S.mediaId}:${S.localFile.name}:${S.localFile.size}:${S.localFile.lastModified}`
+      : url;
+    if (stageSrc !== desiredKey) {
+      stageSrc = desiredKey;
       S.stageAutoSeekKey = "";
       stageVideo.src = url;
       stageVideo.load();
@@ -2830,6 +3857,14 @@
     const d = new Date();
     const fallback = `Video ${d.getDate()}-${d.getMonth() + 1}-${d.getFullYear()} ${String(d.getHours()).padStart(2, "0")}-${String(d.getMinutes()).padStart(2, "0")}`;
     const base = sanitizeName(rawName) || fallback;
+    if (isWebMode() && FSStore()) {
+      const ok = await ensureWebWorkspaceReadyFromGesture();
+      if (!ok) throw new Error(T("web_ws_pick_first"));
+      const project = await FSStore().createProjectFolder(base);
+      S.projectId = project.id; S.project = project; S.draftName = project.name;
+      saveNavState();
+      return project;
+    }
     for (let i = 0; i < 4; i += 1) {
       try {
         const project = await post("/api/projects", { name: i ? `${base} ${i + 1}` : base });
@@ -2850,7 +3885,7 @@
     saveNavState();
   }
 
-  async function handleVideoFile(file) {
+  async function handleVideoFile(file, fileHandle = null) {
     if (!file || S.busy) return;
     if (!S.project && !S.draftName.trim()) { toast(T("toast_write_name_first")); return; }
     if (!/\.(mp4|mov)$/i.test(file.name)) { toast(T("toast_only_mp4_mov")); return; }
@@ -2862,6 +3897,36 @@
         await createProject(S.draftName.trim());
         saveSettings();
       }
+      if (isWebMode() && FSStore()) {
+        S.uploadUi = { pct: 25, label: T("s1_checking") };
+        refreshUploadUi();
+        const meta = await probeLocalVideoMetadata(file);
+        const attached = await FSStore().attachSourceVideo(S.projectId, file, fileHandle, false);
+        const media = {
+          ...attached.media,
+          duration_seconds: meta.duration_seconds || 0,
+          width: meta.width || 0,
+          height: meta.height || 0,
+        };
+        const projectDoc = (await FSStore().readJson(S.projectId, "_dati_app/project.json")) || S.project || {
+          id: S.projectId, name: S.draftName.trim(), source_media: [],
+        };
+        projectDoc.source_media = (projectDoc.source_media || []).map((m) => (m.id === media.id ? media : m));
+        if (!projectDoc.source_media.some((m) => m.id === media.id)) {
+          projectDoc.source_media.push(media);
+        }
+        projectDoc.updated_at = new Date().toISOString();
+        await FSStore().writeJson(S.projectId, "_dati_app/project.json", projectDoc);
+        S.project = projectDoc;
+        selectMedia(media, file);
+        S.localThumb = await thumbPromise;
+        S.uploadUi = null; S.busy = null;
+        startBackgroundTranscription(S.projectId, S.mediaId).catch(() => {});
+        renderSurvey();
+        toast(T("toast_video_uploaded"), true);
+        return;
+      }
+
       const fd = new FormData();
       fd.append("file", file);
       S.uploadUi = { pct: 0, label: T("s1_checking") };
@@ -2943,6 +4008,45 @@
         await sleep(500);
       }
       await trPromise;
+      if (isWebMode() && FSStore()) {
+        setJob("short", { pct: 55, label: T("web_short_analyzing"), meta: "" });
+        const origDoc = await FSStore().readJson(S.projectId, `_dati_app/transcripts/${S.mediaId}/original.json`);
+        const trDoc = await FSStore().readJson(S.projectId, `_dati_app/transcripts/${S.mediaId}/translated.json`).catch(() => null);
+        const trById = new Map(((trDoc && trDoc.segments) || []).map((s) => [s.id, s]));
+        const segments = ((origDoc && origDoc.segments) || []).map((seg) => {
+          const tSeg = trById.get(seg.id);
+          return {
+            id: seg.id,
+            start: seg.start,
+            end: seg.end,
+            text: seg.text,
+            it: tSeg && tSeg.it && tSeg.it !== tSeg.ar ? tSeg.it : undefined,
+          };
+        });
+        const allHistory = (await FSStore().readJson(S.projectId, "_dati_app/shorts_history.json").catch(() => [])) || [];
+        const usedClips = allHistory
+          .filter((c) => !c.source_media_id || c.source_media_id === S.mediaId)
+          .map((c) => ({ start_seconds: c.start_seconds, end_seconds: c.end_seconds }));
+        const clip = await webFetchJson("/api/find-short", {
+          method: "POST",
+          body: JSON.stringify({
+            segments,
+            used_clips: usedClips,
+            target_duration_seconds: S.shortDuration,
+            total_duration_seconds: (origDoc && origDoc.duration_seconds) || (S.media ? S.media.duration_seconds : 0),
+            topic_hint: S.topic.trim() || null,
+          }),
+        });
+        const storedClip = { ...clip, source_media_id: S.mediaId };
+        const updatedHistory = [storedClip, ...allHistory];
+        await FSStore().writeJson(S.projectId, "_dati_app/shorts_history.json", updatedHistory);
+        await loadShorts();
+        applyClip(storedClip);
+        setJob("short", null);
+        toast(T("toast_short_found"), true);
+        S.busy = null; renderSurvey();
+        return;
+      }
       const job = await post(`/api/projects/${S.projectId}/shorts/jobs`, {
         source_media_id: S.mediaId,
         target_duration_seconds: S.shortDuration,
@@ -3318,6 +4422,16 @@
   async function uploadFontFile(file) {
     const status = document.querySelector("[data-font-status]");
     try {
+      if (isWebMode() && FSStore()) {
+        const saved = await FSStore().saveFont(file);
+        const family = inferFontFamilyFromFilename(saved.filename || file.name);
+        await loadFontsList();
+        S.settings.subtitle_style.font_family = family;
+        await ensureFontFaceLoaded(family);
+        saveSettings(); patchStepControls();
+        toast(T("toast_font_added", family), true);
+        return;
+      }
       const fd = new FormData(); fd.append("file", file);
       const out = await uploadWithProgress("/api/fonts", fd, ({ pct, loaded, total }) => {
         if (status) status.textContent = `${pct}% (${fmtMB(loaded)} / ${fmtMB(total)})`;
@@ -3339,6 +4453,26 @@
     window.clearTimeout(textSaveTimer);
     await textSaveInFlight;
     try {
+      if (isWebMode() && FSStore()) {
+        const resp = await webFetchJson("/api/translate-batch", {
+          method: "POST",
+          body: JSON.stringify({
+            mode: "sync_ar",
+            italian_text: seg.it,
+            preferred_model: S.webPreferredModel,
+          }),
+        });
+        if (resp.provider && resp.model) S.webPreferredModel = `${resp.provider}:${resp.model}`;
+        if (resp.ar) seg.ar = resp.ar;
+        S.textsDoc.updated_at = new Date().toISOString();
+        await FSStore().writeJson(S.projectId, `_dati_app/transcripts/${S.mediaId}/translated.json`, S.textsDoc);
+        await writeWebReadableTextExports(S.projectId, S.textsDoc);
+        S.textSaveState = "saved";
+        rebuildCanvasCues();
+        patchStepControls();
+        toast(T("toast_ar_updated"), true);
+        return;
+      }
       const doc = await post(`/api/projects/${S.projectId}/source-media/${S.mediaId}/translation/segments/${encodeURIComponent(segId)}/sync-ar`, { it: seg.it });
       const fresh = doc.segments.find((x) => x.id === segId);
       if (fresh) { seg.it = fresh.it; seg.ar = fresh.ar; }
@@ -3359,6 +4493,18 @@
       S.textSaveState = "saving";
       updateTextSaveBadge();
       try {
+        if (isWebMode() && FSStore()) {
+          S.textsDoc.updated_at = new Date().toISOString();
+          await FSStore().writeJson(pid, `_dati_app/transcripts/${mid}/translated.json`, S.textsDoc);
+          await writeWebReadableTextExports(pid, S.textsDoc);
+          if (S.projectId === pid && S.mediaId === mid) {
+            S.textSaveState = "saved";
+            rebuildCanvasCues();
+            updateTextSaveBadge();
+          }
+          if (!silent) toast(T("toast_saved"), true);
+          return;
+        }
         const doc = S.textsDoc;
         const md = doc.metadata || { title: S.project?.name || "Video", description: "Video", tags: ["video"] };
         const segmentsPayload = doc.segments.map((s) => ({
@@ -3454,7 +4600,7 @@
           <button type="button" class="flow-btn flow-btn-ghost" data-action="choose-music">${esc(T("s6_upload"))}</button>
           <input type="file" data-file-music accept=".mp3,.wav,.m4a,.aac,.ogg,audio/*" hidden>
         </div>
-        <p class="flow-muted" style="margin:10px 0 0">${esc(T("s6_yt_tip"))}</p>
+        ${runtimeFeatures().youtube ? `<p class="flow-muted" style="margin:10px 0 0">${esc(T("s6_yt_tip"))}</p>` : ""}
         <div class="flow-job" data-music-upload hidden>
           <div class="flow-job-top"><span data-music-upload-label></span><b data-music-upload-pct>0%</b></div>
           <div class="flow-progress"><i data-music-upload-bar></i></div>
@@ -3462,8 +4608,8 @@
       </div>
       <div class="flow-panel">
         <div class="flow-field"><span>${esc(T("s6_vol_label"))}</span><div class="flow-pills">${vols}</div></div>
-        <p class="flow-muted" style="margin:0 0 12px">${esc(T("s6_duck_note"))}</p>
-        <button type="button" class="flow-btn flow-btn-ghost" data-action="mix-preview" ${m.track_id && !S.busy ? "" : "disabled"}>${esc(T("s6_test_mix"))}</button>
+        <p class="flow-muted" style="margin:0 0 12px">${esc(runtimeFeatures().server_render ? T("s6_duck_note") : T("web_mix_note"))}</p>
+        ${runtimeFeatures().server_render ? `<button type="button" class="flow-btn flow-btn-ghost" data-action="mix-preview" ${m.track_id && !S.busy ? "" : "disabled"}>${esc(T("s6_test_mix"))}</button>` : ""}
         ${S.mixUrl ? `<audio controls class="flow-audio" src="${S.mixUrl}"></audio>` : ""}
       </div>`;
     }
@@ -3480,10 +4626,24 @@
       ${details}
     </div>`;
   }
-  function togglePlayTrack(id) {
+  async function togglePlayTrack(id) {
     if (S.playingTrack === id && !musicPreviewAudio.paused) { musicPreviewAudio.pause(); S.playingTrack = null; renderSurvey(); return; }
     S.playingTrack = id;
-    musicPreviewAudio.src = `/api/music/${encodeURIComponent(id)}/stream`;
+    if (isWebMode()) {
+      const tr = S.tracks.find((x) => x.id === id);
+      let file = tr && tr.file ? tr.file : null;
+      if (!file && tr && tr.fileHandle && typeof tr.fileHandle.getFile === "function") {
+        try { file = await tr.fileHandle.getFile(); } catch { file = null; }
+      }
+      if (!file) { S.playingTrack = null; renderSurvey(); return; }
+      if (S.webMusicObjectUrl) {
+        try { URL.revokeObjectURL(S.webMusicObjectUrl); } catch { /* ignore */ }
+      }
+      S.webMusicObjectUrl = URL.createObjectURL(file);
+      musicPreviewAudio.src = S.webMusicObjectUrl;
+    } else {
+      musicPreviewAudio.src = `/api/music/${encodeURIComponent(id)}/stream`;
+    }
     musicPreviewAudio.play().catch(() => { S.playingTrack = null; renderSurvey(); });
     renderSurvey();
   }
@@ -3492,6 +4652,18 @@
   async function uploadMusicFile(file) {
     const box = document.querySelector("[data-music-upload]");
     try {
+      if (isWebMode() && FSStore()) {
+        const dur = await probeLocalAudioDuration(file);
+        const saved = await FSStore().saveMusic(file);
+        await loadTracks();
+        const found = S.tracks.find((t) => t.id === saved.id);
+        if (found && dur) found.duration_seconds = dur;
+        S.settings.background_music.track_id = saved.id;
+        S.settings.background_music.enabled = true;
+        saveSettings(); renderSurvey();
+        toast(T("toast_music_ready"), true);
+        return;
+      }
       const fd = new FormData(); fd.append("file", file);
       if (box) box.hidden = false;
       const track = await uploadWithProgress("/api/music", fd, ({ pct, loaded, total }) => {
@@ -3580,7 +4752,7 @@
     </button>`).join("");
 
     const brSupported = Boolean(S.browserCaps && S.browserCaps.supported);
-    const engineChoice = brSupported
+    const engineChoice = brSupported && runtimeFeatures().server_render
       ? `<div class="flow-panel">
           <div class="flow-field" style="margin-bottom:0">
             <span class="flow-lbl-with-icon">${ICONS.rocket}<span>${esc(T("s7_engine_label"))}</span></span>
@@ -3659,7 +4831,7 @@
         <video class="flow-video" controls src="${videoSrc}"></video>
         <div class="flow-btn-row" style="margin-top:8px">
           <a class="flow-btn flow-btn-success flow-btn-lg" style="flex:1" href="${dlHref}" download="${esc(dlName)}">${ICONS.download}<span>${esc(T("s7_download_mp4"))}</span></a>
-          <button type="button" class="flow-btn flow-btn-ghost flow-btn-lg" data-action="open-folder" data-subfolder="renders" title="${esc(T("btn_open_renders_folder"))}">${ICONS.folderOpen}<span>${esc(T("btn_open_folder"))}</span></button>
+          ${runtimeFeatures().open_folder ? `<button type="button" class="flow-btn flow-btn-ghost flow-btn-lg" data-action="open-folder" data-subfolder="renders" title="${esc(T("btn_open_renders_folder"))}">${ICONS.folderOpen}<span>${esc(T("btn_open_folder"))}</span></button>` : ""}
         </div>
         <div class="flow-btn-row" style="justify-content:space-between">
           <button type="button" class="flow-link" data-action="another-short">${ICONS.sparkles}<span>${esc(T("s7_another_short"))}</span></button>
@@ -3735,6 +4907,15 @@
     S.renderResult = { mode: "server", filename: done.output_filename };
   }
 
+  function buildCleanRenderFilename(st) {
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}`;
+    const modeTag = st.output_mode === "short" ? "Short" : st.output_mode === "trim" ? "Clip" : "VideoIntero";
+    const ratioTag = st.aspect_ratio === "16:9" ? "16x9" : "9x16";
+    return `${stamp}_${modeTag}_${ratioTag}.mp4`;
+  }
+
   async function runBrowserWebCodecsRender() {
     const st = S.settings;
     const { trimStart, trimEnd } = activeTrimBounds();
@@ -3743,8 +4924,60 @@
     S.browserAbort = new window.AbortController();
     setJob("render", { pct: 1, label: T("s7_br_loading"), meta: "" });
 
-    const out = await BrowserRenderer().renderVideoInBrowser(
-      {
+    let renderOpts;
+    let streamSpec = null;
+
+    if (isWebMode() && FSStore()) {
+      const sourceFile = S.localFile || await FSStore().getSourceVideoFile(S.projectId).catch(() => null);
+      if (!sourceFile) {
+        throw new Error(T("web_reselect_video"));
+      }
+      S.localFile = sourceFile;
+
+      let audioBlob = null;
+      if (AudioExtractor()) {
+        audioBlob = await AudioExtractor().readPlaybackAudioFromWorkspace(S.projectId, S.mediaId, { filename: "review.m4a" }).catch(() => null);
+        if (!audioBlob) {
+          audioBlob = await AudioExtractor().readPlaybackAudioFromWorkspace(S.projectId, S.mediaId, { filename: "review.wav" }).catch(() => null);
+        }
+      }
+
+      let musicBlob = null;
+      if (music.enabled && music.track_id) {
+        const tr = S.tracks.find((x) => x.id === music.track_id);
+        if (tr) {
+          if (tr.file) musicBlob = tr.file;
+          else if (tr.fileHandle && typeof tr.fileHandle.getFile === "function") {
+            musicBlob = await tr.fileHandle.getFile().catch(() => null);
+          }
+        }
+      }
+
+      const targetFilename = buildCleanRenderFilename(st);
+      streamSpec = await FSStore().createRenderWritableStream(S.projectId, targetFilename).catch(() => null);
+
+      renderOpts = {
+        sourceFile,
+        audioBlob,
+        musicBlob,
+        writableStream: streamSpec ? streamSpec.writable : null,
+        outputFilename: streamSpec ? streamSpec.filename : targetFilename,
+        aspectRatio: st.aspect_ratio,
+        cropPosition: st.crop_position,
+        cropOffsetPercent: st.crop_offset_percent,
+        backgroundFillMode: st.background_fill_mode === "black" ? "black" : "blur",
+        qualityPreset: st.quality_preset || "balanced",
+        styleOptions: st.subtitle_style,
+        titleOverlay: title.enabled && String(title.text).trim() ? { ...title, text: String(title.text).trim() } : null,
+        backgroundMusic: music.enabled && music.track_id ? music : null,
+        segments: (S.textsDoc && S.textsDoc.segments) || [],
+        trimStart,
+        trimEnd,
+        durationSeconds: S.media ? S.media.duration_seconds : undefined,
+        filenameBase: S.project ? S.project.name : "clipflow-video",
+      };
+    } else {
+      renderOpts = {
         videoUrl: `/api/projects/${S.projectId}/source-media/${S.mediaId}/stream`,
         localFile: S.localFile,
         audioUrl: `/api/projects/${S.projectId}/source-media/${S.mediaId}/audio`,
@@ -3762,7 +4995,11 @@
         trimEnd,
         durationSeconds: S.media ? S.media.duration_seconds : undefined,
         filenameBase: S.project ? S.project.name : "clipflow-video",
-      },
+      };
+    }
+
+    const out = await BrowserRenderer().renderVideoInBrowser(
+      renderOpts,
       (p) => {
         let label = T("s7_creating");
         if (p.phase === "loading" || p.phase === "demux") label = T("s7_br_loading");
@@ -3776,6 +5013,49 @@
     );
 
     clearRenderResult();
+
+    if (isWebMode() && FSStore()) {
+      setJob("render", null);
+      if (out.streamedToDisk && streamSpec && streamSpec.fileHandle) {
+        await FSStore().saveRenderManifest(S.projectId, streamSpec.filename, {
+          aspect_ratio: st.aspect_ratio || "9:16",
+          output_mode: st.output_mode || "full",
+          quality_preset: st.quality_preset || "balanced",
+          size_bytes: out.sizeBytes || 0,
+          duration_seconds: out.durationSeconds || 0,
+        }).catch(() => {});
+        let previewUrl = "";
+        let finalSize = out.sizeBytes || 0;
+        try {
+          const savedFile = await streamSpec.fileHandle.getFile();
+          finalSize = savedFile.size || finalSize;
+          previewUrl = URL.createObjectURL(savedFile);
+        } catch { /* ignore */ }
+        S.renderResult = {
+          mode: "browser",
+          blobUrl: previewUrl,
+          filename: streamSpec.filename,
+          sizeBytes: finalSize,
+          streamedToDisk: true,
+        };
+        toast(T("web_render_stream_saved", streamSpec.filename), true);
+        return;
+      }
+      if (out.blob) {
+        FSStore().triggerDirectDownload(out.blob, out.filename || buildCleanRenderFilename(st));
+        S.renderResult = {
+          mode: "browser",
+          blobUrl: URL.createObjectURL(out.blob),
+          filename: out.filename || buildCleanRenderFilename(st),
+          sizeBytes: out.sizeBytes || out.blob.size,
+          streamedToDisk: false,
+        };
+        toast(T("web_render_dl_ready"), true);
+        return;
+      }
+      return;
+    }
+
     // Save WebCodecs MP4 directly into project folder ('2 - Video Pronti/') — avoid duplicating into OPFS/IndexedDB
     let savedOnDisk = null;
     if (S.projectId) {
@@ -3854,7 +5134,15 @@
     clearRenderResult();
     renderSurvey();
 
-    const useBrowser = S.renderEngine === "browser" && S.browserCaps.supported && BrowserRenderer();
+    const useBrowser = isWebMode()
+      ? Boolean(S.browserCaps.supported && BrowserRenderer())
+      : Boolean(S.renderEngine === "browser" && S.browserCaps.supported && BrowserRenderer());
+    if (isWebMode() && !useBrowser) {
+      S.busy = null;
+      renderSurvey();
+      toast(T("web_no_browser_export"));
+      return;
+    }
     try {
       if (useBrowser) {
         try {
@@ -3862,6 +5150,7 @@
         } catch (err) {
           if (err && err.aborted) throw err;
           if (err && err.unsupported) {
+            if (isWebMode()) throw err;
             toast(T("toast_browser_fallback"));
             S.renderEngine = "server";
             await runServerFfmpegRender();
@@ -3873,7 +5162,7 @@
         await runServerFfmpegRender();
       }
       if (!S.social && S.textsDoc) S.social = socialFromDoc(S.textsDoc);
-      toast(T("toast_render_done"), true);
+      if (!isWebMode()) toast(T("toast_render_done"), true);
     } catch (err) {
       setJob("render", null);
       const cancelled = (err && err.aborted) || (err.job && err.job.status === "cancelled");
@@ -4070,6 +5359,16 @@
       const name = window.prompt(T("prompt_rename"), S.project.name);
       if (!name || !name.trim()) return;
       try {
+        if (isWebMode() && FSStore()) {
+          const doc = (await FSStore().readJson(S.projectId, "_dati_app/project.json")) || { ...S.project };
+          doc.name = name.trim();
+          doc.updated_at = new Date().toISOString();
+          await FSStore().writeJson(S.projectId, "_dati_app/project.json", doc);
+          S.project = doc;
+          S.draftName = doc.name;
+          updateWhere(); renderHub();
+          return;
+        }
         S.project = await api(`/api/projects/${S.projectId}`, { method: "PATCH", body: JSON.stringify({ name: name.trim() }) });
         S.draftName = S.project.name;
         updateWhere(); renderHub();
@@ -4083,6 +5382,15 @@
       renderHub();
       const player = document.querySelector("[data-hub-player]");
       if (player) player.play().catch(() => {});
+    },
+    "hub-download-fs": async (el) => {
+      if (!FSStore() || !S.hub) return;
+      const entry = S.hub.renders.find((r) => r.key === el.dataset.key);
+      if (!entry || !entry.fileHandle) return;
+      try {
+        const f = await entry.fileHandle.getFile();
+        FSStore().triggerDirectDownload(f, el.dataset.fn || entry.filename);
+      } catch (err) { toast(err.message); }
     },
     "hub-download-local": async (el) => {
       if (!LocalRenders()) return;
@@ -4100,7 +5408,7 @@
       } catch (err) { toast(err.message); }
     },
     "open-folder": async (el) => {
-      if (!S.projectId) return;
+      if (!S.projectId || !runtimeFeatures().open_folder) return;
       const subfolder = el.dataset.subfolder || "root";
       try {
         await api(`/api/projects/${S.projectId}/open-folder`, {
@@ -4113,7 +5421,9 @@
     "hub-delete-render": async (el) => {
       if (!window.confirm(T("confirm_delete_render"))) return;
       try {
-        if (el.dataset.storage === "opfs") {
+        if (el.dataset.storage === "fs" && FSStore()) {
+          await FSStore().deleteRender(S.projectId, el.dataset.fn);
+        } else if (el.dataset.storage === "opfs") {
           if (LocalRenders()) await LocalRenders().deleteRender(el.dataset.id);
         } else {
           await api(`/api/projects/${S.projectId}/renders/files/${encodeURIComponent(el.dataset.fn)}`, { method: "DELETE" });
@@ -4121,14 +5431,84 @@
         await openHub(S.projectId);
       } catch (err) { toast(err.message); }
     },
+    "web-pick-workspace": async () => {
+      if (!FSStore()) return;
+      try {
+        await FSStore().pickWorkspaceFolder();
+        await syncWebWorkspaceState();
+        await loadPreferencesFromDisk();
+        applyStaticLabels();
+        await loadHome({ push: false });
+      } catch (err) {
+        if (err && err.name !== "AbortError") toast(err.message);
+      }
+    },
+    "web-reopen-workspace": async () => {
+      if (!FSStore()) return;
+      try {
+        const res = await FSStore().requestWorkspacePermission();
+        await syncWebWorkspaceState();
+        if (res.status === "ready") {
+          await loadPreferencesFromDisk();
+          applyStaticLabels();
+          await loadHome({ push: false });
+        }
+      } catch (err) { toast(err.message); }
+    },
+    "web-logout": () => webLogout(),
+    "web-reselect-video": async () => {
+      if (!isWebMode()) return;
+      try {
+        if (typeof window.showOpenFilePicker === "function") {
+          const [fh] = await window.showOpenFilePicker({
+            multiple: false,
+            types: [{ description: "Video MP4/MOV", accept: { "video/mp4": [".mp4"], "video/quicktime": [".mov"] } }],
+          });
+          if (!fh) return;
+          const file = await fh.getFile();
+          S.localFile = file;
+          stageSrc = "";
+          renderSurvey();
+          return;
+        }
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+      }
+      const inp = document.createElement("input");
+      inp.type = "file";
+      inp.accept = ".mp4,.mov,video/mp4,video/quicktime";
+      inp.onchange = () => {
+        if (inp.files && inp.files[0]) {
+          S.localFile = inp.files[0];
+          stageSrc = "";
+          renderSurvey();
+        }
+      };
+      inp.click();
+    },
     "hub-social": (el) => {
       const c = S.hub.shorts.find((x) => x.id === el.dataset.id);
       if (c) { S.social = socialFromClip(c); renderHub(); }
     },
     copy: (el) => copyKind(el.dataset.kind),
     "goto-step": (el) => gotoStep(Number(el.dataset.step)),
-    "choose-file": () => {
+    "choose-file": async () => {
       if (!S.project && !S.draftName.trim()) { toast(T("toast_write_name_first")); return; }
+      if (isWebMode() && typeof window.showOpenFilePicker === "function") {
+        try {
+          const [fh] = await window.showOpenFilePicker({
+            multiple: false,
+            types: [{ description: "Video MP4/MOV", accept: { "video/mp4": [".mp4"], "video/quicktime": [".mov"] } }],
+          });
+          if (fh) {
+            const f = await fh.getFile();
+            await handleVideoFile(f, fh);
+            return;
+          }
+        } catch (err) {
+          if (err && err.name === "AbortError") return;
+        }
+      }
       const i = document.querySelector("[data-file-video]"); if (i) i.click();
     },
     "pick-media": (el) => {
@@ -4143,6 +5523,14 @@
     "use-short": (el) => { const c = S.shorts.find((x) => x.id === el.dataset.id); if (c) { applyClip(c); renderSurvey(); } },
     "delete-short": async (el) => {
       try {
+        if (isWebMode() && FSStore()) {
+          const all = (await FSStore().readJson(S.projectId, "_dati_app/shorts_history.json").catch(() => [])) || [];
+          const kept = all.filter((c) => String(c.id) !== String(el.dataset.id));
+          await FSStore().writeJson(S.projectId, "_dati_app/shorts_history.json", kept);
+          if (S.activeClip && S.activeClip.id === el.dataset.id) S.activeClip = null;
+          await loadShorts(); renderSurvey();
+          return;
+        }
         await api(`/api/projects/${S.projectId}/shorts/${el.dataset.id}`, { method: "DELETE" });
         if (S.activeClip && S.activeClip.id === el.dataset.id) S.activeClip = null;
         await loadShorts(); renderSurvey();
@@ -4487,8 +5875,26 @@
 
   async function init() {
     bindEvents();
+    if (Runtime() && typeof Runtime().detect === "function") {
+      await Runtime().detect();
+    }
+    const web = isWebMode();
+    document.body.classList.toggle("mode-web-vercel", web);
+    if (!runtimeFeatures().youtube) {
+      $("flow-yt-dock").hidden = true;
+    }
+    if (web && FSStore()) {
+      await FSStore().restoreWorkspaceHandle().catch(() => null);
+      await syncWebWorkspaceState();
+    }
     await loadPreferencesFromDisk();
     applyStaticLabels();
+    if (web) {
+      const auth = await checkWebAuthStatus();
+      if (!auth.authenticated) {
+        showWebPinModal();
+      }
+    }
     // Probe browser WebCodecs capability in parallel with deterministic state restore
     detectBrowserRenderCapability();
     await restoreFromUrlOrSession();

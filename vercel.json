@@ -1,0 +1,57 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "python3 scripts/build_vercel_public.py",
+  "outputDirectory": "public",
+  "functions": {
+    "api/*.py": {
+      "maxDuration": 60,
+      "excludeFiles": "{data/**,tests/**,docs/**,scripts/**,fonts/**,frontend/**,backend/**,I Miei Progetti/**,La Mia Musica/**,_Sistema/**,dist/**,venv/**}"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api/runtime-info",
+      "destination": "/api/runtime_info.py"
+    },
+    {
+      "source": "/api/auth",
+      "destination": "/api/auth.py"
+    },
+    {
+      "source": "/api/transcribe-chunk",
+      "destination": "/api/transcribe_chunk.py"
+    },
+    {
+      "source": "/api/translate-batch",
+      "destination": "/api/translate_batch.py"
+    },
+    {
+      "source": "/api/find-short",
+      "destination": "/api/find_short.py"
+    },
+    {
+      "source": "/api/fonts",
+      "destination": "/api/fonts/index.json"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/static/js/vendor/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/api/fonts/files/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,363 @@
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import time
+from http.cookies import SimpleCookie
+from http.server import BaseHTTPRequestHandler
+from typing import Any
+
+COOKIE_NAME = "clipflow_session"
+SESSION_TTL_SECONDS = 7 * 24 * 60 * 60
+DEFAULT_WHISPER_MODEL = "whisper-large-v3-turbo"
+DEFAULT_LLM_CHAIN = (
+    "groq:openai/gpt-oss-120b,"
+    "groq:qwen/qwen3.8-27b,"
+    "groq:openai/gpt-oss-20b,"
+    "openrouter:openrouter/free"
+)
+GROQ_TRANSCRIPTIONS_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
+GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
+OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions"
+USER_AGENT = "ClipFlow/1.0"
+
+_MODEL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,119}$")
+_BOUNDARY_RE = re.compile(r'boundary=(?:"([^"]+)"|([^;\s]+))', re.IGNORECASE)
+_DISP_PARAM_RE = re.compile(r'([A-Za-z0-9_-]+)=(?:"([^"]*)"|([^;\s]*))')
+
+
+def get_pin() -> str:
+    return os.environ.get("CLIPFLOW_PIN", "").strip()
+
+
+def get_session_secret() -> str:
+    return os.environ.get("SESSION_SECRET", "").strip()
+
+
+def get_groq_api_key() -> str:
+    return os.environ.get("GROQ_API_KEY", "").strip()
+
+
+def get_openrouter_api_key() -> str:
+    return os.environ.get("OPENROUTER_API_KEY", "").strip()
+
+
+def get_whisper_model() -> str:
+    return os.environ.get("GROQ_MODEL", "").strip() or DEFAULT_WHISPER_MODEL
+
+
+def allow_insecure_cookie() -> bool:
+    return os.environ.get("CLIPFLOW_ALLOW_INSECURE_COOKIE", "").strip() == "1"
+
+
+def is_auth_configured() -> bool:
+    return bool(get_pin() and get_session_secret())
+
+
+def get_llm_chain() -> list[tuple[str, str]]:
+    raw = os.environ.get("LLM_TRANSLATION_CHAIN", "").strip() or DEFAULT_LLM_CHAIN
+    targets: list[tuple[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for part in raw.split(","):
+        item = part.strip()
+        if not item or ":" not in item:
+            continue
+        provider, _, model = item.partition(":")
+        provider = provider.strip().lower()
+        model = model.strip()
+        if provider not in {"groq", "openrouter"} or not _MODEL_ID_RE.fullmatch(model):
+            continue
+        pair = (provider, model)
+        if pair not in seen:
+            seen.add(pair)
+            targets.append(pair)
+    if not targets:
+        return [
+            ("groq", "openai/gpt-oss-120b"),
+            ("groq", "qwen/qwen3.8-27b"),
+            ("groq", "openai/gpt-oss-20b"),
+            ("openrouter", "openrouter/free"),
+        ]
+    return targets
+
+
+def verify_pin(pin: Any) -> tuple[bool, str | None, int]:
+    expected_pin = get_pin()
+    session_secret = get_session_secret()
+    if not expected_pin or not session_secret:
+        return (
+            False,
+            "Configurazione server incompleta: imposta CLIPFLOW_PIN e SESSION_SECRET su Vercel.",
+            503,
+        )
+    if not isinstance(pin, str) or not pin.strip():
+        return (False, "Inserisci il PIN di accesso.", 400)
+    provided = pin.strip().encode("utf-8")
+    expected = expected_pin.encode("utf-8")
+    if not hmac.compare_digest(provided, expected):
+        return (False, "PIN non corretto.", 401)
+    return (True, None, 200)
+
+
+def create_session_token(
+    secret: str,
+    *,
+    now: int | None = None,
+    ttl_seconds: int = SESSION_TTL_SECONDS,
+) -> str:
+    if not secret:
+        raise ValueError("SESSION_SECRET mancante.")
+    issued = int(time.time()) if now is None else int(now)
+    exp = issued + max(60, int(ttl_seconds))
+    nonce = secrets.token_hex(16)
+    payload = f"v1.{exp}.{nonce}"
+    sig = hmac.new(
+        secret.encode("utf-8"),
+        payload.encode("ascii"),
+        hashlib.sha256,
+    ).hexdigest()
+    return f"{payload}.{sig}"
+
+
+def verify_session_token(
+    token: str | None,
+    secret: str,
+    *,
+    now: int | None = None,
+) -> bool:
+    if not token or not secret or not isinstance(token, str):
+        return False
+    parts = token.strip().split(".")
+    if len(parts) != 4:
+        return False
+    version, exp_str, nonce, provided_sig = parts
+    if version != "v1" or not exp_str.isdigit() or not nonce or len(provided_sig) != 64:
+        return False
+    current_ts = int(time.time()) if now is None else int(now)
+    if int(exp_str) <= current_ts:
+        return False
+    payload = f"{version}.{exp_str}.{nonce}"
+    expected_sig = hmac.new(
+        secret.encode("utf-8"),
+        payload.encode("ascii"),
+        hashlib.sha256,
+    ).hexdigest()
+    return hmac.compare_digest(provided_sig, expected_sig)
+
+
+def build_session_cookie(token: str, *, max_age: int = SESSION_TTL_SECONDS) -> str:
+    parts = [
+        f"{COOKIE_NAME}={token}",
+        f"Max-Age={max(0, int(max_age))}",
+        "Path=/",
+        "HttpOnly",
+        "SameSite=Lax",
+    ]
+    if not allow_insecure_cookie():
+        parts.append("Secure")
+    return "; ".join(parts)
+
+
+def build_logout_cookie() -> str:
+    parts = [
+        f"{COOKIE_NAME}=",
+        "Max-Age=0",
+        "Path=/",
+        "HttpOnly",
+        "SameSite=Lax",
+    ]
+    if not allow_insecure_cookie():
+        parts.append("Secure")
+    return "; ".join(parts)
+
+
+def get_header(headers: Any, name: str, default: str = "") -> str:
+    if headers is None:
+        return default
+    if hasattr(headers, "get"):
+        val = headers.get(name)
+        if val is not None:
+            return str(val)
+    target = name.lower()
+    if hasattr(headers, "items"):
+        for k, v in headers.items():
+            if str(k).lower() == target:
+                return str(v)
+    return default
+
+
+def extract_cookie_token(headers: Any) -> str | None:
+    raw_cookie = get_header(headers, "Cookie", "").strip()
+    if not raw_cookie:
+        return None
+    cookie = SimpleCookie()
+    try:
+        cookie.load(raw_cookie)
+        morsel = cookie.get(COOKIE_NAME)
+        if morsel is not None and morsel.value:
+            return morsel.value.strip()
+    except Exception:
+        pass
+    for chunk in raw_cookie.split(";"):
+        k, sep, v = chunk.strip().partition("=")
+        if sep and k.strip() == COOKIE_NAME:
+            return v.strip().strip('"')
+    return None
+
+
+def require_auth(
+    headers: Any,
+    *,
+    now: int | None = None,
+) -> tuple[bool, int, dict[str, Any]]:
+    secret = get_session_secret()
+    pin = get_pin()
+    if not secret or not pin:
+        return (
+            False,
+            401,
+            {
+                "authenticated": False,
+                "detail": "Accesso non autorizzato: configura CLIPFLOW_PIN e SESSION_SECRET.",
+            },
+        )
+    token = extract_cookie_token(headers)
+    if not verify_session_token(token, secret, now=now):
+        return (
+            False,
+            401,
+            {
+                "authenticated": False,
+                "detail": "Sessione non valida o scaduta. Inserisci il PIN.",
+            },
+        )
+    return (True, 200, {"authenticated": True})
+
+
+def parse_content_length(headers: Any) -> int | None:
+    raw = get_header(headers, "Content-Length", "").strip()
+    if not raw:
+        return None
+    try:
+        val = int(raw)
+        return val if val >= 0 else None
+    except ValueError:
+        return None
+
+
+def read_request_body(
+    handler: BaseHTTPRequestHandler,
+    *,
+    max_bytes: int,
+) -> tuple[bytes | None, int | None, dict[str, Any] | None]:
+    content_length = parse_content_length(handler.headers)
+    if content_length is not None and content_length > max_bytes:
+        return (
+            None,
+            413,
+            {"detail": f"Payload troppo grande (limite massimo {max_bytes} byte)."},
+        )
+    if content_length is not None:
+        raw = handler.rfile.read(content_length)
+    else:
+        raw = handler.rfile.read(max_bytes + 1)
+    if len(raw) > max_bytes:
+        return (
+            None,
+            413,
+            {"detail": f"Payload troppo grande (limite massimo {max_bytes} byte)."},
+        )
+    return (raw, None, None)
+
+
+def send_json(
+    handler: BaseHTTPRequestHandler,
+    status_code: int,
+    payload: dict[str, Any],
+    extra_headers: list[tuple[str, str]] | None = None,
+) -> None:
+    encoded = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    handler.send_response(int(status_code))
+    handler.send_header("Content-Type", "application/json; charset=utf-8")
+    handler.send_header("Cache-Control", "no-store")
+    handler.send_header("Content-Length", str(len(encoded)))
+    if extra_headers:
+        for k, v in extra_headers:
+            handler.send_header(k, v)
+    handler.end_headers()
+    handler.wfile.write(encoded)
+
+
+def parse_multipart_form_data(
+    body: bytes,
+    content_type: str,
+) -> tuple[dict[str, str], dict[str, dict[str, Any]]]:
+    """Pure stdlib in-memory multipart/form-data parser (zero temp files on disk)."""
+    if not content_type or "multipart/form-data" not in content_type.lower():
+        raise ValueError("Content-Type deve essere multipart/form-data.")
+    match = _BOUNDARY_RE.search(content_type)
+    if not match:
+        raise ValueError("Boundary multipart mancante nell'header Content-Type.")
+    boundary_str = (match.group(1) or match.group(2) or "").strip()
+    if not boundary_str:
+        raise ValueError("Boundary multipart vuoto.")
+
+    delimiter = b"--" + boundary_str.encode("latin-1")
+    parts = body.split(delimiter)
+    fields: dict[str, str] = {}
+    files: dict[str, dict[str, Any]] = {}
+
+    for part in parts[1:]:
+        if part.startswith(b"--"):
+            break
+        if part.startswith(b"\r\n"):
+            part = part[2:]
+        elif part.startswith(b"\n"):
+            part = part[1:]
+        if part.endswith(b"\r\n"):
+            part = part[:-2]
+        elif part.endswith(b"\n"):
+            part = part[:-1]
+
+        sep_idx = part.find(b"\r\n\r\n")
+        sep_len = 4
+        if sep_idx == -1:
+            sep_idx = part.find(b"\n\n")
+            sep_len = 2
+        if sep_idx == -1:
+            continue
+
+        header_bytes = part[:sep_idx]
+        data_bytes = part[sep_idx + sep_len :]
+        part_headers: dict[str, str] = {}
+        for line in header_bytes.decode("latin-1", errors="replace").splitlines():
+            if ":" not in line:
+                continue
+            hk, hv = line.split(":", 1)
+            part_headers[hk.strip().lower()] = hv.strip()
+
+        disposition = part_headers.get("content-disposition", "")
+        params: dict[str, str] = {}
+        for pm in _DISP_PARAM_RE.finditer(disposition):
+            pk = pm.group(1).lower()
+            pv = pm.group(2) if pm.group(2) is not None else (pm.group(3) or "")
+            params[pk] = pv
+
+        field_name = params.get("name", "").strip()
+        if not field_name:
+            continue
+
+        if "filename" in params:
+            files[field_name] = {
+                "filename": os.path.basename(params["filename"].strip()) or "chunk.m4a",
+                "content_type": part_headers.get("content-type", "application/octet-stream"),
+                "data": data_bytes,
+            }
+        else:
+            fields[field_name] = data_bytes.decode("utf-8", errors="replace").strip()
+
+    return fields, files

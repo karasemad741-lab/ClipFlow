@@ -1,0 +1,590 @@
+from __future__ import annotations
+
+import io
+import json
+import os
+import tempfile
+import time
+import unittest
+import urllib.error
+from email.message import Message
+from pathlib import Path
+from typing import Any
+from unittest import mock
+
+import api._auth as vercel_auth
+import api.auth as auth_endpoint
+import api.find_short as find_short_endpoint
+import api.runtime_info as runtime_info_endpoint
+import api.transcribe_chunk as transcribe_endpoint
+import api.translate_batch as translate_endpoint
+from scripts.build_vercel_public import build_vercel_public
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+
+
+class _FakeHTTPResponse:
+    def __init__(self, body: bytes, status: int = 200, headers: dict[str, str] | None = None) -> None:
+        self._body = body
+        self.status = status
+        self.headers = headers or {}
+
+    def read(self) -> bytes:
+        return self._body
+
+    def __enter__(self) -> _FakeHTTPResponse:
+        return self
+
+    def __exit__(self, *args: Any) -> None:
+        return None
+
+
+def _make_http_error(
+    url: str,
+    code: int,
+    body_obj: dict[str, Any] | str,
+    headers: dict[str, str] | None = None,
+) -> urllib.error.HTTPError:
+    msg = Message()
+    for k, v in (headers or {}).items():
+        msg[k] = v
+    raw = (
+        json.dumps(body_obj).encode("utf-8")
+        if isinstance(body_obj, dict)
+        else str(body_obj).encode("utf-8")
+    )
+    return urllib.error.HTTPError(url, code, f"HTTP {code}", msg, io.BytesIO(raw))
+
+
+def _build_multipart_body(
+    boundary: str,
+    fields: dict[str, str],
+    files: dict[str, tuple[str, str, bytes]],
+) -> tuple[bytes, str]:
+    chunks: list[bytes] = []
+    for name, val in fields.items():
+        chunks.append(
+            f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{val}\r\n'.encode("utf-8")
+        )
+    for name, (filename, ctype, data) in files.items():
+        chunks.append(
+            (
+                f'--{boundary}\r\n'
+                f'Content-Disposition: form-data; name="{name}"; filename="{filename}"\r\n'
+                f"Content-Type: {ctype}\r\n\r\n"
+            ).encode("utf-8")
+        )
+        chunks.append(data)
+        chunks.append(b"\r\n")
+    chunks.append(f"--{boundary}--\r\n".encode("ascii"))
+    return b"".join(chunks), f"multipart/form-data; boundary={boundary}"
+
+
+def _invoke_base_handler(
+    handler_cls: type,
+    method: str,
+    headers: dict[str, str] | None = None,
+    body: bytes = b"",
+) -> tuple[int, dict[str, str], dict[str, Any]]:
+    inst = handler_cls.__new__(handler_cls)
+    inst.headers = Message()
+    for k, v in (headers or {}).items():
+        inst.headers[k] = v
+    if body and "Content-Length" not in inst.headers:
+        inst.headers["Content-Length"] = str(len(body))
+    inst.rfile = io.BytesIO(body)
+    out = io.BytesIO()
+    inst.wfile = out
+    status_holder: list[int] = []
+    resp_headers: dict[str, str] = {}
+
+    def _send_response(code: int, message: str | None = None) -> None:
+        status_holder.append(int(code))
+
+    def _send_header(key: str, val: str) -> None:
+        resp_headers[key] = val
+
+    def _end_headers() -> None:
+        return None
+
+    inst.send_response = _send_response
+    inst.send_header = _send_header
+    inst.end_headers = _end_headers
+
+    getattr(inst, f"do_{method}")()
+    return status_holder[0], resp_headers, json.loads(out.getvalue().decode("utf-8"))
+
+
+class VercelAuthAndRuntimeTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.env = {
+            "CLIPFLOW_PIN": "4829",
+            "SESSION_SECRET": "test-super-secret-key-for-hmac-256",
+            "GROQ_API_KEY": "gsk_test_fake_key",
+            "OPENROUTER_API_KEY": "sk-or-test-fake-key",
+        }
+
+    def test_runtime_info_public_and_secret_free(self) -> None:
+        status, headers, payload = _invoke_base_handler(runtime_info_endpoint.handler, "GET")
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["mode"], "web-vercel")
+        self.assertEqual(
+            payload["features"],
+            {
+                "youtube": False,
+                "server_render": False,
+                "open_folder": False,
+                "pin_auth": True,
+            },
+        )
+        self.assertEqual(headers.get("Cache-Control"), "no-store")
+
+    def test_auth_login_cookie_verification_expiry_and_logout(self) -> None:
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            # Unauthenticated GET
+            st, payload, _ = auth_endpoint.handle_auth_get({})
+            self.assertEqual(st, 200)
+            self.assertFalse(payload["authenticated"])
+
+            # Wrong PIN -> 401
+            st, payload, extra = auth_endpoint.handle_auth_post(json.dumps({"pin": "0000"}).encode("utf-8"))
+            self.assertEqual(st, 401)
+            self.assertFalse(payload["authenticated"])
+            self.assertEqual(extra, [])
+
+            # Valid PIN -> 200 + Secure HttpOnly HMAC cookie
+            now_ts = 1_700_000_000
+            st, payload, extra = auth_endpoint.handle_auth_post(
+                json.dumps({"pin": "4829"}).encode("utf-8"),
+                now=now_ts,
+            )
+            self.assertEqual(st, 200)
+            self.assertTrue(payload["authenticated"])
+            cookie_hdr = dict(extra)["Set-Cookie"]
+            self.assertIn("clipflow_session=v1.", cookie_hdr)
+            self.assertIn("HttpOnly", cookie_hdr)
+            self.assertIn("Secure", cookie_hdr)
+            self.assertIn("SameSite=Lax", cookie_hdr)
+            self.assertIn("Path=/", cookie_hdr)
+
+            cookie_pair = cookie_hdr.split(";", 1)[0]
+
+            # Valid session check right after login
+            st, payload, _ = auth_endpoint.handle_auth_get({"Cookie": cookie_pair}, now=now_ts + 60)
+            self.assertEqual(st, 200)
+            self.assertTrue(payload["authenticated"])
+
+            # Tampered signature rejected
+            tampered = cookie_pair[:-4] + ("0000" if not cookie_pair.endswith("0000") else "ffff")
+            ok, auth_st, _ = vercel_auth.require_auth({"Cookie": tampered}, now=now_ts + 60)
+            self.assertFalse(ok)
+            self.assertEqual(auth_st, 401)
+
+            # Expired token (after 7 days) rejected
+            ok, auth_st, _ = vercel_auth.require_auth(
+                {"Cookie": cookie_pair},
+                now=now_ts + vercel_auth.SESSION_TTL_SECONDS + 10,
+            )
+            self.assertFalse(ok)
+            self.assertEqual(auth_st, 401)
+
+            # Logout clears cookie
+            st, payload, extra = auth_endpoint.handle_auth_post(
+                json.dumps({"action": "logout"}).encode("utf-8")
+            )
+            self.assertEqual(st, 200)
+            self.assertFalse(payload["authenticated"])
+            logout_cookie = dict(extra)["Set-Cookie"]
+            self.assertIn("Max-Age=0", logout_cookie)
+            self.assertIn("HttpOnly", logout_cookie)
+
+    def test_auth_rejects_missing_server_config(self) -> None:
+        with mock.patch.dict(os.environ, {}, clear=True):
+            st, payload, _ = auth_endpoint.handle_auth_post(json.dumps({"pin": "1234"}).encode("utf-8"))
+            self.assertEqual(st, 503)
+            self.assertFalse(payload["authenticated"])
+            ok, auth_st, _ = vercel_auth.require_auth({})
+            self.assertFalse(ok)
+            self.assertEqual(auth_st, 401)
+
+    def test_allow_insecure_cookie_only_when_explicitly_enabled(self) -> None:
+        env = {**self.env, "CLIPFLOW_ALLOW_INSECURE_COOKIE": "1"}
+        with mock.patch.dict(os.environ, env, clear=True):
+            st, hdrs, payload = _invoke_base_handler(
+                auth_endpoint.handler,
+                "POST",
+                body=json.dumps({"pin": "4829"}).encode("utf-8"),
+            )
+            self.assertEqual(st, 200)
+            self.assertTrue(payload["authenticated"])
+            self.assertIn("HttpOnly", hdrs["Set-Cookie"])
+            self.assertNotIn("Secure", hdrs["Set-Cookie"])
+
+
+class VercelTranscribeChunkTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.env = {
+            "CLIPFLOW_PIN": "4829",
+            "SESSION_SECRET": "test-super-secret-key-for-hmac-256",
+            "GROQ_API_KEY": "gsk_test_fake_key",
+        }
+        self.now = int(time.time())
+        token = vercel_auth.create_session_token(self.env["SESSION_SECRET"], now=self.now)
+        self.auth_cookie = f"{vercel_auth.COOKIE_NAME}={token}"
+
+    def test_requires_auth_returns_401(self) -> None:
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            st, payload, _ = transcribe_endpoint.handle_transcribe_chunk({}, b"")
+            self.assertEqual(st, 401)
+            self.assertFalse(payload["authenticated"])
+
+    def test_rejects_payload_over_4_2_mb_with_413(self) -> None:
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            st, _, _ = transcribe_endpoint.handle_transcribe_chunk(
+                {
+                    "Cookie": self.auth_cookie,
+                    "Content-Length": str(transcribe_endpoint.MAX_CHUNK_UPLOAD_BYTES + 1),
+                    "Content-Type": "multipart/form-data; boundary=abc",
+                },
+                b"tiny",
+                now=self.now,
+            )
+            self.assertEqual(st, 413)
+
+            # Also verified via actual body size when Content-Length omitted
+            oversized = b"x" * (transcribe_endpoint.MAX_CHUNK_UPLOAD_BYTES + 10)
+            st2, _, _ = transcribe_endpoint.handle_transcribe_chunk(
+                {
+                    "Cookie": self.auth_cookie,
+                    "Content-Type": "multipart/form-data; boundary=abc",
+                },
+                oversized,
+                now=self.now,
+            )
+            self.assertEqual(st2, 413)
+
+    def test_forwards_multipart_to_groq_whisper_and_normalizes(self) -> None:
+        captured: dict[str, Any] = {}
+
+        def fake_sender(req: Any, timeout: float = 0) -> _FakeHTTPResponse:
+            captured["url"] = req.full_url
+            captured["auth"] = req.get_header("Authorization")
+            captured["content_type"] = req.get_header("Content-type")
+            captured["body"] = req.data
+            captured["timeout"] = timeout
+            groq_json = {
+                "text": "أهلاً بكم النهاردة",
+                "language": "ar",
+                "duration": 3.4,
+                "segments": [
+                    {"id": 0, "start": 0.0, "end": 3.4, "text": " أهلاً بكم النهاردة "},
+                ],
+                "words": [
+                    {"word": "أهلاً", "start": 0.0, "end": 0.8},
+                    {"word": "بكم", "start": 0.9, "end": 1.6},
+                    {"word": "النهاردة", "start": 1.7, "end": 3.4},
+                ],
+            }
+            return _FakeHTTPResponse(json.dumps(groq_json).encode("utf-8"))
+
+        body, ctype = _build_multipart_body(
+            "test-boundary-123",
+            {"language": "ar"},
+            {"file": ("chunk-000.m4a", "audio/mp4", b"\x00\x00\x00\x18ftypM4A ")},
+        )
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            st, payload, _ = transcribe_endpoint.handle_transcribe_chunk(
+                {"Cookie": self.auth_cookie, "Content-Type": ctype},
+                body,
+                request_sender=fake_sender,
+                now=self.now,
+            )
+
+        self.assertEqual(st, 200)
+        self.assertEqual(captured["url"], vercel_auth.GROQ_TRANSCRIPTIONS_URL)
+        self.assertEqual(captured["auth"], "Bearer gsk_test_fake_key")
+        self.assertIn(b"whisper-large-v3-turbo", captured["body"])
+        self.assertIn(b"timestamp_granularities[]", captured["body"])
+        self.assertIn(b"verbose_json", captured["body"])
+        self.assertEqual(payload["language"], "ar")
+        self.assertEqual(len(payload["segments"]), 1)
+        self.assertEqual(payload["segments"][0]["text"], "أهلاً بكم النهاردة")
+        self.assertEqual(len(payload["words"]), 3)
+        self.assertEqual(payload["words"][2]["word"], "النهاردة")
+
+    def test_propagates_groq_429_with_retry_after(self) -> None:
+        def fake_429(req: Any, timeout: float = 0) -> Any:
+            raise _make_http_error(req.full_url, 429, {"error": {"message": "rate limit"}}, {"Retry-After": "12"})
+
+        body, ctype = _build_multipart_body(
+            "b429",
+            {"language": "ar"},
+            {"file": ("chunk-000.m4a", "audio/mp4", b"FAKEAUDIO")},
+        )
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            st, payload, extra = transcribe_endpoint.handle_transcribe_chunk(
+                {"Cookie": self.auth_cookie, "Content-Type": ctype},
+                body,
+                request_sender=fake_429,
+                now=self.now,
+            )
+        self.assertEqual(st, 429)
+        self.assertEqual(dict(extra).get("Retry-After"), "12")
+        self.assertEqual(payload["retry_after_seconds"], 12)
+
+
+class VercelTranslateBatchTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.env = {
+            "CLIPFLOW_PIN": "4829",
+            "SESSION_SECRET": "test-super-secret-key-for-hmac-256",
+            "GROQ_API_KEY": "gsk_test_fake_key",
+            "OPENROUTER_API_KEY": "sk-or-test-fake-key",
+            "LLM_TRANSLATION_CHAIN": "groq:openai/gpt-oss-120b,openrouter:openrouter/free",
+        }
+        self.now = int(time.time())
+        token = vercel_auth.create_session_token(self.env["SESSION_SECRET"], now=self.now)
+        self.auth_cookie = f"{vercel_auth.COOKIE_NAME}={token}"
+
+    def test_requires_auth_returns_401(self) -> None:
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            st, _, _ = translate_endpoint.handle_translate_batch({}, b"{}")
+            self.assertEqual(st, 401)
+
+    def test_rejects_more_than_25_segments(self) -> None:
+        segs = [{"id": f"seg-{i}", "text": "أهلاً"} for i in range(26)]
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            st, payload, _ = translate_endpoint.handle_translate_batch(
+                {"Cookie": self.auth_cookie},
+                json.dumps({"segments": segs}).encode("utf-8"),
+                now=self.now,
+            )
+        self.assertEqual(st, 400)
+        self.assertIn("25", payload["detail"])
+
+    def test_batch_uses_egyptian_arabic_prompt_and_no_response_format(self) -> None:
+        sent_payloads: list[dict[str, Any]] = []
+
+        def fake_sender(req: Any, timeout: float = 0) -> _FakeHTTPResponse:
+            body = json.loads(req.data.decode("utf-8"))
+            sent_payloads.append(body)
+            reply = {
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "segments": [
+                                        {"id": "seg-1", "it": "Ciao a tutti oggi", "ar": "أهلاً بيكم النهاردة"},
+                                    ]
+                                },
+                                ensure_ascii=False,
+                            )
+                        }
+                    }
+                ]
+            }
+            return _FakeHTTPResponse(json.dumps(reply).encode("utf-8"))
+
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            st, payload, _ = translate_endpoint.handle_translate_batch(
+                {"Cookie": self.auth_cookie},
+                json.dumps({"segments": [{"id": "seg-1", "text": "اهلا بيكم النهارده"}]}).encode("utf-8"),
+                request_sender=fake_sender,
+                now=self.now,
+            )
+
+        self.assertEqual(st, 200)
+        self.assertEqual(len(sent_payloads), 1)
+        self.assertNotIn("response_format", sent_payloads[0])
+        user_msg = sent_payloads[0]["messages"][1]["content"]
+        self.assertIn("العامية المصرية", user_msg)
+        self.assertIn("Fusha/MSA", user_msg)
+        self.assertEqual(payload["provider"], "groq")
+        self.assertEqual(payload["segments"][0]["it"], "Ciao a tutti oggi")
+        self.assertEqual(payload["segments"][0]["ar"], "أهلاً بيكم النهاردة")
+
+    def test_falls_back_on_429_and_propagates_429_when_all_exhausted(self) -> None:
+        calls: list[str] = []
+
+        def fake_fallback(req: Any, timeout: float = 0) -> _FakeHTTPResponse:
+            calls.append(req.full_url)
+            if "groq.com" in req.full_url:
+                raise _make_http_error(req.full_url, 429, {"error": {"message": "busy"}}, {"Retry-After": "9"})
+            reply = {"choices": [{"message": {"content": json.dumps({"ar": "إزيك يا صاحبي"})}}]}
+            return _FakeHTTPResponse(json.dumps(reply).encode("utf-8"))
+
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            st, payload, _ = translate_endpoint.handle_translate_batch(
+                {"Cookie": self.auth_cookie},
+                json.dumps({"mode": "sync_ar", "italian_text": "Come stai amico?"}).encode("utf-8"),
+                request_sender=fake_fallback,
+                now=self.now,
+            )
+        self.assertEqual(st, 200)
+        self.assertEqual(payload["provider"], "openrouter")
+        self.assertEqual(payload["ar"], "إزيك يا صاحبي")
+        self.assertEqual(len(calls), 2)
+
+        # Now all targets return 429 -> propagate 429 + Retry-After
+        def fake_all_429(req: Any, timeout: float = 0) -> Any:
+            raise _make_http_error(req.full_url, 429, {"error": {"message": "quota"}}, {"Retry-After": "7"})
+
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            st2, payload2, extra2 = translate_endpoint.handle_translate_batch(
+                {"Cookie": self.auth_cookie},
+                json.dumps({"segments": [{"id": "seg-1", "text": "أهلاً"}]}).encode("utf-8"),
+                request_sender=fake_all_429,
+                now=self.now,
+            )
+        self.assertEqual(st2, 429)
+        self.assertEqual(dict(extra2).get("Retry-After"), "7")
+        self.assertEqual(payload2["retry_after_seconds"], 7)
+
+
+class VercelFindShortTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.env = {
+            "CLIPFLOW_PIN": "4829",
+            "SESSION_SECRET": "test-super-secret-key-for-hmac-256",
+            "GROQ_API_KEY": "gsk_test_fake_key",
+            "LLM_TRANSLATION_CHAIN": "groq:openai/gpt-oss-120b",
+        }
+        self.now = int(time.time())
+        token = vercel_auth.create_session_token(self.env["SESSION_SECRET"], now=self.now)
+        self.auth_cookie = f"{vercel_auth.COOKIE_NAME}={token}"
+        self.segments = [
+            {"id": f"seg-{i}", "start": float(i * 15), "end": float((i + 1) * 15), "text": f"Frase interessante numero {i}"}
+            for i in range(8)
+        ]
+
+    def test_requires_auth_returns_401(self) -> None:
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            st, _, _ = find_short_endpoint.handle_find_short({}, b"{}")
+            self.assertEqual(st, 401)
+
+    def test_validates_short_output_and_normalizes_youtube_tags(self) -> None:
+        sent: list[dict[str, Any]] = []
+
+        def fake_sender(req: Any, timeout: float = 0) -> _FakeHTTPResponse:
+            sent.append(json.loads(req.data.decode("utf-8")))
+            llm_out = {
+                "start_segment_index": 4,
+                "end_segment_index": 7,
+                "title_hook": "Il segreto che cambia tutto",
+                "social_title": "Il segreto che cambia tutto oggi",
+                "social_description": "Scopri questo momento chiave del video.",
+                "hashtags": ["#Shorts", "Reels", "#shorts", "#Cucina Italiana!"],
+                "youtube_tags": "#shorts, cucina italiana, cucina italiana, ricetta facile, " + ", ".join(f"taglungo{i}" for i in range(80)),
+                "reason": "Passaggio ad alto impatto.",
+            }
+            return _FakeHTTPResponse(
+                json.dumps({"choices": [{"message": {"content": json.dumps(llm_out)}}]}).encode("utf-8")
+            )
+
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            st, payload, _ = find_short_endpoint.handle_find_short(
+                {"Cookie": self.auth_cookie},
+                json.dumps(
+                    {
+                        "segments": self.segments,
+                        "used_clips": [{"start_seconds": 0.0, "end_seconds": 60.0}],
+                        "target_duration_seconds": 60,
+                        "total_duration_seconds": 120.0,
+                    }
+                ).encode("utf-8"),
+                request_sender=fake_sender,
+                now=self.now,
+            )
+
+        self.assertEqual(st, 200)
+        self.assertNotIn("response_format", sent[0])
+        self.assertEqual(payload["start_seconds"], 60.0)
+        self.assertEqual(payload["end_seconds"], 120.0)
+        self.assertEqual(payload["duration_seconds"], 60.0)
+        self.assertEqual(payload["title_hook"], "Il segreto che cambia tutto")
+        self.assertNotIn("#", payload["youtube_tags"])
+        self.assertLessEqual(len(payload["youtube_tags"]), 500)
+        self.assertEqual(payload["hashtags"][0], "#Shorts")
+
+    def test_returns_409_when_no_free_windows_remain(self) -> None:
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            st, _, _ = find_short_endpoint.handle_find_short(
+                {"Cookie": self.auth_cookie},
+                json.dumps(
+                    {
+                        "segments": self.segments[:2],
+                        "used_clips": [{"start_seconds": 0.0, "end_seconds": 30.0}],
+                        "target_duration_seconds": 30,
+                        "total_duration_seconds": 30.0,
+                    }
+                ).encode("utf-8"),
+                now=self.now,
+            )
+        self.assertEqual(st, 409)
+
+
+class VercelBuildAndConfigTests(unittest.TestCase):
+    def test_build_vercel_public_outputs_only_static_assets_and_fonts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "public"
+            summary = build_vercel_public(source_root=ROOT_DIR, output_dir=out_dir)
+
+            self.assertGreater(summary["static_files"], 5)
+            self.assertGreaterEqual(summary["font_files"], 2)
+
+            built_html = (out_dir / "index.html").read_text(encoding="utf-8")
+            self.assertIn('window.CLIPFLOW_MODE = "web-vercel";', built_html)
+
+            # Desktop template must stay untouched (no hardcoded web-vercel mode!)
+            template_html = (ROOT_DIR / "frontend" / "templates" / "index.html").read_text(encoding="utf-8")
+            self.assertNotIn('window.CLIPFLOW_MODE = "web-vercel"', template_html)
+
+            # Required static assets
+            for rel in (
+                "static/css/style.css",
+                "static/js/runtime_adapter.js",
+                "static/js/fs_workspace_store.js",
+                "static/js/browser_audio_extractor.js",
+                "static/js/canvas_compositor.js",
+                "static/js/browser_renderer.js",
+                "static/js/studio_flow.js",
+                "static/js/vendor/mp4box.all.min.js",
+                "static/js/vendor/mp4-muxer.js",
+                "api/fonts/files/Cairo-Regular.ttf",
+                "api/fonts/files/Cairo-Bold.ttf",
+                "api/fonts/index.json",
+            ):
+                self.assertTrue((out_dir / rel).is_file(), f"Missing built file: {rel}")
+
+            fonts_manifest = json.loads((out_dir / "api" / "fonts" / "index.json").read_text(encoding="utf-8"))
+            self.assertTrue(any(f["family"] == "Cairo" for f in fonts_manifest))
+
+            # Verify ZERO sensitive/backend/data files leaked into public/
+            all_rel_paths = [p.relative_to(out_dir).as_posix() for p in out_dir.rglob("*")]
+            for forbidden in (".env", "data/", "backend/", "tests/", "scripts/", "config.py", "main.py"):
+                self.assertFalse(
+                    any(forbidden in rp or rp.startswith(forbidden) for rp in all_rel_paths),
+                    f"Forbidden path '{forbidden}' found inside built public/!",
+                )
+
+    def test_vercel_json_routes_and_zero_secrets(self) -> None:
+        vercel_path = ROOT_DIR / "vercel.json"
+        self.assertTrue(vercel_path.is_file(), "vercel.json must exist at repository root.")
+        raw = vercel_path.read_text(encoding="utf-8")
+        self.assertNotIn("gsk_", raw)
+        self.assertNotIn("sk-or-", raw)
+        cfg = json.loads(raw)
+        self.assertEqual(cfg["outputDirectory"], "public")
+        self.assertIn("build_vercel_public.py", cfg["buildCommand"])
+        rewrites = {r["source"]: r["destination"] for r in cfg.get("rewrites", [])}
+        self.assertEqual(rewrites.get("/api/runtime-info"), "/api/runtime_info.py")
+        self.assertEqual(rewrites.get("/api/auth"), "/api/auth.py")
+        self.assertEqual(rewrites.get("/api/transcribe-chunk"), "/api/transcribe_chunk.py")
+        self.assertEqual(rewrites.get("/api/translate-batch"), "/api/translate_batch.py")
+        self.assertEqual(rewrites.get("/api/find-short"), "/api/find_short.py")
+        self.assertEqual(rewrites.get("/api/fonts"), "/api/fonts/index.json")
+
+
+if __name__ == "__main__":
+    unittest.main()

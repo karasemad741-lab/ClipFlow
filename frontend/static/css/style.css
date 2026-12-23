@@ -2350,3 +2350,157 @@ html[lang="it"] {
     height: 150px;
   }
 }
+
+/* ---------- Web / Vercel Mode (No YouTube Dock + PIN Modal + Local Folder Onboarding) ---------- */
+body.mode-web-vercel .flow-root {
+  padding-top: 64px;
+}
+body.mode-web-vercel .flow-split-r {
+  top: 72px;
+}
+
+.flow-ws-banner {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+  padding: 20px 22px;
+  border-radius: 16px;
+  background: var(--f-card);
+  border: 1.5px solid var(--f-border);
+  box-shadow: var(--f-shadow);
+}
+.flow-ws-banner.is-cta {
+  border-color: #c7d2fe;
+  background: linear-gradient(180deg, #ffffff 0%, #f8faff 100%);
+}
+.flow-ws-banner.is-warn {
+  border-color: #fde68a;
+  background: #fffbeb;
+}
+.flow-ws-banner.is-compact {
+  padding: 12px 18px;
+  border-radius: 12px;
+  background: var(--f-surface);
+  border-color: var(--f-border);
+  box-shadow: none;
+}
+.flow-ws-banner-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  flex: 1;
+  min-width: 240px;
+}
+.flow-ws-banner-body h2 {
+  margin: 0 0 4px;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--f-text);
+}
+.flow-ws-banner-body p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--f-muted);
+}
+.flow-ws-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.flow-ws-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--f-text);
+}
+
+.flow-pin-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(17, 24, 39, 0.48);
+  backdrop-filter: blur(6px);
+}
+.flow-pin-modal {
+  width: 100%;
+  max-width: 400px;
+  padding: 28px 26px;
+  border-radius: 18px;
+  background: var(--f-card);
+  border: 1px solid var(--f-border);
+  box-shadow: 0 20px 50px rgba(17, 24, 39, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.flow-pin-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--f-text);
+}
+.flow-pin-modal h2 {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 700;
+  color: var(--f-text);
+}
+.flow-pin-modal p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--f-muted);
+}
+.flow-pin-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.flow-pin-input {
+  width: 100%;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1.5px solid var(--f-border-strong);
+  background: var(--f-card);
+  color: var(--f-text);
+  font: inherit;
+  font-size: 18px;
+  letter-spacing: 0.14em;
+  text-align: center;
+}
+.flow-pin-input:focus {
+  outline: none;
+  border-color: var(--f-accent);
+  box-shadow: var(--f-ring);
+}
+.flow-pin-error {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--f-danger);
+}
+.flow-web-logout-btn {
+  padding-inline: 10px;
+}
+.flow-reselect-box {
+  padding: 18px;
+  border-radius: 14px;
+  border: 1.5px dashed var(--f-border-strong);
+  background: var(--f-surface);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+

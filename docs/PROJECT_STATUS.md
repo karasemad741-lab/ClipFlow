@@ -993,6 +993,38 @@ L'utente ha confermato che 44 segmenti sono stati tradotti con Groq, che il gate
 - `.\venv\Scripts\python.exe -m unittest discover -s .\tests -v` — **134 test superati** (`Ran 134 tests in 271.764s OK`).
 - `.\venv\Scripts\python.exe -m pip check` — **PASS** (`No broken requirements found.`).
 
+## Branch `web-vercel` — Deploy Same-Origin Vercel (Blocchi 1, 2 e 3)
+
+**Stato:** completato e verificato automaticamente (**151 test unittest verdi** + regressioni JS `test_frontend_sync.js` e `test_web_audio_chunking.js` + DOM 1:1 `0` duplicati/`0` mancanti + `compileall` + `pip check`); modalità desktop `local-python`, `backend/api.py`, `main.py`, `backend/services/llm_translation_service.py`, `requirements.txt` e `.env` completamente intatti. Pronto per il collegamento del branch `web-vercel` su Vercel.
+
+### File creati
+
+- `frontend/static/js/runtime_adapter.js` (`window.ClipFlowRuntime`, rilevamento `"local-python"` | `"web-vercel"` e feature flags)
+- `frontend/static/js/fs_workspace_store.js` (`window.ClipFlowFSStore`, File System Access API + solo handle in IndexedDB + layout cartelle desktop + fallback bilingue)
+- `frontend/static/js/browser_audio_extractor.js` (`window.ClipFlowAudioExtractor`, estrazione audio streaming `file.slice` 4 MB + WebCodecs AAC mono `<= 3.5 MB` + overlap `1.5 s` + `mergeChunkTranscripts`)
+- `api/_auth.py`, `api/_llm.py`, `api/runtime_info.py`, `api/auth.py`, `api/transcribe_chunk.py`, `api/translate_batch.py`, `api/find_short.py` (API serverless Python stateless 100% stdlib con auth PIN cookie HMAC-SHA256)
+- `scripts/build_vercel_public.py` (build statico `public/` con iniezione `window.CLIPFLOW_MODE = "web-vercel"`, asset statici e font Cairo)
+- `vercel.json` (configurazione build, `outputDirectory: "public"`, `excludeFiles`, `rewrites` `/api/*` e cache headers)
+- `tests/test_web_audio_chunking.js`, `tests/test_vercel_api.py`
+
+### File modificati
+
+- `frontend/templates/index.html` (caricamento ordinato `runtime_adapter.js`, `fs_workspace_store.js`, `browser_audio_extractor.js`; nessun hardcoded `web-vercel`)
+- `frontend/static/js/browser_renderer.js` (`demuxMp4FileInChunks`, `createMuxerTarget` con `Mp4Muxer.StreamTarget` su `writableStream`)
+- `frontend/static/js/studio_flow.js` & `frontend/static/css/style.css` (integrazione completa `web-vercel` dietro `ClipFlowRuntime.isWeb()`: modale PIN AR/IT + logout, onboarding cartella PC, orchestrazione AI client-side chunked/batched, streaming MP4 su disco)
+- `.gitignore` (aggiunto `public/`), `tests/test_frontend_sync.js`, `AI_HANDOFF.md`, `CHANGELOG.md`, `docs/PROJECT_STATUS.md`
+
+### Test AUTO eseguiti (Blocco 3)
+
+- Verifica DOM 1:1 sui 7 file JS vs `frontend/templates/index.html`: `HTML IDs: 41 | JS IDs: 39`, `Duplicate: []`, `Missing: []` — **PASS**.
+- `node --check` su tutti i 7 file JS in `frontend/static/js/` — **PASS** (`0`).
+- `node .\tests\test_frontend_sync.js` — **PASS**.
+- `node .\tests\test_web_audio_chunking.js` — **PASS**.
+- `.\venv\Scripts\python.exe -m compileall -q .\main.py .\config.py .\backend .\api .\scripts .\tests` — **PASS** (`0`).
+- `.\venv\Scripts\python.exe -m unittest discover -s .\tests -v` — **151 test superati** (`Ran 151 tests in 99.898s OK`).
+- `.\venv\Scripts\python.exe -m pip check` — **PASS** (`No broken requirements found.`).
+
+
 
 
 

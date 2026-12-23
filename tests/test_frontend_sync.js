@@ -1068,6 +1068,29 @@ async function testStreamingDemuxAndMuxTarget() {
   assert.ok(memOut.blob instanceof Blob && memOut.sizeBytes > 0);
 }
 
+/* ---------- 9. Blocco 3 Web/Vercel Studio Flow Integration Guards ---------- */
+function testWebVercelStudioFlowGuards() {
+  assert.doesNotMatch(
+    htmlSource,
+    /window\.CLIPFLOW_MODE\s*=\s*"web-vercel"/u,
+    "Desktop index.html template must NOT hardcode web-vercel mode (build_vercel_public.py injects it into public/index.html).",
+  );
+  assert.match(jsSource, /window\.ClipFlowRuntime/u, "studio_flow.js must use window.ClipFlowRuntime.");
+  assert.match(jsSource, /window\.ClipFlowFSStore/u, "studio_flow.js must use window.ClipFlowFSStore.");
+  assert.match(jsSource, /window\.ClipFlowAudioExtractor/u, "studio_flow.js must use window.ClipFlowAudioExtractor.");
+  assert.match(jsSource, /\/api\/auth/u, "studio_flow.js must integrate PIN auth endpoint /api/auth.");
+  assert.match(jsSource, /\/api\/transcribe-chunk/u, "studio_flow.js must upload audio chunks to /api/transcribe-chunk.");
+  assert.match(jsSource, /\/api\/translate-batch/u, "studio_flow.js must call /api/translate-batch in web-vercel mode.");
+  assert.match(jsSource, /\/api\/find-short/u, "studio_flow.js must call /api/find-short in web-vercel mode.");
+  assert.match(jsSource, /extractAudioChunks\(/u, "studio_flow.js must use ClipFlowAudioExtractor.extractAudioChunks.");
+  assert.match(jsSource, /mergeChunkTranscripts\(/u, "studio_flow.js must use ClipFlowAudioExtractor.mergeChunkTranscripts.");
+  assert.match(jsSource, /createRenderWritableStream\(/u, "studio_flow.js must stream WebCodecs MP4 via createRenderWritableStream.");
+  assert.match(jsSource, /writeTextExports\(/u, "studio_flow.js must export readable TXT/SRT files via writeTextExports.");
+  assert.match(jsSource, /restoreWorkspaceHandle\(/u, "studio_flow.js must restore workspace handle on boot in web-vercel mode.");
+  assert.match(jsSource, /requestWorkspacePermission\(/u, "studio_flow.js must support 1-click folder reopen via requestWorkspacePermission.");
+  assert.match(jsSource, /mode-web-vercel/u, "studio_flow.js must toggle body.mode-web-vercel when in web-vercel mode.");
+}
+
 async function main() {
   testLegacyRemovalAndDomParity();
   testBilingualI18nParity();
@@ -1077,6 +1100,7 @@ async function main() {
   await testRuntimeAdapter();
   await testFsWorkspaceStore();
   await testStreamingDemuxAndMuxTarget();
+  testWebVercelStudioFlowGuards();
   process.stdout.write("Unified bilingual frontend, Canvas compositor, WebCodecs streaming & Web/Vercel storage tests passed.\n");
 }
 

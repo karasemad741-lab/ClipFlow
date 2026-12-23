@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-23 (`web-vercel` — Blocco 3: API Serverless Python Vercel, Auth PIN HMAC, Build Statico & Integrazione `studio_flow.js`)
+
+- **1. API Serverless Python 100% stdlib (`api/_auth.py`, `api/_llm.py`, `api/runtime_info.py`, `api/auth.py`, `api/transcribe_chunk.py`, `api/translate_batch.py`, `api/find_short.py`):**
+  - Autenticazione stateless con PIN verificato tramite `hmac.compare_digest` (rifiuto `503` se `CLIPFLOW_PIN`/`SESSION_SECRET` mancano), cookie `clipflow_session` firmato HMAC-SHA256 valido 7 giorni (`HttpOnly; Secure; SameSite=Lax; Path=/`, con flag `CLIPFLOW_ALLOW_INSECURE_COOKIE=1` solo per test locali HTTP) e controllo `require_auth` (`401` su cookie mancante/scaduto/manomesso).
+  - `GET /api/runtime-info` (pubblico, zero segreti), `GET/POST /api/auth` (stato sessione, login PIN e logout), `POST /api/transcribe-chunk` (tetto `4.2 MB` → `413`, parsing multipart puro in memoria, Groq Whisper `whisper-large-v3-turbo` con `verbose_json` e timestamp parola/segmento + propagazione `429`/`Retry-After`).
+  - `POST /api/translate-batch` (max `25` segmenti → `400`, prompt arabo egiziano `العامية المصرية` senza `response_format`, catena Groq → OpenRouter con `preferred_model` e `429`/`Retry-After`, modalità `batch`, `metadata` e `sync_ar`) e `POST /api/find-short` (anti-overlap `<= 15%`, compattazione prompt `<= 12.000` char, normalizzazione hashtag e YouTube Tags `<= 500` char).
+  - Zero modifiche a `backend/api.py`, `main.py`, `backend/services/llm_translation_service.py` e `requirements.txt`.
+- **2. Build statico Vercel & configurazione (`scripts/build_vercel_public.py`, `vercel.json`, `.gitignore`):**
+  - Aggiunto `public/` a `.gitignore`; `scripts/build_vercel_public.py` genera `public/` copiando solo `index.html` (con iniezione di `<script>window.CLIPFLOW_MODE = "web-vercel";</script>` senza alterare `frontend/templates/index.html`), `frontend/static/` e i font in `public/api/fonts/files/` + manifest `public/api/fonts/index.json`.
+  - Creato `vercel.json` con `buildCommand`, `outputDirectory: "public"`, `excludeFiles` sulle funzioni Python, `rewrites` same-origin per tutti i 5 endpoint `/api/*` + `/api/fonts` e header `Cache-Control: immutable` su vendor e font.
+- **3. Integrazione completa `web-vercel` nel frontend (`frontend/static/js/studio_flow.js`, `fs_workspace_store.js`, `style.css`):**
+  - Tutto rigorosamente isolato dietro `ClipFlowRuntime.isWeb()` (modalità desktop `local-python` intatta al 100%): modale PIN Light Mode bilingue AR/IT + logout topbar, onboarding cartella locale PC sulla Home (`pickWorkspaceFolder` / `restoreWorkspaceHandle` / `requestWorkspacePermission` / avviso fallback), rimozione UI server-only (barra YouTube, `Apri cartella`, FFmpeg server), font/musica/progetti/render su cartella locale dell'utente (`deleteRender` e fallback sessione aggiunti in `fs_workspace_store.js`).
+  - Pipeline AI client-side completa: `ClipFlowAudioExtractor.extractAudioChunks` → `/api/transcribe-chunk` → `mergeChunkTranscripts` → `original.json` + `.txt`/`.srt` in `3 - Testi/`; skip traduzione `0s` o traduzione batch da `16` (max 2 worker + backoff `429`) su `/api/translate-batch`; AI Shorts Finder su `/api/find-short`; export WebCodecs in streaming diretto via `createRenderWritableStream` (`StreamTarget`) in `2 - Video Pronti/` con fallback `triggerDirectDownload`.
+- **4. Test & Verifiche (`tests/test_vercel_api.py`, `tests/test_frontend_sync.js`):**
+  - Aggiunti **17 nuovi test** in `tests/test_vercel_api.py` (auth/PIN/cookie/expiry/tamper/logout, `transcribe-chunk` 401/413/multipart/429, `translate-batch` 401/400/prompt egiziano/no `response_format`/fallback+429, `find-short` 401/409/tags, `build_vercel_public.py` zero leak e validazione `vercel.json`) ed esteso `tests/test_frontend_sync.js` con guardie `web-vercel`.
+  - AUTO: DOM 1:1 (`HTML IDs: 41 | JS IDs: 39`, `Duplicate: []`, `Missing: []`), `node --check` su tutti i 7 JS, `node .\tests\test_frontend_sync.js`, `node .\tests\test_web_audio_chunking.js`, `compileall`, **151 test unittest Python** (`Ran 151 tests in 99.898s OK`) e `pip check` — tutti PASS.
+
 ## 2026-12-23 (`web-vercel` — Blocco 2: Estrazione Audio Client-Side a Bassa RAM, Chunk `<= 3.5 MB` & Merge Trascrizioni)
 
 - **1. Estrazione e chunking audio streaming nel browser (`frontend/static/js/browser_audio_extractor.js`):**
