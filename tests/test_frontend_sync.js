@@ -9,6 +9,7 @@ const ROOT = path.join(__dirname, "..");
 const HTML_PATH = path.join(ROOT, "frontend", "templates", "index.html");
 const RUNTIME_JS_PATH = path.join(ROOT, "frontend", "static", "js", "runtime_adapter.js");
 const FS_STORE_JS_PATH = path.join(ROOT, "frontend", "static", "js", "fs_workspace_store.js");
+const AUDIO_EXT_JS_PATH = path.join(ROOT, "frontend", "static", "js", "browser_audio_extractor.js");
 const LOCAL_STORE_JS_PATH = path.join(ROOT, "frontend", "static", "js", "local_renders_store.js");
 const COMPOSITOR_JS_PATH = path.join(ROOT, "frontend", "static", "js", "canvas_compositor.js");
 const RENDERER_JS_PATH = path.join(ROOT, "frontend", "static", "js", "browser_renderer.js");
@@ -20,6 +21,7 @@ const LEGACY_JS_PATH = path.join(ROOT, "frontend", "static", "js", "project.js")
 const htmlSource = fs.readFileSync(HTML_PATH, "utf8");
 const runtimeSource = fs.readFileSync(RUNTIME_JS_PATH, "utf8");
 const fsStoreSource = fs.readFileSync(FS_STORE_JS_PATH, "utf8");
+const audioExtSource = fs.readFileSync(AUDIO_EXT_JS_PATH, "utf8");
 const localStoreSource = fs.readFileSync(LOCAL_STORE_JS_PATH, "utf8");
 const compositorSource = fs.readFileSync(COMPOSITOR_JS_PATH, "utf8");
 const rendererSource = fs.readFileSync(RENDERER_JS_PATH, "utf8");
@@ -37,12 +39,14 @@ function testLegacyRemovalAndDomParity() {
   assert.equal(fs.existsSync(MP4MUXER_PATH), true, "Vendored mp4-muxer.js must exist.");
   assert.equal(fs.existsSync(RUNTIME_JS_PATH), true, "runtime_adapter.js must exist.");
   assert.equal(fs.existsSync(FS_STORE_JS_PATH), true, "fs_workspace_store.js must exist.");
+  assert.equal(fs.existsSync(AUDIO_EXT_JS_PATH), true, "browser_audio_extractor.js must exist.");
   assert.equal(fs.existsSync(LOCAL_STORE_JS_PATH), true, "local_renders_store.js must exist.");
   assert.match(htmlSource, /<html\s+lang="ar"\s+dir="rtl">/u, "HTML must default to Arabic RTL.");
   assert.match(htmlSource, /\/static\/js\/vendor\/mp4box\.all\.min\.js/u, "HTML must load vendored mp4box.");
   assert.match(htmlSource, /\/static\/js\/vendor\/mp4-muxer\.js/u, "HTML must load vendored mp4-muxer.");
   assert.match(htmlSource, /\/static\/js\/runtime_adapter\.js/u, "HTML must load runtime_adapter.js.");
   assert.match(htmlSource, /\/static\/js\/fs_workspace_store\.js/u, "HTML must load fs_workspace_store.js.");
+  assert.match(htmlSource, /\/static\/js\/browser_audio_extractor\.js/u, "HTML must load browser_audio_extractor.js.");
   assert.match(htmlSource, /\/static\/js\/local_renders_store\.js/u, "HTML must load local_renders_store.js.");
   assert.match(htmlSource, /\/static\/js\/canvas_compositor\.js/u, "HTML must load canvas_compositor.js.");
   assert.match(htmlSource, /\/static\/js\/browser_renderer\.js/u, "HTML must load browser_renderer.js.");
@@ -50,19 +54,21 @@ function testLegacyRemovalAndDomParity() {
   assert.doesNotMatch(htmlSource, /project\.js/u, "HTML must not reference legacy project.js.");
   assert.doesNotMatch(htmlSource, /simple-workspace/u, "HTML must not contain legacy simple-workspace.");
 
-  // Script load order check: vendor -> runtime -> fs_store -> local_renders_store -> compositor -> browser_renderer -> studio_flow
+  // Script load order check: vendor -> runtime -> fs_store -> browser_audio_extractor -> local_renders_store -> compositor -> browser_renderer -> studio_flow
   const idxMp4Box = htmlSource.indexOf("vendor/mp4box.all.min.js");
   const idxMp4Mux = htmlSource.indexOf("vendor/mp4-muxer.js");
   const idxRuntime = htmlSource.indexOf("runtime_adapter.js");
   const idxFsStore = htmlSource.indexOf("fs_workspace_store.js");
+  const idxAudioExt = htmlSource.indexOf("browser_audio_extractor.js");
   const idxStore = htmlSource.indexOf("local_renders_store.js");
   const idxComp = htmlSource.indexOf("canvas_compositor.js");
   const idxRend = htmlSource.indexOf("browser_renderer.js");
   const idxStudio = htmlSource.indexOf("studio_flow.js");
   assert.ok(
     idxMp4Box < idxRuntime && idxMp4Mux < idxRuntime && idxRuntime < idxFsStore
-      && idxFsStore < idxStore && idxStore < idxComp && idxComp < idxRend && idxRend < idxStudio,
-    "Frontend scripts must load in dependency order: vendor -> runtime_adapter -> fs_workspace_store -> local_renders_store -> compositor -> browser_renderer -> studio_flow.",
+      && idxFsStore < idxAudioExt && idxAudioExt < idxStore
+      && idxStore < idxComp && idxComp < idxRend && idxRend < idxStudio,
+    "Frontend scripts must load in dependency order: vendor -> runtime_adapter -> fs_workspace_store -> browser_audio_extractor -> local_renders_store -> compositor -> browser_renderer -> studio_flow.",
   );
 
   // Boot loader + review audio element + home hidden by default to prevent F5 flash
@@ -78,7 +84,7 @@ function testLegacyRemovalAndDomParity() {
 
   const htmlIdSet = new Set(htmlIds);
   const jsIds = new Set();
-  for (const src of [runtimeSource, fsStoreSource, localStoreSource, compositorSource, rendererSource, jsSource]) {
+  for (const src of [runtimeSource, fsStoreSource, audioExtSource, localStoreSource, compositorSource, rendererSource, jsSource]) {
     for (const m of src.matchAll(/\$\("([^"]+)"\)/gu)) jsIds.add(m[1]);
     for (const m of src.matchAll(/getElementById\("([^"]+)"\)/gu)) jsIds.add(m[1]);
   }

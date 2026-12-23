@@ -45,6 +45,7 @@ ClipFlow/
 │           │   └── mp4-muxer.js      Muxer MP4 fastStart client-side vendored (locale, zero CDN).
 │           ├── runtime_adapter.js    Rilevamento modalità runtime ("local-python" default | "web-vercel" via window.CLIPFLOW_MODE o GET /api/runtime-info) + feature flags.
 │           ├── fs_workspace_store.js Storage cartella reale PC (File System Access API: solo handle in IndexedDB clipflow_fs_handles, mai MP4; fallback sicuro non-Chromium).
+│           ├── browser_audio_extractor.js Estrazione audio streaming a bassa RAM nel browser (file.slice 4 MB + AudioDecoder/Encoder AAC mono 16 kHz 32 kbps -> chunk .m4a <= 3.5 MB con overlap 1.5s + mergeChunkTranscripts + audio review via ClipFlowFSStore).
 │           ├── local_renders_store.js Cronologia locale MP4 esportati dal browser (OPFS clipflow_renders/ + fallback IndexedDB).
 │           ├── canvas_compositor.js  Motore condiviso 1:1 video + crop continuo + sfondo sfocato 16:9 + sottotitoli + Word Box Pill + 5 Titoli Hook.
 │           ├── browser_renderer.js   Motore additivo di rendering MP4 nel browser (WebCodecs + input chunked file.slice + output streaming StreamTarget su disco + OfflineAudioContext ducking).
@@ -66,6 +67,10 @@ Tutte le funzionalità backend, frontend e packaging portatile sono implementate
 
 Funzionalità operative complete:
 
+- **Branch `web-vercel` — Blocco 2 (Estrazione audio client-side a bassa RAM & merge trascrizioni):**
+  - `frontend/static/js/browser_audio_extractor.js` (`window.ClipFlowAudioExtractor`): demux audio a blocchi da `4 MB` (`file.slice` + `MP4Box`, mai `file.arrayBuffer()` sull'intero video), decodifica incrementale WebCodecs `AudioDecoder` → conversione mono + downsampling `16 kHz` a blocchi (`createMonoResampler`) → ricodifica `AudioEncoder` AAC mono `32 kbps` in chunk `.m4a` (`mp4-muxer.js`) chiusi prima di **`3.5 MB`** (o `9 min`) con ring buffer circolare da **`1.5 s`** di overlap sull'audio originale (~96 KB in RAM).
+  - Mux simultaneo della traccia continua leggera `playbackBlob` (timestamp monotoni senza duplicare l'overlap) con salvataggio/lettura diretta in `_dati_app/audio/` tramite `ClipFlowFSStore.saveAudioBlob` / `readAudioBlob` per l'ascolto istantaneo in Revisione Testi; fallback controllato `OfflineAudioContext` limitato a clip brevi/medie (`<= 120 MB` / `<= 12 min`) ed errori bilingui espliciti AR/IT su codec non supportati.
+  - `mergeChunkTranscripts(chunkResults, overlapSeconds = 1.5)`: somma `startOffset` su segmenti e parole, deduplica parole e frasi (anche parzialmente sovrapposte o con jitter/punteggiatura araba) nella finestra di overlap mantenendo ordine strettamente monotono e lo schema JSON esatto `{ segments, words, text, language, duration }`.
 - **Branch `web-vercel` — Blocco 1 (Fondamenta Web/Vercel same-origin a zero file su server e bassa RAM):**
   - `frontend/static/js/runtime_adapter.js` (`window.ClipFlowRuntime`): default `"local-python"` (zero impatto sul desktop); rileva `"web-vercel"` da `window.CLIPFLOW_MODE` o `GET /api/runtime-info` (fallback silenzioso su 404/errore), esponendo `isWeb()`, `supportsDirectoryPicker()` e `getFeatures()` (`youtube`, `server_render`, `open_folder`, `pin_auth`).
   - `frontend/static/js/fs_workspace_store.js` (`window.ClipFlowFSStore`): File System Access API (`showDirectoryPicker({ mode: "readwrite" })`) salvando in IndexedDB (`clipflow_fs_handles`) **solo** handle leggeri (mai file MP4); struttura identica al desktop (`I Miei Progetti/<Nome>/1 - Video Originale / 2 - Video Pronti / 3 - Testi / _dati_app`, `La Mia Musica/`, `I Miei Font/`, `impostazioni_utente.json`), stato `"needs-permission"` per riapertura 1-clic, `attachSourceVideo` handle-first senza duplicare file giganti, `createRenderWritableStream` in `2 - Video Pronti/`, `writeTextExports` in `3 - Testi/` e fallback bilingue AR/IT per browser senza `showDirectoryPicker`.
@@ -268,16 +273,18 @@ Eseguire dalla root `C:\Users\mekha\Documents\ClipFlow`, usando il venv già pre
 .\venv\Scripts\python.exe -m compileall -q .\main.py .\config.py .\backend .\scripts .\tests
 node --check .\frontend\static\js\runtime_adapter.js
 node --check .\frontend\static\js\fs_workspace_store.js
+node --check .\frontend\static\js\browser_audio_extractor.js
 node --check .\frontend\static\js\local_renders_store.js
 node --check .\frontend\static\js\canvas_compositor.js
 node --check .\frontend\static\js\browser_renderer.js
 node --check .\frontend\static\js\studio_flow.js
 node .\tests\test_frontend_sync.js
+node .\tests\test_web_audio_chunking.js
 .\venv\Scripts\python.exe -m pip check
 ```
 
-Risultato di riferimento corrente (`web-vercel`): **134 unittest passati** (`Ran 134 tests in 96.201s OK`); `node --check` su tutti i 6 file JS (`runtime_adapter.js`, `fs_workspace_store.js`, `local_renders_store.js`, `canvas_compositor.js`, `browser_renderer.js`, `studio_flow.js`), regressioni frontend + Web/Vercel Blocco 1 (`test_frontend_sync.js`) e verifica DOM 1:1 (`41` ID HTML, `38` ref JS, `0` duplicati, `0` mancanti) passati. Non dichiarare una modifica riuscita senza aver eseguito i controlli pertinenti e riportato l'output effettivo.
+Risultato di riferimento corrente (`web-vercel`): **134 unittest passati** (`Ran 134 tests in 88.299s OK`); `node --check` su tutti i 7 file JS (`browser_audio_extractor.js`, `browser_renderer.js`, `canvas_compositor.js`, `fs_workspace_store.js`, `local_renders_store.js`, `runtime_adapter.js`, `studio_flow.js`), regressioni frontend (`test_frontend_sync.js`), test estrazione/chunking/merge audio (`test_web_audio_chunking.js`) e verifica DOM 1:1 (`41` ID HTML, `38` ref JS, `0` duplicati, `0` mancanti) passati. Non dichiarare una modifica riuscita senza aver eseguito i controlli pertinenti e riportato l'output effettivo.
 
 ## Prossimi obiettivi
 
-1. **Branch `web-vercel` — Blocco 2:** integrare `ClipFlowRuntime` e `ClipFlowFSStore` in `studio_flow.js` per il flusso Web/Vercel (scelta/riapertura cartella, streaming MP4 su disco, proxy API Vercel same-origin e PIN auth).
+1. **Branch `web-vercel` — Blocco 3:** implementare le API serverless Vercel same-origin (`/api/runtime-info`, PIN auth, proxy Whisper/Groq/OpenRouter) e collegare `ClipFlowRuntime`, `ClipFlowFSStore` e `ClipFlowAudioExtractor` nel flusso UI di `studio_flow.js`.

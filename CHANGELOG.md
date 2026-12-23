@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-23 (`web-vercel` — Blocco 2: Estrazione Audio Client-Side a Bassa RAM, Chunk `<= 3.5 MB` & Merge Trascrizioni)
+
+- **1. Estrazione e chunking audio streaming nel browser (`frontend/static/js/browser_audio_extractor.js`):**
+  - Creato `window.ClipFlowAudioExtractor` con demux audio streaming a blocchi da `4 MB` (`file.slice` + `MP4Box`, senza mai leggere l'intero video con `file.arrayBuffer()`), decodifica incrementale WebCodecs `AudioDecoder`, conversione mono + downsampling `16 kHz` a blocchi (`createMonoResampler`) e ricodifica `AudioEncoder` AAC mono `32 kbps` impacchettata in `.m4a` via `mp4-muxer.js`.
+  - Rotazione automatica del chunk prima di superare **`3.5 MB`** (con margine box `ftyp`/`moov`) o **`9 minuti`** (`540 s`), con ring buffer da **`1.5 s`** di overlap sull'audio originale (~96 KB in RAM) per non troncare mai parole al confine.
+  - Generazione simultanea di `playbackBlob` continuo (timestamp monotoni senza duplicare l'overlap) + helper `savePlaybackAudioToWorkspace` / `readPlaybackAudioFromWorkspace` collegati a `ClipFlowFSStore.saveAudioBlob` / `readAudioBlob` (`_dati_app/audio/`).
+  - Fallback controllato `OfflineAudioContext` riservato a clip brevi/medie (`<= 120 MB` e `<= 12 min`) con errori espliciti bilingui AR/IT che indicano il codec audio non supportato.
+- **2. Unione timestamp e deduplica (`mergeChunkTranscripts`):**
+  - Somma `startOffset` a tutti i segmenti e parole, deduplica sovrapposizioni nella finestra di `1.5 s` (gestendo jitter temporale, punteggiatura/diacritici arabi e sovrapposizioni parziali di frase) con ordine temporale strettamente monotono e schema JSON compatibile `{ segments, words, text, language, duration }`.
+- **3. Wiring & Verifiche (`frontend/templates/index.html`, `tests/test_frontend_sync.js`, `tests/test_web_audio_chunking.js`):**
+  - Caricato `browser_audio_extractor.js` in `index.html` e aggiunto `tests/test_web_audio_chunking.js` (limiti `<= 3.5 MB`, `startOffset` + overlap `1.5 s`, streaming `file.slice` + salvataggio `ClipFlowFSStore`, errore bilingue codec non supportato, `mergeChunkTranscripts` multi-chunk IT/AR).
+  - AUTO: DOM 1:1 sui 7 file JS (`HTML IDs: 41 | JS refs: 38`, `Duplicate: []`, `Missing: []`), `node --check` su tutti i 7 JS + test, `node .\tests\test_frontend_sync.js`, `node .\tests\test_web_audio_chunking.js` e **134 test unittest Python** (`Ran 134 tests in 88.299s OK`) — tutti PASS.
+
 ## 2026-12-23 (`web-vercel` — Blocco 1: Runtime Adapter, Storage Cartella Reale PC & Streaming MP4 a Bassa RAM)
 
 - **1. Rilevamento runtime isolato (`frontend/static/js/runtime_adapter.js`):**
