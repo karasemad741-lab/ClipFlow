@@ -368,11 +368,72 @@
     drawSourceWithRect(ctx, videoSource, srcW, srcH, effW, effH, r, rot);
   }
 
+  /* ---------- Explicit Canvas Font Preloader (document.fonts.load) ---------- */
+  const canvasFontLoadPromises = new Map();
+
+  function cleanFontFamilyName(family) {
+    return String(family || "Cairo").replace(/["\\\r\n]/g, "").trim() || "Cairo";
+  }
+
+  /**
+   * Explicitly preloads the selected font via `document.fonts.load(...)` before Canvas draw / MP4 export
+   * so neither live preview nor WebCodecs export ever falls back silently to a system font.
+   */
+  async function ensureCanvasFontReady(family, { bold = false, sizePx = 64, sampleText = "" } = {}) {
+    const fam = cleanFontFamilyName(family);
+    const docFonts = typeof document !== "undefined" ? document.fonts : null;
+    if (!docFonts || typeof docFonts.load !== "function") return false;
+    const weight = bold ? "700" : "400";
+    const px = Math.max(16, Math.round(finiteNum(sizePx, 64)));
+    const key = `${fam}|${weight}`;
+    if (canvasFontLoadPromises.has(key)) {
+      return canvasFontLoadPromises.get(key);
+    }
+    const sample = String(sampleText || "سلام Aa 123");
+    const task = (async () => {
+      try {
+        const loads = [
+          docFonts.load(`${weight} ${px}px "${fam}"`, sample),
+          docFonts.load(`400 ${px}px "${fam}"`, sample),
+        ];
+        if (weight !== "700") {
+          loads.push(docFonts.load(`700 ${px}px "${fam}"`, sample));
+        }
+        const results = await Promise.allSettled(loads);
+        return results.some((r) => r.status === "fulfilled" && Array.isArray(r.value) && r.value.length > 0);
+      } catch {
+        return false;
+      }
+    })();
+    canvasFontLoadPromises.set(key, task);
+    const ok = await task;
+    if (!ok) canvasFontLoadPromises.delete(key);
+    return ok;
+  }
+
+  async function preloadFontsForStyle(styleOptions) {
+    const st = styleOptions || {};
+    const fam = cleanFontFamilyName(st.font_family || "Cairo");
+    const bold = Boolean(st.bold);
+    const tasks = [ensureCanvasFontReady(fam, { bold, sizePx: st.arabic_font_size || 80 })];
+    if (fam.toLowerCase() !== "cairo") {
+      tasks.push(ensureCanvasFontReady("Cairo", { bold, sizePx: st.arabic_font_size || 80 }));
+    }
+    const results = await Promise.allSettled(tasks);
+    return results.some((r) => r.status === "fulfilled" && r.value);
+  }
+
   /* ---------- Font Metrics & Balanced Word-Wrapping (ASS WrapStyle: 0) ---------- */
   function calibratedFontSize(ctx, family, bold, assSize, scaleRatio = 1) {
     const scaledAss = Math.max(10, finiteNum(assSize, 100) * scaleRatio);
     const weight = bold ? "700" : "400";
-    const fam = String(family || "Cairo").replace(/["\\\r\n]/g, "") || "Cairo";
+    const fam = cleanFontFamilyName(family);
+    if (typeof document !== "undefined" && document.fonts && typeof document.fonts.load === "function") {
+      const cacheKey = `${fam}|${weight}`;
+      if (!canvasFontLoadPromises.has(cacheKey)) {
+        ensureCanvasFontReady(fam, { bold, sizePx: Math.max(24, Math.round(scaledAss)) }).catch(() => {});
+      }
+    }
     ctx.font = `${weight} ${scaledAss.toFixed(1)}px "${fam}", "Cairo", sans-serif`;
     const m = ctx.measureText("أبجM");
     const boxH = (m.fontBoundingBoxAscent || scaledAss * 0.8) + (m.fontBoundingBoxDescent || scaledAss * 0.25);
@@ -868,6 +929,8 @@
     TITLE_PRESET_SPECS,
     stripPunctuationWord,
     buildCanvasCues,
+    ensureCanvasFontReady,
+    preloadFontsForStyle,
     getVideoSourceDimensions,
     normalizeRotation,
     resolveCropOffsetPercent,

@@ -480,6 +480,22 @@
       seg_retranslate_it_title: "إعادة ترجمة هذه الجملة إلى الإيطالية (عربي → إيطالي)",
       seg_retranslating_it: "جاري تحديث الإيطالية…",
       seg_retranslate_err: "فشل التحديث — اضغط ↻ للمحاولة",
+      seg_reset_title: "استعادة هذا المقطع إلى النص الأصلي",
+      seg_reset_done: "تمت استعادة هذا المقطع إلى النص الأصلي.",
+      font_group_ar: "الخطوط العربية (8 خطوط مختلفة)",
+      font_group_it: "الخطوط الإيطالية واللاتينية (8 خطوط مختلفة)",
+      font_group_custom: "خطوطك المضافة",
+      font_kind_clean: "عادي واضح",
+      font_kind_calligraphic: "خطاط",
+      font_kind_artistic: "فني",
+      font_kind_kufi: "كوفي",
+      font_kind_handwritten: "خط يد",
+      font_kind_display: "عريض مميز",
+      font_kind_script: "مائل انسيابي",
+      font_kind_serif: "كلاسيكي أنيق",
+      font_kind_classic: "ملكي",
+      font_sample_ar: "سلام ومحبة",
+      font_sample_it: "Parole di luce",
       asr_engine_section: "محرك التفريغ النشط",
       asr_opt_cohere_title: "Cohere 2.0 (الرئيسي)",
       asr_opt_cohere_sub: "صوت WAV 16 kHz غير مضغوط • أدق تفريغ للعربية",
@@ -906,6 +922,22 @@
       seg_retranslate_it_title: "Ri-traduci questa frase in italiano (AR → IT)",
       seg_retranslating_it: "Aggiornamento italiano…",
       seg_retranslate_err: "Errore — premi ↻ per riprovare",
+      seg_reset_title: "Ripristina questo riquadro all'originale",
+      seg_reset_done: "Riquadro ripristinato al testo originale.",
+      font_group_ar: "Font Arabi (8 stili distinti)",
+      font_group_it: "Font Italiani / Latini (8 stili distinti)",
+      font_group_custom: "I tuoi font caricati",
+      font_kind_clean: "Pulito",
+      font_kind_calligraphic: "Calligrafico",
+      font_kind_artistic: "Artistico",
+      font_kind_kufi: "Kufi",
+      font_kind_handwritten: "Manoscritto",
+      font_kind_display: "Display",
+      font_kind_script: "Corsivo",
+      font_kind_serif: "Elegante",
+      font_kind_classic: "Classico",
+      font_sample_ar: "سلام ومحبة",
+      font_sample_it: "Parole di luce",
       asr_engine_section: "Motore di trascrizione",
       asr_opt_cohere_title: "Cohere 2.0 (Principale)",
       asr_opt_cohere_sub: "Audio WAV 16 kHz non compresso • massima qualità",
@@ -1332,6 +1364,22 @@
       seg_retranslate_it_title: "Re-translate this line to Italian (AR → IT)",
       seg_retranslating_it: "Updating Italian…",
       seg_retranslate_err: "Failed — press ↻ to retry",
+      seg_reset_title: "Reset this segment to original",
+      seg_reset_done: "Segment restored to original.",
+      font_group_ar: "Arabic Fonts (8 distinct styles)",
+      font_group_it: "Italian / Latin Fonts (8 distinct styles)",
+      font_group_custom: "Your uploaded fonts",
+      font_kind_clean: "Clean",
+      font_kind_calligraphic: "Calligraphic",
+      font_kind_artistic: "Artistic",
+      font_kind_kufi: "Kufi",
+      font_kind_handwritten: "Handwritten",
+      font_kind_display: "Display",
+      font_kind_script: "Script",
+      font_kind_serif: "Elegant",
+      font_kind_classic: "Classic",
+      font_sample_ar: "سلام ومحبة",
+      font_sample_it: "Parole di luce",
       asr_engine_section: "Active transcription engine",
       asr_opt_cohere_title: "Cohere 2.0 (Primary)",
       asr_opt_cohere_sub: "Uncompressed 16 kHz Mono WAV • highest Arabic accuracy",
@@ -1889,6 +1937,30 @@
     }, 400);
   }
 
+  /* ---------- Distinct Curated Arabic (8) + Italian/Latin (8) Font Catalog ---------- */
+  const CURATED_STUDIO_FONTS = [
+    // Arabic (2 clean + 6 calligraphic/cursive/artistic)
+    { filename: "Cairo-Regular.ttf", name: "Cairo", family: "Cairo", script: "ar", category: "arabic", kind: "clean", weight: "400", bold: false, url: "/static/fonts/Cairo-Regular.ttf" },
+    { filename: "Cairo-Bold.ttf", name: "Cairo", family: "Cairo", script: "ar", category: "arabic", kind: "clean", weight: "700", bold: true, url: "/static/fonts/Cairo-Bold.ttf" },
+    { filename: "Tajawal-Regular.ttf", name: "Tajawal", family: "Tajawal", script: "ar", category: "arabic", kind: "clean", weight: "400", bold: false, url: "/static/fonts/Tajawal-Regular.ttf" },
+    { filename: "Tajawal-Bold.ttf", name: "Tajawal", family: "Tajawal", script: "ar", category: "arabic", kind: "clean", weight: "700", bold: true, url: "/static/fonts/Tajawal-Bold.ttf" },
+    { filename: "ArefRuqaa-Bold.ttf", name: "Aref Ruqaa", family: "Aref Ruqaa", script: "ar", category: "arabic", kind: "calligraphic", weight: "400 700", bold: true, url: "/static/fonts/ArefRuqaa-Bold.ttf" },
+    { filename: "Amiri-Bold.ttf", name: "Amiri", family: "Amiri", script: "ar", category: "arabic", kind: "calligraphic", weight: "400 700", bold: true, url: "/static/fonts/Amiri-Bold.ttf" },
+    { filename: "Rakkas-Regular.ttf", name: "Rakkas", family: "Rakkas", script: "ar", category: "arabic", kind: "artistic", weight: "400 700", bold: false, url: "/static/fonts/Rakkas-Regular.ttf" },
+    { filename: "ReemKufi-Variable.ttf", name: "Reem Kufi", family: "Reem Kufi", script: "ar", category: "arabic", kind: "kufi", weight: "400 700", bold: false, url: "/static/fonts/ReemKufi-Variable.ttf" },
+    { filename: "Marhey-Variable.ttf", name: "Marhey", family: "Marhey", script: "ar", category: "arabic", kind: "handwritten", weight: "300 700", bold: false, url: "/static/fonts/Marhey-Variable.ttf" },
+    { filename: "Lalezar-Regular.ttf", name: "Lalezar", family: "Lalezar", script: "ar", category: "arabic", kind: "display", weight: "400 700", bold: false, url: "/static/fonts/Lalezar-Regular.ttf" },
+    // Italian / Latin (2 clean + 6 cursive/handwritten/elegant)
+    { filename: "Inter-Variable.ttf", name: "Inter", family: "Inter", script: "latin", category: "latin", kind: "clean", weight: "100 900", bold: false, url: "/static/fonts/Inter-Variable.ttf" },
+    { filename: "Montserrat-Variable.ttf", name: "Montserrat", family: "Montserrat", script: "latin", category: "latin", kind: "clean", weight: "100 900", bold: false, url: "/static/fonts/Montserrat-Variable.ttf" },
+    { filename: "DancingScript-Variable.ttf", name: "Dancing Script", family: "Dancing Script", script: "latin", category: "latin", kind: "script", weight: "400 700", bold: false, url: "/static/fonts/DancingScript-Variable.ttf" },
+    { filename: "GreatVibes-Regular.ttf", name: "Great Vibes", family: "Great Vibes", script: "latin", category: "latin", kind: "calligraphic", weight: "400 700", bold: false, url: "/static/fonts/GreatVibes-Regular.ttf" },
+    { filename: "Caveat-Variable.ttf", name: "Caveat", family: "Caveat", script: "latin", category: "latin", kind: "handwritten", weight: "400 700", bold: false, url: "/static/fonts/Caveat-Variable.ttf" },
+    { filename: "PlayfairDisplay-Variable.ttf", name: "Playfair Display", family: "Playfair Display", script: "latin", category: "latin", kind: "serif", weight: "400 900", bold: false, url: "/static/fonts/PlayfairDisplay-Variable.ttf" },
+    { filename: "CormorantGaramond-Variable.ttf", name: "Cormorant Garamond", family: "Cormorant Garamond", script: "latin", category: "latin", kind: "serif", weight: "300 700", bold: false, url: "/static/fonts/CormorantGaramond-Variable.ttf" },
+    { filename: "Cinzel-Variable.ttf", name: "Cinzel", family: "Cinzel", script: "latin", category: "latin", kind: "classic", weight: "400 900", bold: false, url: "/static/fonts/Cinzel-Variable.ttf" },
+  ];
+
   /* ---------- Stable FontFace Cache (loadedFontsCache Map + fontLoadSeq) ---------- */
   const loadedFontsCache = new Map(); // key "family|filename" -> Promise<boolean>
   let fontLoadSeq = 0;
@@ -1905,9 +1977,40 @@
   async function loadFontsList() {
     let baseList = [];
     try {
-      const list = await api("/api/fonts");
-      baseList = Array.isArray(list) ? list : [];
-    } catch { baseList = []; }
+      const res = await fetch("/static/fonts/manifest.json", { cache: "no-cache" });
+      if (res && res.ok) {
+        const manifest = await res.json();
+        if (Array.isArray(manifest) && manifest.length) baseList = manifest.map((f) => ({ ...f, legacy: false }));
+      }
+    } catch { /* fallback to built-in curated catalog */ }
+    if (!baseList.length) {
+      baseList = CURATED_STUDIO_FONTS.map((f) => ({ ...f, legacy: false }));
+    }
+
+    // Merge /api/fonts for custom desktop uploads or legacy project fallback (keeping lookalikes flagged legacy)
+    try {
+      const apiList = await api("/api/fonts");
+      if (Array.isArray(apiList)) {
+        const seenFam = new Set(baseList.map((f) => String(f.family || "").toLowerCase()));
+        const seenFile = new Set(baseList.map((f) => String(f.filename || "").toLowerCase()));
+        for (const af of apiList) {
+          if (!af || !af.filename) continue;
+          const fnLow = String(af.filename).toLowerCase();
+          const fam = af.family || inferFontFamilyFromFilename(af.filename);
+          const famLow = String(fam).toLowerCase();
+          if (seenFile.has(fnLow) || seenFam.has(famLow)) continue;
+          seenFile.add(fnLow);
+          baseList.push({
+            ...af,
+            family: fam,
+            name: af.name || fam,
+            script: af.script || (af.category === "latin" ? "latin" : "ar"),
+            kind: af.kind || "clean",
+            legacy: af.legacy === true,
+          });
+        }
+      }
+    } catch { /* static manifest already loaded */ }
 
     if (isWebMode() && FSStore()) {
       try {
@@ -1918,9 +2021,16 @@
           for (const lf of (localFonts || [])) {
             if (!lf || !lf.filename || seen.has(lf.filename.toLowerCase())) continue;
             seen.add(lf.filename.toLowerCase());
+            const fam = inferFontFamilyFromFilename(lf.filename);
             baseList.push({
               filename: lf.filename,
-              family: inferFontFamilyFromFilename(lf.filename),
+              name: fam,
+              family: fam,
+              script: "custom",
+              category: "custom",
+              kind: "clean",
+              custom: true,
+              legacy: false,
               localHandle: lf.fileHandle || null,
               localFile: lf.file || null,
             });
@@ -1939,7 +2049,8 @@
     if (!item || typeof window.FontFace !== "function") return Promise.resolve(false);
     const key = `${item.family}|${item.filename}|${item.localHandle || item.localFile ? "local" : "remote"}`;
     if (loadedFontsCache.has(key)) return loadedFontsCache.get(key);
-    const isBold = /bold|700|800|heavy|black/i.test(item.filename);
+    const isBold = Boolean(item.bold) || /bold|700|800|heavy|black/i.test(item.filename || "");
+    const weight = item.weight || (isBold ? "700" : "400");
     const promise = (async () => {
       try {
         let source;
@@ -1948,12 +2059,12 @@
           source = await f.arrayBuffer();
         } else if (item.localFile && typeof item.localFile.arrayBuffer === "function") {
           source = await item.localFile.arrayBuffer();
+        } else if (item.url) {
+          source = `url("${item.url}")`;
         } else {
           source = `url("/api/fonts/files/${encodeURIComponent(item.filename)}")`;
         }
-        const ff = new window.FontFace(item.family, source, {
-          weight: isBold ? "700" : "400",
-        });
+        const ff = new window.FontFace(item.family, source, { weight });
         await ff.load();
         document.fonts.add(ff);
         return true;
@@ -1969,10 +2080,17 @@
     if (!family || typeof window.FontFace !== "function") return;
     const seq = ++fontLoadSeq;
     const matches = S.fontFiles.filter((f) => f.family === family);
-    if (!matches.length) return;
-    const results = await Promise.all(matches.map(loadSingleFontEntry));
+    const results = matches.length ? await Promise.all(matches.map(loadSingleFontEntry)) : [];
+    const comp = Compositor();
+    let docLoaded = false;
+    if (comp && typeof comp.ensureCanvasFontReady === "function") {
+      docLoaded = await comp.ensureCanvasFontReady(family, {
+        bold: Boolean(S.settings?.subtitle_style?.bold),
+        sizePx: S.settings?.subtitle_style?.arabic_font_size || 80,
+      }).catch(() => false);
+    }
     // Only redraw if this font is STILL the latest requested font (anti-race!)
-    if (seq === fontLoadSeq && results.some(Boolean)) {
+    if (seq === fontLoadSeq && (docLoaded || results.some(Boolean))) {
       CanvasLoop.markDirty();
     }
   }
@@ -2956,14 +3074,20 @@
             media_id: mediaId,
             model: "passthrough-original",
             provider: "local",
-            segments: withWords.map((s) => ({
-              id: s.id,
-              start: s.start,
-              end: s.end,
-              ar: s.text,
-              it: s.text,
-              words: s.words || [],
-            })),
+            segments: withWords.map((s) => {
+              const initWords = cloneWordTimings(s.words);
+              return {
+                id: s.id,
+                start: s.start,
+                end: s.end,
+                ar: s.text,
+                it: s.text,
+                words: initWords,
+                originalAr: s.text,
+                originalIt: s.text,
+                originalWords: cloneWordTimings(initWords),
+              };
+            }),
             metadata: {
               title: (S.project && S.project.name) || "Video",
               description: String(originalDoc.text || "").slice(0, 350) || "Video",
@@ -2973,6 +3097,7 @@
             failed_segment_ids: [],
             updated_at: new Date().toISOString(),
           };
+      seedOriginalSegmentSnapshots(doc.segments, { projectId, mediaId });
       await FSStore().writeJson(projectId, trRel, doc);
       await writeWebReadableTextExports(projectId, doc);
       return doc;
@@ -3084,13 +3209,22 @@
 
     const mergedSegments = withWords.map((seg) => {
       const tr = prevById.get(seg.id);
+      const arVal = (tr && tr.ar) || seg.text;
+      const itVal = (tr && tr.it) || seg.text;
+      const wVal = cloneWordTimings(seg.words);
+      const origAr = (tr && tr.originalAr !== undefined) ? tr.originalAr : arVal;
+      const origIt = (tr && tr.originalIt !== undefined) ? tr.originalIt : itVal;
+      const origWords = (tr && Array.isArray(tr.originalWords)) ? cloneWordTimings(tr.originalWords) : cloneWordTimings(wVal);
       return {
         id: seg.id,
         start: seg.start,
         end: seg.end,
-        ar: (tr && tr.ar) || seg.text,
-        it: (tr && tr.it) || seg.text,
-        words: seg.words || [],
+        ar: arVal,
+        it: itVal,
+        words: wVal,
+        originalAr: origAr,
+        originalIt: origIt,
+        originalWords: origWords,
       };
     });
 
@@ -3108,6 +3242,7 @@
       failed_segment_ids: [],
       updated_at: new Date().toISOString(),
     };
+    seedOriginalSegmentSnapshots(doc.segments, { projectId, mediaId });
     await FSStore().writeJson(projectId, trRel, doc);
     await writeWebReadableTextExports(projectId, doc);
     return doc;
@@ -3136,6 +3271,7 @@
         }
       }
       if (trDoc && Array.isArray(trDoc.segments) && trDoc.segments.length) {
+        seedOriginalSegmentSnapshots(trDoc.segments, { projectId, mediaId });
         entry.tlStatus = "completed";
         entry.tlPct = 100;
         entry.ready = true;
@@ -5822,36 +5958,55 @@
       ];
       const bgCards = boxDefs.map(([v, l, mini]) => `<button type="button" class="flow-opt flow-opt-compact${bm === v ? " is-active" : ""}" data-pick-path="subtitle_style.box_mode" data-pick-value="${v}" data-pick-type="str">${mini}<strong>${esc(l)}</strong></button>`).join("");
 
-      const fontMetaMap = new Map();
+      const activeFontFam = st.font_family || "Cairo";
+      const arFonts = [];
+      const latinFonts = [];
+      const customFonts = [];
+      const seenFam = new Set();
       for (const item of S.fontFiles) {
         if (!item || !item.family) continue;
-        if (!fontMetaMap.has(item.family)) {
-          fontMetaMap.set(item.family, {
-            family: item.family,
-            name: item.name || item.family,
-            category: item.category || "bilingual",
-          });
-        }
+        const famKey = String(item.family).toLowerCase();
+        if (seenFam.has(famKey)) continue;
+        const isCurrent = item.family === activeFontFam;
+        if (item.legacy && !isCurrent) continue;
+        seenFam.add(famKey);
+        const entry = {
+          family: item.family,
+          name: item.name || item.family,
+          script: item.script || (item.category === "latin" ? "latin" : "ar"),
+          kind: item.kind || "clean",
+          custom: Boolean(item.custom),
+        };
+        if (entry.custom || entry.script === "custom") customFonts.push(entry);
+        else if (entry.script === "latin") latinFonts.push(entry);
+        else arFonts.push(entry);
       }
-      if (!fontMetaMap.size) {
-        const fallbackFam = st.font_family || "Cairo";
-        fontMetaMap.set(fallbackFam, { family: fallbackFam, name: fallbackFam, category: "bilingual" });
+      if (!arFonts.length && !latinFonts.length) {
+        arFonts.push({ family: activeFontFam, name: activeFontFam, script: "ar", kind: "clean", custom: false });
       }
-      const fontCards = [...fontMetaMap.values()].map((meta) => {
+      const renderFontCard = (meta) => {
         const fam = meta.family;
-        const active = fam === st.font_family;
+        const active = fam === activeFontFam;
         const safeFam = esc(fam);
         const safeName = esc(meta.name || fam);
-        const catKey = meta.category === "latin" ? "font_cat_latin" : meta.category === "arabic" ? "font_cat_arabic" : "font_cat_bilingual";
-        const sampleText = meta.category === "latin" ? "Ciao • Hello" : T("s4_font_sample");
-        return `<button type="button" class="flow-font-card${active ? " is-active" : ""}" data-font-family="${safeFam}" data-pick-path="subtitle_style.font_family" data-pick-value="${safeFam}" data-pick-type="str">
+        const kindKey = `font_kind_${meta.kind || "clean"}`;
+        const kindLbl = I18N[S.lang]?.[kindKey] ? T(kindKey) : T("font_kind_clean");
+        const isLat = meta.script === "latin";
+        const sampleText = isLat ? T("font_sample_it") : T("font_sample_ar");
+        const fallbackStack = isLat ? "'Inter',sans-serif" : "'Cairo',sans-serif";
+        return `<button type="button" class="flow-font-card${active ? " is-active" : ""}" data-font-family="${safeFam}" data-font-script="${esc(meta.script)}" data-pick-path="subtitle_style.font_family" data-pick-value="${safeFam}" data-pick-type="str">
           <div class="flow-font-card-top">
-            <span class="flow-font-cat-pill">${esc(T(catKey))}</span>
+            <span class="flow-font-name">${safeName}</span>
+            <span class="flow-font-kind-tag is-${esc(meta.kind || "clean")}">${esc(kindLbl)}</span>
           </div>
-          <div class="flow-font-sample" style="font-family:'${safeFam}','Cairo',sans-serif">${esc(sampleText)}</div>
-          <span class="flow-font-name">${safeName}</span>
+          <div class="flow-font-sample${isLat ? " is-latin" : " is-ar"}" dir="${isLat ? "ltr" : "rtl"}" style="font-family:'${safeFam}',${fallbackStack}">${esc(sampleText)}</div>
         </button>`;
-      }).join("");
+      };
+      const fontGroupsHtml = [
+        arFonts.length ? `<div class="flow-font-group"><div class="flow-font-group-head"><span>${esc(T("font_group_ar"))}</span></div><div class="flow-font-grid">${arFonts.map(renderFontCard).join("")}</div></div>` : "",
+        latinFonts.length ? `<div class="flow-font-group"><div class="flow-font-group-head"><span>${esc(T("font_group_it"))}</span></div><div class="flow-font-grid">${latinFonts.map(renderFontCard).join("")}</div></div>` : "",
+        customFonts.length ? `<div class="flow-font-group"><div class="flow-font-group-head"><span>${esc(T("font_group_custom"))}</span></div><div class="flow-font-grid">${customFonts.map(renderFontCard).join("")}</div></div>` : "",
+      ].filter(Boolean).join("");
 
       const hlActive = st.highlight_mode && st.highlight_mode !== "none";
       const titleSz = Math.min(130, Math.max(28, Math.round(Number(S.settings.title_overlay?.title_font_size) || DEFAULT_TITLE.title_font_size)));
@@ -5906,14 +6061,14 @@
           </div>
         </div>
 
-        <!-- Card 2: Visual Font Cards (real FontFace preview on every card!) -->
+        <!-- Card 2: Visual Font Selector (8 distinct Arabic + 8 distinct Italian/Latin fonts) -->
         <div class="flow-panel">
           <div class="flow-section-head">
             <h3 class="flow-lbl-with-icon">${ICO.font}<span>${esc(T("s4_sec_font"))}</span></h3>
             <small class="flow-muted" data-font-status></small>
           </div>
-          <div class="flow-font-grid">
-            ${fontCards}
+          ${fontGroupsHtml}
+          <div class="flow-font-upload-row">
             <button type="button" class="flow-font-card flow-font-upload-card" data-action="choose-font">
               ${ICO.upload}
               <span>${esc(T("s4_upload_font"))}</span>
@@ -6045,16 +6200,89 @@
     </div>`;
   }
 
-  /* ---------- One-Way AR -> IT Single-Segment Auto-Retranslation Controller (STRICTLY NEVER IT -> AR!) ---------- */
+  /* ---------- Immutable Original Segment Snapshots + One-Way AR -> IT Controller (STRICTLY NEVER IT -> AR!) ---------- */
+  function cloneWordTimings(words) {
+    if (!Array.isArray(words)) return [];
+    return words
+      .filter((w) => w && typeof w === "object")
+      .map((w) => ({ word: String(w.word ?? w.text ?? ""), start: Number(w.start) || 0, end: Number(w.end) || 0 }));
+  }
+
+  function originalsStorageKey(projectId, mediaId) {
+    return `clipflow.seg.originals.${projectId || "default"}.${mediaId || "default"}`;
+  }
+
+  function seedOriginalSegmentSnapshots(segments, { projectId = null, mediaId = null } = {}) {
+    if (!Array.isArray(segments) || !segments.length) return;
+    const key = projectId && mediaId ? originalsStorageKey(projectId, mediaId) : null;
+    let stored = {};
+    if (key) {
+      try {
+        const raw = window.localStorage.getItem(key);
+        if (raw) stored = JSON.parse(raw) || {};
+      } catch { stored = {}; }
+    }
+    let dirty = false;
+    for (const seg of segments) {
+      if (!seg || !seg.id) continue;
+      const saved = stored[seg.id];
+      if (seg.originalAr === undefined) {
+        seg.originalAr = saved && saved.originalAr !== undefined ? String(saved.originalAr) : String(seg.ar ?? "");
+      }
+      if (seg.originalIt === undefined) {
+        seg.originalIt = saved && saved.originalIt !== undefined ? String(saved.originalIt) : String(seg.it ?? "");
+      }
+      if (!Array.isArray(seg.originalWords)) {
+        seg.originalWords = saved && Array.isArray(saved.originalWords)
+          ? cloneWordTimings(saved.originalWords)
+          : cloneWordTimings(seg.words);
+      }
+      if (key && !saved) {
+        stored[seg.id] = {
+          originalAr: seg.originalAr,
+          originalIt: seg.originalIt,
+          originalWords: cloneWordTimings(seg.originalWords),
+        };
+        dirty = true;
+      }
+    }
+    if (key && dirty) {
+      try { window.localStorage.setItem(key, JSON.stringify(stored)); } catch { /* ignore storage quota */ }
+    }
+  }
+
   function createOneWayArToItController({
     translateSegment,
     onStateChange = null,
     onApplied = null,
+    onReset = null,
   } = {}) {
     const states = new Map();
 
+    function cloneWords(words) {
+      if (!Array.isArray(words)) return [];
+      return words
+        .filter((w) => w && typeof w === "object")
+        .map((w) => ({ word: String(w.word ?? w.text ?? ""), start: Number(w.start) || 0, end: Number(w.end) || 0 }));
+    }
+
+    function ensureOriginalSnapshot(seg) {
+      if (!seg || !seg.id) return;
+      if (seg.originalAr === undefined) seg.originalAr = String(seg.ar ?? "");
+      if (seg.originalIt === undefined) seg.originalIt = String(seg.it ?? "");
+      if (!Array.isArray(seg.originalWords)) seg.originalWords = cloneWords(seg.words);
+    }
+
+    function isSegmentModified(seg) {
+      if (!seg || !seg.id) return false;
+      ensureOriginalSnapshot(seg);
+      return String(seg.ar ?? "") !== String(seg.originalAr ?? "")
+        || String(seg.it ?? "") !== String(seg.originalIt ?? "");
+    }
+
     function ensureState(seg) {
       const id = String(seg && seg.id || "");
+      ensureOriginalSnapshot(seg);
       if (!states.has(id)) {
         states.set(id, {
           arRevision: 0,
@@ -6116,6 +6344,27 @@
       }
     }
 
+    async function resetSegment(seg) {
+      if (!seg || !seg.id) return { reset: false, unchanged: true };
+      const st = ensureState(seg);
+      if (!isSegmentModified(seg)) {
+        return { reset: false, unchanged: true };
+      }
+      // Invalidate any in-flight AR -> IT re-translation request for this segment
+      st.arRevision += 1;
+      st.itManualRevision += 1;
+      seg.ar = String(seg.originalAr ?? "");
+      seg.it = String(seg.originalIt ?? "");
+      seg.words = cloneWords(seg.originalWords);
+      seg._baseWords = cloneWords(seg.originalWords);
+      st.lastSyncedAr = String(seg.originalAr ?? "").trim();
+      st.status = "idle";
+      st.errorMsg = "";
+      if (typeof onStateChange === "function") onStateChange(seg.id, { ...st });
+      if (typeof onReset === "function") await onReset(seg);
+      return { reset: true, ar: seg.ar, it: seg.it, words: seg.words };
+    }
+
     async function retranslateSegment(seg, allSegments, { force = false } = {}) {
       if (!seg || !seg.id || typeof translateSegment !== "function") {
         return { applied: false, skipped: true };
@@ -6150,7 +6399,7 @@
           prev_ar: prevAr,
           next_ar: nextAr,
         });
-        // Race-condition protection: discard stale response if AR or manual IT changed while in flight!
+        // Race-condition protection: discard stale response if AR, manual IT, or Reset changed while in flight!
         if (st.arRevision !== reqArRev || st.itManualRevision !== reqItRev) {
           return { applied: false, stale: true };
         }
@@ -6178,17 +6427,23 @@
 
     return {
       ensureState,
+      ensureOriginalSnapshot,
+      isSegmentModified,
       getState,
       reset,
       noteSegmentEdit,
+      resetSegment,
       retranslateSegment,
     };
   }
 
-  function syncSegmentItDom(segId, { updateValue = false } = {}) {
+  function syncSegmentItDom(segId, { updateValue = false, updateAr = false } = {}) {
     const id = String(segId || "");
     if (!id) return;
     const st = oneWayArToIt.getState(id);
+    const seg = S.textsDoc && Array.isArray(S.textsDoc.segments)
+      ? S.textsDoc.segments.find((x) => x.id === id)
+      : null;
     const statusEl = document.querySelector(`[data-seg-it-status="${CSS.escape(id)}"]`);
     if (statusEl) {
       statusEl.classList.remove("is-err");
@@ -6209,14 +6464,21 @@
       btn.disabled = st.status === "loading";
       btn.classList.toggle("is-spinning", st.status === "loading");
     }
+    const resetBtn = document.querySelector(`[data-action="reset-seg-original"][data-seg-id="${CSS.escape(id)}"]`);
+    if (resetBtn && seg) {
+      const mod = oneWayArToIt.isSegmentModified(seg);
+      resetBtn.disabled = !mod;
+      resetBtn.classList.toggle("is-modified", mod);
+    }
+    if (updateAr && seg) {
+      const taAr = document.querySelector(`textarea[data-seg-id="${CSS.escape(id)}"][data-seg-field="ar"]`);
+      if (taAr && taAr.value !== seg.ar) taAr.value = seg.ar;
+    }
     const ta = document.querySelector(`textarea[data-seg-id="${CSS.escape(id)}"][data-seg-field="it"]`);
     if (ta) {
       ta.classList.toggle("is-retranslating", st.status === "loading");
-      if (updateValue) {
-        const seg = S.textsDoc && S.textsDoc.segments.find((x) => x.id === id);
-        if (seg && ta.value !== seg.it) {
-          ta.value = seg.it;
-        }
+      if (updateValue && seg && ta.value !== seg.it) {
+        ta.value = seg.it;
       }
     }
   }
@@ -6246,11 +6508,20 @@
       rebuildCanvasCues();
       await saveEditedTexts({ silent: true });
     },
+    async onReset(seg) {
+      syncSegmentItDom(seg.id, { updateValue: true, updateAr: true });
+      rebuildCanvasCues();
+      await saveEditedTexts({ silent: true });
+      toast(T("seg_reset_done"), true);
+    },
   });
 
   let oneWayDocKey = "";
   function ensureOneWayDocScope() {
     const key = `${S.projectId || ""}:${S.mediaId || ""}`;
+    if (S.textsDoc && Array.isArray(S.textsDoc.segments)) {
+      seedOriginalSegmentSnapshots(S.textsDoc.segments, { projectId: S.projectId, mediaId: S.mediaId });
+    }
     if (key !== oneWayDocKey) {
       oneWayDocKey = key;
       oneWayArToIt.reset(S.textsDoc && Array.isArray(S.textsDoc.segments) ? S.textsDoc.segments : null);
@@ -6291,6 +6562,7 @@
       ? filtered.map((seg) => {
           const isCur = cur >= seg.start && cur <= seg.end;
           const isPlayingSeg = S.reviewSegId === seg.id;
+          const isMod = oneWayArToIt.isSegmentModified(seg);
           const itState = oneWayArToIt.getState(seg.id);
           const itLoading = itState.status === "loading";
           const itErr = itState.status === "error";
@@ -6304,6 +6576,9 @@
               <div class="flow-seg-head-start">
                 <button type="button" class="flow-ts-pill" data-action="jump-seg" data-start="${seg.start}">${fmtClock(seg.start)} – ${fmtClock(seg.end)}</button>
                 <button type="button" class="flow-mini-play${isPlayingSeg ? " is-playing" : ""}" data-action="play-seg" data-seg-id="${esc(seg.id)}" title="${esc(isPlayingSeg ? T("s4_stop_seg") : T("s4_play_seg"))}" aria-label="${esc(isPlayingSeg ? T("s4_stop_seg") : T("s4_play_seg"))}">${isPlayingSeg ? "⏹" : "▶"}</button>
+              </div>
+              <div class="flow-seg-head-end">
+                <button type="button" class="flow-mini-reset${isMod ? " is-modified" : ""}" data-action="reset-seg-original" data-seg-id="${esc(seg.id)}" title="${esc(T("seg_reset_title"))}" aria-label="${esc(T("seg_reset_title"))}" ${isMod ? "" : "disabled"}>↺</button>
               </div>
             </div>
             <div class="flow-seg-field">
@@ -6836,6 +7111,12 @@
     const title = st.title_overlay;
     S.browserAbort = new window.AbortController();
     setJob("render", { pct: 1, label: T("s7_br_loading"), meta: "" });
+    if (st && st.subtitle_style && st.subtitle_style.font_family) {
+      await ensureFontFaceLoaded(st.subtitle_style.font_family);
+      if (Compositor() && typeof Compositor().preloadFontsForStyle === "function") {
+        await Compositor().preloadFontsForStyle(st.subtitle_style).catch(() => {});
+      }
+    }
 
     let renderOpts;
     let streamSpec = null;
@@ -7602,6 +7883,13 @@
     "retranslate-seg-it": (el) => {
       triggerSingleSegmentArToIt(el.dataset.segId, { force: true });
     },
+    "reset-seg-original": (el) => {
+      ensureOneWayDocScope();
+      const seg = S.textsDoc && Array.isArray(S.textsDoc.segments)
+        ? S.textsDoc.segments.find((x) => x.id === el.dataset.segId)
+        : null;
+      if (seg) oneWayArToIt.resetSegment(seg);
+    },
     "step4-mode": (el) => {
       stopReviewAudio();
       S.step4Mode = el.dataset.mode === "texts" ? "texts" : "style";
@@ -7992,16 +8280,37 @@
             seg.words = AudioExtractor().realignSegmentWords(seg._baseWords, el.value, seg.start, seg.end);
           }
           oneWayArToIt.noteSegmentEdit(seg, field, el.value);
+          syncSegmentItDom(seg.id, { updateValue: false });
           rebuildCanvasCues();
           scheduleTextAutosave();
         }
       }
     });
 
+    // Prevent focusout on Arabic textarea from triggering AR -> IT when clicking the per-segment Reset (↺) button
+    let suppressBlurResetSegId = null;
+    document.addEventListener("pointerdown", (ev) => {
+      const btn = ev.target && ev.target.closest ? ev.target.closest('[data-action="reset-seg-original"]') : null;
+      if (btn && btn.dataset.segId) {
+        suppressBlurResetSegId = btn.dataset.segId;
+        setTimeout(() => { if (suppressBlurResetSegId === btn.dataset.segId) suppressBlurResetSegId = null; }, 400);
+      }
+    }, true);
+
     // Strict One-Way AR -> IT trigger on blur of Arabic textarea (NEVER on Italian textarea!)
     document.addEventListener("focusout", (ev) => {
       const el = ev.target;
       if (el && el.matches && el.matches('[data-seg-id][data-seg-field="ar"]')) {
+        const nextReset = ev.relatedTarget && ev.relatedTarget.closest
+          ? ev.relatedTarget.closest('[data-action="reset-seg-original"]')
+          : null;
+        if (
+          (nextReset && nextReset.dataset.segId === el.dataset.segId)
+          || suppressBlurResetSegId === el.dataset.segId
+        ) {
+          suppressBlurResetSegId = null;
+          return;
+        }
         triggerSingleSegmentArToIt(el.dataset.segId, { force: false });
       }
     });

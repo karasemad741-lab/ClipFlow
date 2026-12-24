@@ -40,6 +40,47 @@ CURATED_FONT_META: dict[str, dict[str, str]] = {
 }
 
 
+CURATED_PICKER_KEYS = {"cairo", "tajawal"}
+STATIC_FONTS_MANIFEST_REL = Path("fonts") / "manifest.json"
+
+
+def _load_static_font_manifest(static_src: Path) -> list[dict[str, Any]]:
+    """Loads distinct curated Arabic + Latin OFL fonts from frontend/static/fonts/manifest.json."""
+    manifest_path = static_src / STATIC_FONTS_MANIFEST_REL
+    if not manifest_path.is_file():
+        return []
+    try:
+        raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    entries: list[dict[str, Any]] = []
+    for item in raw if isinstance(raw, list) else []:
+        if not isinstance(item, dict) or not item.get("filename") or not item.get("family"):
+            continue
+        font_file = static_src / "fonts" / str(item["filename"])
+        if not font_file.is_file():
+            continue
+        script = "ar" if item.get("script") == "ar" else "latin"
+        cat = item.get("category")
+        if cat not in {"arabic", "latin", "bilingual"}:
+            cat = "arabic" if script == "ar" else "latin"
+        entries.append(
+            {
+                "filename": str(item["filename"]),
+                "name": str(item.get("name") or item["family"]),
+                "family": str(item["family"]),
+                "bold": bool(item.get("bold")),
+                "category": cat,
+                "script": script,
+                "kind": str(item.get("kind") or "clean"),
+                "weight": str(item.get("weight") or ("700" if item.get("bold") else "400")),
+                "url": f"/static/fonts/{item['filename']}",
+                "legacy": False,
+            }
+        )
+    return entries
+
+
 def _infer_font_meta(filename: str) -> dict[str, Any]:
     stem = Path(filename).stem
     raw_family = WEIGHT_SUFFIX_RE.sub("", stem).strip(" -_") or stem or "Cairo"
@@ -54,12 +95,16 @@ def _infer_font_meta(filename: str) -> dict[str, Any]:
         name = spaced or raw_family
         family = name
         category = "arabic" if "arabic" in key or "arabi" in key else "latin"
+    legacy = key not in CURATED_PICKER_KEYS
     return {
         "filename": filename,
         "name": name,
         "family": family,
         "bold": _is_bold_font(filename),
         "category": category,
+        "script": "ar" if category in {"bilingual", "arabic"} else "latin",
+        "kind": "clean" if not legacy else "legacy",
+        "legacy": legacy,
     }
 
 
@@ -144,9 +189,17 @@ def build_vercel_public(
             elif entry.name in ALLOWED_FONT_EXTRAS:
                 shutil.copy2(entry, fonts_files_dst / entry.name)
 
+    # Include distinct curated Arabic + Latin OFL fonts from frontend/static/fonts/manifest.json
+    known_files = {str(f["filename"]).lower() for f in font_entries}
+    for extra in _load_static_font_manifest(static_src):
+        if str(extra["filename"]).lower() not in known_files:
+            known_files.add(str(extra["filename"]).lower())
+            font_entries.append(extra)
+
     category_order = {"bilingual": 0, "arabic": 1, "latin": 2}
     font_entries.sort(
         key=lambda f: (
+            1 if f.get("legacy") else 0,
             0 if f["family"].lower() == "cairo" else 1,
             category_order.get(str(f.get("category") or ""), 3),
             str(f.get("name") or "").lower(),

@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-24 (`web-vercel` — 16 Font OFL Distinti AR+IT con Preload Canvas, Pulsante Reset `↺` per Singolo Segmento & Restyling Minimal "Sun Valley")
+
+- **1. Catalogo 16 font OFL realmente distinti + Rendering reale su Canvas/Export (`frontend/static/fonts/`, `style.css`, `canvas_compositor.js`, `studio_flow.js`, `scripts/build_vercel_public.py`):**
+  - Scaricati/riutilizzati 18 file `.ttf` OFL validati in `frontend/static/fonts/` con `manifest.json` e licenze `OFL-*.txt`:
+    - **8 font Arabi:** 2 puliti (`Cairo`, `Tajawal`) + 6 calligrafici/artistici (`Aref Ruqaa`, `Amiri`, `Rakkas`, `Reem Kufi`, `Marhey`, `Lalezar`).
+    - **8 font Italiani/Latini:** 2 puliti (`Inter`, `Montserrat`) + 6 corsivi/manoscritti/eleganti (`Dancing Script`, `Great Vibes`, `Caveat`, `Playfair Display`, `Cormorant Garamond`, `Cinzel`).
+  - Registrati tutti i 18 `@font-face` in `frontend/static/css/style.css`, impacchettati in `public/static/fonts/` e fusi con i 12 legacy in `public/api/fonts/index.json` da `scripts/build_vercel_public.py` (retrocompatibilità 100%).
+  - Aggiunti `ensureCanvasFontReady` e `preloadFontsForStyle` (`document.fonts.load(...)`) in `canvas_compositor.js`, invocati sia al cambio stile sia prima dell'export MP4 WebCodecs; selettore font Passo 4 riprogettato con gruppi Arabo/Italiano e anteprima reale resa col proprio font (`سلام ومحبة` / `Parole di luce`).
+- **2. Pulsante "Ritorna all'inizio" (`↺`) su ogni singolo riquadro in Revisione Testi (`studio_flow.js`, `style.css`):**
+  - Salvato per ogni segmento lo snapshot immutabile (`originalAr`, `originalIt`, `originalWords`) via `seedOriginalSegmentSnapshots`, persistito in `translated.json` e `localStorage` (`clipflow.seg.originals.<projectId>.<mediaId>`) attraverso i refresh pagina.
+  - Aggiunto pulsante discreto `↺` (`data-action="reset-seg-original"`, tooltip trilingue `AR | IT | EN`) nell'header di ogni singola card, abilitato solo quando `isSegmentModified(seg)` è vero.
+  - Al clic `resetSegment(seg)` ripristina esclusivamente quel segmento (Arabo, Italiano e `words`/`_baseWords`), lascia intatti gli altri riquadri, annulla richieste `AR -> IT` in volo e genera **zero** chiamate API (anche cliccando `↺` direttamente da textarea araba a fuoco grazie a `suppressBlurResetSegId`).
+- **3. Restyling UI Minimal "Sun Valley" (Windows 11 Fluent) (`style.css`):**
+  - Introdotto linguaggio visivo Sun Valley in Light & Dark Mode e RTL/LTR: sfondi Mica stratificati (`--f-bg-mica`), card/pannelli Acrylic (`backdrop-filter: blur(18px) saturate(160%)`), bordi nitidi `1px` + `--f-sheen`, slider Fluent personalizzati, griglia visuale font e card Revisione Testi curate senza alterare topbar né popover `#flow-asr-widget`.
+- **4. Test & Verifiche (`tests/test_frontend_sync.js`):**
+  - Esteso `testOneWayArToItSingleSegmentRetranslation` (persistenza snapshot `localStorage`, `resetSegment` con 0 chiamate API, cancellazione `p4` in volo, isolamento segmenti vicini) e aggiunto `testDistinctFontSetsAndCanvasPreload` (verifica 18 file TTF/OTF, 8 AR + 8 IT, `@font-face` CSS e chiamate `document.fonts.load`).
+  - AUTO: branch `web-vercel`, `node --check` su tutti i 9 JS + `test_frontend_sync.js`, controllo DOM 1:1 (`HTML_IDS=46 Duplicate=[] Missing=[]`), `node .\tests\test_frontend_sync.js`, `node .\tests\test_web_audio_chunking.js`, dry-run `scripts\build_vercel_public.py` (`static_files=47, font_files=27, static_manifest=18`) e `VercelBuildAndConfigTests` (`2/2 OK`) — tutti PASS.
+
 ## 2026-12-24 (`web-vercel` — Fix Topbar Zero-Sovrapposizioni, Pillola ASR Ultra-Compatta & Restyling Studio UI)
 
 - **1. Topbar sticky Flexbox a 3 zone senza sovrapposizioni (`frontend/templates/index.html`, `frontend/static/css/style.css`, `frontend/static/js/studio_flow.js`):**

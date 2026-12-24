@@ -1,54 +1,169 @@
 /* =====================================================================
-   ClipFlow — Light Mode Minimal UI (RTL-first Arabic + LTR Italian)
+   ClipFlow — Minimal "Sun Valley" (Windows 11 Fluent) UI (RTL AR + LTR IT/EN)
    ===================================================================== */
 
+/* ---------- 8 Distinct Arabic + 8 Distinct Italian/Latin OFL Fonts (/static/fonts/) ---------- */
 @font-face {
   font-family: "Cairo";
-  src: url("/api/fonts/files/Cairo-Regular.ttf") format("truetype");
+  src: url("/static/fonts/Cairo-Regular.ttf") format("truetype");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
-
 @font-face {
   font-family: "Cairo";
-  src: url("/api/fonts/files/Cairo-Bold.ttf") format("truetype");
+  src: url("/static/fonts/Cairo-Bold.ttf") format("truetype");
   font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Tajawal";
+  src: url("/static/fonts/Tajawal-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Tajawal";
+  src: url("/static/fonts/Tajawal-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Aref Ruqaa";
+  src: url("/static/fonts/ArefRuqaa-Bold.ttf") format("truetype");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Amiri";
+  src: url("/static/fonts/Amiri-Bold.ttf") format("truetype");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Rakkas";
+  src: url("/static/fonts/Rakkas-Regular.ttf") format("truetype");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Reem Kufi";
+  src: url("/static/fonts/ReemKufi-Variable.ttf") format("truetype");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Marhey";
+  src: url("/static/fonts/Marhey-Variable.ttf") format("truetype");
+  font-weight: 300 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Lalezar";
+  src: url("/static/fonts/Lalezar-Regular.ttf") format("truetype");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("/static/fonts/Inter-Variable.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Montserrat";
+  src: url("/static/fonts/Montserrat-Variable.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Dancing Script";
+  src: url("/static/fonts/DancingScript-Variable.ttf") format("truetype");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Great Vibes";
+  src: url("/static/fonts/GreatVibes-Regular.ttf") format("truetype");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Caveat";
+  src: url("/static/fonts/Caveat-Variable.ttf") format("truetype");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Playfair Display";
+  src: url("/static/fonts/PlayfairDisplay-Variable.ttf") format("truetype");
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Cormorant Garamond";
+  src: url("/static/fonts/CormorantGaramond-Variable.ttf") format("truetype");
+  font-weight: 300 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Cinzel";
+  src: url("/static/fonts/Cinzel-Variable.ttf") format("truetype");
+  font-weight: 400 900;
   font-style: normal;
   font-display: swap;
 }
 
 :root {
   color-scheme: light;
-  --f-bg: #f6f7fb;
-  --f-card: #ffffff;
-  --f-surface: #f1f3f8;
-  --f-surface-hover: #e5e8f0;
-  --f-topbar-bg: rgba(255, 255, 255, 0.9);
+  --f-bg: #f3f5fa;
+  --f-bg-mica: radial-gradient(1100px 540px at 8% -10%, rgba(99, 102, 241, 0.08), transparent 62%), radial-gradient(900px 480px at 92% -8%, rgba(14, 165, 233, 0.07), transparent 58%), #f3f5fa;
+  --f-card: rgba(255, 255, 255, 0.88);
+  --f-card-solid: #ffffff;
+  --f-surface: rgba(241, 244, 250, 0.85);
+  --f-surface-hover: rgba(229, 234, 245, 0.92);
+  --f-topbar-bg: rgba(248, 250, 254, 0.78);
   --f-text: #111827;
-  --f-muted: #64748b;
-  --f-border: #e5e7eb;
-  --f-border-strong: #cfd6e2;
-  --f-input-bg: #ffffff;
-  --f-input-border: #d5dce6;
-  --f-seg-active-bg: #f4f6ff;
-  --f-primary: #111827;
-  --f-primary-hover: #1f2937;
+  --f-muted: #606c80;
+  --f-border: rgba(15, 23, 42, 0.085);
+  --f-border-strong: rgba(15, 23, 42, 0.16);
+  --f-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  --f-input-bg: rgba(255, 255, 255, 0.92);
+  --f-input-border: rgba(15, 23, 42, 0.13);
+  --f-seg-active-bg: rgba(238, 242, 255, 0.82);
+  --f-primary: #181c26;
+  --f-primary-hover: #272d3d;
   --f-primary-text: #ffffff;
   --f-accent: #4f46e5;
-  --f-accent-soft: #eef2ff;
-  --f-accent-border: #c7d2fe;
+  --f-accent-soft: rgba(79, 70, 229, 0.1);
+  --f-accent-border: rgba(79, 70, 229, 0.34);
   --f-green: #16a34a;
   --f-green-hover: #15803d;
-  --f-green-soft: #dcfce7;
-  --f-green-text: #166534;
+  --f-green-soft: rgba(22, 163, 74, 0.12);
+  --f-green-text: #156235;
   --f-danger: #dc2626;
-  --f-danger-soft: #fee2e2;
-  --f-danger-border: #fecaca;
-  --f-amber-soft: #fef3c7;
+  --f-danger-soft: rgba(220, 38, 38, 0.1);
+  --f-danger-border: rgba(220, 38, 38, 0.28);
+  --f-amber-soft: rgba(245, 158, 11, 0.14);
   --f-amber-text: #92400e;
-  --f-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.05);
-  --f-shadow-md: 0 10px 28px rgba(15, 23, 42, 0.09);
+  --f-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.035);
+  --f-shadow-md: 0 8px 28px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
   --f-ring: 0 0 0 3px rgba(79, 70, 229, 0.16);
   --surface-1: var(--f-card);
   --surface-2: var(--f-surface);
@@ -67,35 +182,38 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --f-bg: #0d1017;
-  --f-card: #151923;
-  --f-surface: #1d2230;
-  --f-surface-hover: #262c3e;
-  --f-topbar-bg: rgba(21, 25, 35, 0.9);
-  --f-text: #f3f4f6;
-  --f-muted: #9aa3b5;
-  --f-border: #262c3c;
-  --f-border-strong: #374057;
-  --f-input-bg: #0f121a;
-  --f-input-border: #2f374d;
-  --f-seg-active-bg: #1c2238;
-  --f-primary: #f3f4f6;
-  --f-primary-hover: #e5e7eb;
-  --f-primary-text: #0d1017;
+  --f-bg: #111319;
+  --f-bg-mica: radial-gradient(1100px 560px at 10% -10%, rgba(99, 102, 241, 0.13), transparent 62%), radial-gradient(900px 460px at 90% -10%, rgba(20, 184, 166, 0.08), transparent 58%), #111319;
+  --f-card: rgba(28, 32, 43, 0.82);
+  --f-card-solid: #1c202b;
+  --f-surface: rgba(36, 41, 56, 0.78);
+  --f-surface-hover: rgba(48, 54, 74, 0.88);
+  --f-topbar-bg: rgba(20, 23, 32, 0.82);
+  --f-text: #f3f5fa;
+  --f-muted: #9aa4b8;
+  --f-border: rgba(255, 255, 255, 0.085);
+  --f-border-strong: rgba(255, 255, 255, 0.16);
+  --f-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --f-input-bg: rgba(15, 18, 26, 0.88);
+  --f-input-border: rgba(255, 255, 255, 0.13);
+  --f-seg-active-bg: rgba(45, 52, 86, 0.52);
+  --f-primary: #f3f5fa;
+  --f-primary-hover: #e2e8f0;
+  --f-primary-text: #111319;
   --f-accent: #818cf8;
-  --f-accent-soft: rgba(99, 102, 241, 0.16);
-  --f-accent-border: rgba(129, 140, 248, 0.45);
+  --f-accent-soft: rgba(129, 140, 248, 0.16);
+  --f-accent-border: rgba(129, 140, 248, 0.44);
   --f-green: #22c55e;
   --f-green-hover: #16a34a;
   --f-green-soft: rgba(34, 197, 94, 0.16);
   --f-green-text: #86efac;
   --f-danger: #f87171;
   --f-danger-soft: rgba(248, 113, 113, 0.16);
-  --f-danger-border: rgba(248, 113, 113, 0.4);
+  --f-danger-border: rgba(248, 113, 113, 0.38);
   --f-amber-soft: rgba(245, 158, 11, 0.16);
   --f-amber-text: #fbbf24;
-  --f-shadow: 0 1px 2px rgba(0, 0, 0, 0.34), 0 1px 3px rgba(0, 0, 0, 0.38);
-  --f-shadow-md: 0 14px 36px rgba(0, 0, 0, 0.52);
+  --f-shadow: 0 2px 6px rgba(0, 0, 0, 0.3), 0 6px 18px rgba(0, 0, 0, 0.22);
+  --f-shadow-md: 0 14px 36px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.32);
   --f-ring: 0 0 0 3px rgba(129, 140, 248, 0.28);
 }
 
@@ -110,7 +228,8 @@ body {
   margin: 0;
   padding: 0;
   min-height: 100%;
-  background: var(--f-bg);
+  background: var(--f-bg-mica);
+  background-attachment: fixed;
   color: var(--f-text);
   font-family: var(--font-ui);
   font-size: 15px;
@@ -439,9 +558,9 @@ html[lang="en"] {
   padding: 16px;
   border-radius: var(--radius-lg);
   border: 1px solid var(--f-border-strong);
-  background: var(--surface-1);
+  background: var(--f-card-solid);
   color: var(--f-text);
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--shadow-md), var(--f-sheen);
   z-index: 150;
   display: flex;
   flex-direction: column;
@@ -1193,8 +1312,10 @@ html[lang="en"] {
   padding: 22px 24px;
   border-radius: var(--radius-lg);
   background: var(--surface-1);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
   border: 1px solid var(--border);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-sm), var(--f-sheen);
 }
 
 .flow-dl {
@@ -1558,9 +1679,70 @@ html[lang="en"] {
   width: 90px;
   padding: 7px 10px;
 }
-.flow-field input[type="range"] {
+/* ---------- Sun Valley (Windows 11 Fluent) Range Sliders ---------- */
+.flow-field input[type="range"],
+.flow-pan-slider input[type="range"],
+.flow-stepper-row input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
   width: 100%;
-  accent-color: var(--f-accent);
+  height: 22px;
+  background: transparent;
+  cursor: pointer;
+  margin: 2px 0;
+}
+.flow-field input[type="range"]::-webkit-slider-runnable-track,
+.flow-pan-slider input[type="range"]::-webkit-slider-runnable-track,
+.flow-stepper-row input[type="range"]::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--f-border-strong);
+  border: 0;
+}
+.flow-field input[type="range"]::-webkit-slider-thumb,
+.flow-pan-slider input[type="range"]::-webkit-slider-thumb,
+.flow-stepper-row input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -6.5px;
+  border-radius: 50%;
+  background: var(--f-accent);
+  border: 3.5px solid var(--f-card-solid);
+  box-shadow: 0 0 0 1px var(--f-border-strong), 0 2px 6px rgba(15, 23, 42, 0.22);
+  transition: transform 0.12s ease, box-shadow 0.12s ease, border-width 0.12s ease;
+}
+.flow-field input[type="range"]:hover::-webkit-slider-thumb,
+.flow-pan-slider input[type="range"]:hover::-webkit-slider-thumb,
+.flow-stepper-row input[type="range"]:hover::-webkit-slider-thumb {
+  transform: scale(1.12);
+  border-width: 2.5px;
+  box-shadow: 0 0 0 1px var(--f-accent), 0 3px 10px rgba(79, 70, 229, 0.28);
+}
+.flow-field input[type="range"]:active::-webkit-slider-thumb,
+.flow-pan-slider input[type="range"]:active::-webkit-slider-thumb,
+.flow-stepper-row input[type="range"]:active::-webkit-slider-thumb {
+  transform: scale(1.04);
+  border-width: 4.5px;
+}
+.flow-field input[type="range"]::-moz-range-track,
+.flow-pan-slider input[type="range"]::-moz-range-track,
+.flow-stepper-row input[type="range"]::-moz-range-track {
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--f-border-strong);
+  border: 0;
+}
+.flow-field input[type="range"]::-moz-range-thumb,
+.flow-pan-slider input[type="range"]::-moz-range-thumb,
+.flow-stepper-row input[type="range"]::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--f-accent);
+  border: 3.5px solid var(--f-card-solid);
+  box-shadow: 0 0 0 1px var(--f-border-strong), 0 2px 6px rgba(15, 23, 42, 0.22);
 }
 .flow-inline {
   display: grid;
@@ -2240,10 +2422,44 @@ html[lang="en"] {
   padding-bottom: 8px;
   border-bottom: 1px solid var(--border);
 }
-.flow-seg-head-start {
+.flow-seg-head-start,
+.flow-seg-head-end {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+}
+.flow-mini-reset {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--f-muted);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.14s, border-color 0.14s, color 0.14s, opacity 0.14s, transform 0.14s;
+}
+.flow-mini-reset:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.flow-mini-reset.is-modified {
+  border-color: var(--f-accent-border);
+  background: var(--f-accent-soft);
+  color: var(--f-accent);
+  opacity: 1;
+}
+.flow-mini-reset.is-modified:hover {
+  background: var(--f-accent);
+  border-color: var(--f-accent);
+  color: #ffffff;
+  transform: rotate(-18deg);
 }
 .flow-ts-pill {
   display: inline-flex;
@@ -2319,7 +2535,7 @@ html[lang="en"] {
   to { transform: rotate(360deg); }
 }
 
-/* ---------- Visual Font Selector Cards & Control Icons (Step 4) ---------- */
+/* ---------- Sun Valley Visual Font Selector Groups & Cards (Step 4) ---------- */
 .flow-lbl-with-icon {
   display: inline-flex;
   align-items: center;
@@ -2331,32 +2547,55 @@ html[lang="en"] {
   color: var(--f-accent);
   flex-shrink: 0;
 }
+.flow-font-group {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.flow-font-group + .flow-font-group {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.flow-font-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--f-muted);
+  letter-spacing: 0.02em;
+}
 .flow-font-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
   gap: 10px;
 }
 .flow-font-card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 12px 13px;
-  border-radius: 13px;
-  border: 1.5px solid var(--f-border);
-  background: var(--f-card);
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--f-card-solid);
   color: var(--f-text);
   font: inherit;
   text-align: start;
   cursor: pointer;
-  transition: border-color 0.14s, background 0.14s, box-shadow 0.14s;
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.14s, background 0.14s, box-shadow 0.14s, transform 0.12s;
 }
 .flow-font-card:hover {
   border-color: var(--f-border-strong);
-  box-shadow: var(--f-shadow);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
 }
 .flow-font-card.is-active {
   border-color: var(--f-accent);
   background: var(--f-accent-soft);
+  box-shadow: var(--f-ring);
 }
 .flow-font-card-top {
   display: flex;
@@ -2364,48 +2603,68 @@ html[lang="en"] {
   justify-content: space-between;
   gap: 6px;
 }
-.flow-font-badge {
-  font-size: 11px;
+.flow-font-kind-tag {
+  font-size: 10px;
   font-weight: 700;
   padding: 2px 7px;
-  border-radius: 6px;
-  background: var(--f-surface);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
   color: var(--f-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
-.flow-font-card.is-active .flow-font-badge {
+.flow-font-card.is-active .flow-font-kind-tag {
   background: var(--f-accent);
   color: #ffffff;
 }
 .flow-font-sample {
-  font-size: 20px;
-  font-weight: 700;
-  line-height: 1.3;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.38;
   color: var(--f-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  padding-block: 2px;
+}
+.flow-font-sample.is-latin {
+  font-size: 21px;
+  direction: ltr;
+  text-align: left;
 }
 .flow-font-name {
   font-size: 12px;
+  font-weight: 700;
   color: var(--f-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.flow-font-card.is-active .flow-font-name {
+  color: var(--f-accent);
+}
+.flow-font-upload-row {
+  margin-top: 14px;
+}
 .flow-font-upload-card {
+  width: 100%;
+  flex-direction: row;
+  padding: 11px 14px;
   border-style: dashed;
   border-color: var(--f-border-strong);
-  background: var(--f-bg);
+  background: var(--surface-2);
   align-items: center;
   justify-content: center;
   text-align: center;
   color: var(--f-accent);
   font-weight: 700;
   font-size: 13px;
+  box-shadow: none;
 }
 .flow-font-upload-card:hover {
   border-color: var(--f-accent);
   background: var(--f-accent-soft);
+  transform: none;
 }
 
 .flow-icon-pills {

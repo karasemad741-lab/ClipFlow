@@ -1333,23 +1333,85 @@ function testWebVercelStudioFlowGuards() {
   assert.equal(boxFills.length, 1, "Word Box Pill must render active word pill using real Cohere timestamps.");
 }
 
-/* ---------- 10. Strict One-Way AR -> IT Single-Segment Auto-Retranslation & Race-Condition Tests ---------- */
+/* ---------- 10. Strict One-Way AR -> IT Single-Segment Auto-Retranslation, Race-Condition & Per-Segment Reset Tests ---------- */
 async function testOneWayArToItSingleSegmentRetranslation() {
-  const fnStart = jsSource.indexOf("function createOneWayArToItController(");
+  const fnStart = jsSource.indexOf("function cloneWordTimings(");
   const fnEnd = jsSource.indexOf("\n  function syncSegmentItDom(", fnStart);
-  assert.notEqual(fnStart, -1, "createOneWayArToItController must exist in studio_flow.js.");
+  assert.notEqual(fnStart, -1, "cloneWordTimings / seedOriginalSegmentSnapshots must exist in studio_flow.js.");
   assert.notEqual(fnEnd, -1, "syncSegmentItDom boundary not found.");
-  const sb = {};
-  vm.runInNewContext(`${jsSource.slice(fnStart, fnEnd)}\nthis.createOneWayArToItController = createOneWayArToItController;`, sb);
 
-  const segments = [
-    { id: "seg-1", start: 0.0, end: 2.0, ar: "أهلاً بكم جميعاً", it: "Benvenuti a tutti" },
-    { id: "seg-2", start: 2.1, end: 4.8, ar: "النهاردة عندنا موضوع مهم", it: "Oggi abbiamo un tema importante" },
-    { id: "seg-3", start: 5.0, end: 7.2, ar: "يلا نبدأ مع بعض", it: "Iniziamo insieme" },
+  const memStorage = new Map();
+  const sb = {
+    window: {
+      localStorage: {
+        getItem(k) { return memStorage.has(k) ? memStorage.get(k) : null; },
+        setItem(k, v) { memStorage.set(k, String(v)); },
+      },
+    },
+  };
+  vm.runInNewContext(
+    `${jsSource.slice(fnStart, fnEnd)}\nthis.seedOriginalSegmentSnapshots = seedOriginalSegmentSnapshots;\nthis.createOneWayArToItController = createOneWayArToItController;`,
+    sb,
+  );
+
+  const origWords2 = [
+    { word: "النهاردة", start: 2.1, end: 2.8 },
+    { word: "عندنا", start: 2.85, end: 3.4 },
+    { word: "موضوع", start: 3.45, end: 4.1 },
+    { word: "مهم", start: 4.15, end: 4.8 },
   ];
+  const segments = [
+    {
+      id: "seg-1",
+      start: 0.0,
+      end: 2.0,
+      ar: "أهلاً بكم جميعاً",
+      it: "Benvenuti a tutti",
+      words: [
+        { word: "أهلاً", start: 0.0, end: 0.6 },
+        { word: "بكم", start: 0.65, end: 1.2 },
+        { word: "جميعاً", start: 1.25, end: 2.0 },
+      ],
+    },
+    {
+      id: "seg-2",
+      start: 2.1,
+      end: 4.8,
+      ar: "النهاردة عندنا موضوع مهم",
+      it: "Oggi abbiamo un tema importante",
+      words: origWords2.map((w) => ({ ...w })),
+    },
+    {
+      id: "seg-3",
+      start: 5.0,
+      end: 7.2,
+      ar: "يلا نبدأ مع بعض",
+      it: "Iniziamo insieme",
+      words: [
+        { word: "يلا", start: 5.0, end: 5.5 },
+        { word: "نبدأ", start: 5.6, end: 6.2 },
+        { word: "مع", start: 6.25, end: 6.6 },
+        { word: "بعض", start: 6.65, end: 7.2 },
+      ],
+    },
+  ];
+
+  // Seed immutable snapshots and verify localStorage persistence across reload
+  sb.seedOriginalSegmentSnapshots(segments, { projectId: "proj-1", mediaId: "media-1" });
+  assert.equal(segments[1].originalAr, "النهاردة عندنا موضوع مهم");
+  assert.equal(segments[1].originalIt, "Oggi abbiamo un tema importante");
+  assert.deepEqual(JSON.parse(JSON.stringify(segments[1].originalWords)), origWords2);
+
+  // Simulate reload where edited text is loaded from disk WITHOUT originalAr/It/Words -> restored from localStorage!
+  const reloadedSegs = [{ id: "seg-2", start: 2.1, end: 4.8, ar: "نص معدّل", it: "Testo modificato", words: [] }];
+  sb.seedOriginalSegmentSnapshots(reloadedSegs, { projectId: "proj-1", mediaId: "media-1" });
+  assert.equal(reloadedSegs[0].originalAr, "النهاردة عندنا موضوع مهم", "originalAr must persist across reload.");
+  assert.equal(reloadedSegs[0].originalIt, "Oggi abbiamo un tema importante", "originalIt must persist across reload.");
+  assert.deepEqual(JSON.parse(JSON.stringify(reloadedSegs[0].originalWords)), origWords2, "originalWords must persist across reload.");
 
   const translateCalls = [];
   const appliedEvents = [];
+  const resetEvents = [];
   const pendingResolvers = [];
 
   const ctrl = sb.createOneWayArToItController({
@@ -1362,8 +1424,13 @@ async function testOneWayArToItSingleSegmentRetranslation() {
     onApplied(seg, nextIt) {
       appliedEvents.push({ segId: seg.id, nextIt });
     },
+    onReset(seg) {
+      resetEvents.push({ segId: seg.id, ar: seg.ar, it: seg.it });
+    },
   });
   ctrl.reset(segments);
+  assert.equal(ctrl.isSegmentModified(segments[0]), false, "Unedited segment must not be marked modified.");
+  assert.equal(ctrl.isSegmentModified(segments[1]), false, "Unedited seg-2 must not be marked modified.");
 
   // 1. Editing ITALIAN must NEVER trigger translation and MUST leave Arabic bit-for-bit identical!
   const arBefore = segments[0].ar;
@@ -1371,6 +1438,7 @@ async function testOneWayArToItSingleSegmentRetranslation() {
   assert.equal(segments[0].it, "Ciao a tutti voi!");
   assert.equal(segments[0].ar, arBefore, "Editing Italian must NEVER modify Arabic text.");
   assert.equal(translateCalls.length, 0, "Editing Italian must invoke ZERO translation calls.");
+  assert.equal(ctrl.isSegmentModified(segments[0]), true, "Edited seg-1 must be marked modified.");
 
   // 2. Blurring Arabic WITHOUT changing text must NOT invoke translation
   const noopRes = await ctrl.retranslateSegment(segments[1], segments, { force: false });
@@ -1379,6 +1447,8 @@ async function testOneWayArToItSingleSegmentRetranslation() {
 
   // 3. Editing ARABIC of seg-2 triggers re-translation ONLY for seg-2 with prev_ar/next_ar context
   ctrl.noteSegmentEdit(segments[1], "ar", "النهاردة هنتكلم عن المحبة");
+  segments[1].words = [{ word: "النهاردة", start: 2.1, end: 3.0 }];
+  assert.equal(ctrl.isSegmentModified(segments[1]), true, "Edited seg-2 must be marked modified.");
   const p1 = ctrl.retranslateSegment(segments[1], segments, { force: false });
   assert.equal(translateCalls.length, 1, "Editing Arabic of seg-2 must call translateSegment exactly once.");
   assert.equal(translateCalls[0].segId, "seg-2");
@@ -1419,6 +1489,130 @@ async function testOneWayArToItSingleSegmentRetranslation() {
   assert.equal(r3.stale, true);
   assert.equal(segments[1].it, "Oggi parliamo di speranza vera", "In-flight AR->IT response must NOT overwrite user's manual Italian edit!");
   assert.equal(appliedEvents.length, 1, "Only the single non-stale retranslation should have been applied.");
+
+  // 6. Per-segment Reset (↺): starts an in-flight AR->IT (p4), then resets ONLY seg-2 ->
+  //    MUST restore originalAr/originalIt/originalWords, fire ZERO extra API calls,
+  //    cancel in-flight p4, and leave neighbor segments untouched!
+  ctrl.noteSegmentEdit(segments[1], "ar", "النهاردة هنتكلم عن الصبر");
+  const p4 = ctrl.retranslateSegment(segments[1], segments, { force: false });
+  assert.equal(translateCalls.length, 4);
+  const callsBeforeReset = translateCalls.length;
+
+  const resetRes = await ctrl.resetSegment(segments[1]);
+  assert.equal(resetRes.reset, true, "resetSegment must report reset: true for a modified segment.");
+  assert.equal(translateCalls.length, callsBeforeReset, "Resetting a segment must trigger ZERO AR->IT API calls!");
+  assert.equal(segments[1].ar, "النهاردة عندنا موضوع مهم", "Reset must restore exact originalAr.");
+  assert.equal(segments[1].it, "Oggi abbiamo un tema importante", "Reset must restore exact originalIt.");
+  assert.deepEqual(JSON.parse(JSON.stringify(segments[1].words)), origWords2, "Reset must restore exact originalWords.");
+  assert.equal(ctrl.isSegmentModified(segments[1]), false, "Reset segment must no longer be marked modified.");
+  assert.equal(ctrl.getState("seg-2").status, "idle", "Reset must clear loading state immediately.");
+  assert.equal(resetEvents.length, 1);
+
+  // Neighbor seg-1 (modified) and seg-3 (unmodified) MUST remain completely untouched
+  assert.equal(segments[0].it, "Ciao a tutti voi!", "Resetting seg-2 must NOT touch seg-1.");
+  assert.equal(ctrl.isSegmentModified(segments[0]), true, "seg-1 must remain modified.");
+  assert.equal(segments[2].ar, "يلا نبدأ مع بعض", "Resetting seg-2 must NOT touch seg-3.");
+
+  // Late resolution of in-flight p4 MUST be discarded as stale!
+  pendingResolvers[3].resolve({ it: "Traduzione in ritardo dopo il reset" });
+  const r4 = await p4;
+  assert.equal(r4.applied, false);
+  assert.equal(r4.stale, true);
+  assert.equal(segments[1].it, "Oggi abbiamo un tema importante", "Late in-flight AR->IT must NOT overwrite reset segment!");
+
+  // Clicking reset a second time on already-clean seg-2 must be a safe no-op
+  const noopReset = await ctrl.resetSegment(segments[1]);
+  assert.equal(noopReset.reset, false);
+  assert.equal(noopReset.unchanged, true);
+  assert.equal(translateCalls.length, callsBeforeReset);
+}
+
+/* ---------- 11. Distinct Arabic & Italian OFL Font Sets + Canvas document.fonts.load Preload + Sun Valley UI ---------- */
+async function testDistinctFontSetsAndCanvasPreload() {
+  const fontsDir = path.join(ROOT, "frontend", "static", "fonts");
+  const manifestPath = path.join(fontsDir, "manifest.json");
+  assert.equal(fs.existsSync(manifestPath), true, "frontend/static/fonts/manifest.json must exist.");
+
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  assert.equal(Array.isArray(manifest), true);
+  assert.ok(manifest.length >= 16, `Expected at least 16 font entries in manifest.json, got ${manifest.length}.`);
+
+  const arabicFamilies = new Set();
+  const latinFamilies = new Set();
+  for (const entry of manifest) {
+    const filePath = path.join(fontsDir, entry.filename);
+    assert.equal(fs.existsSync(filePath), true, `Missing font file in static/fonts: ${entry.filename}`);
+    const header = fs.readFileSync(filePath).subarray(0, 4);
+    const validTtf = (
+      (header[0] === 0x00 && header[1] === 0x01 && header[2] === 0x00 && header[3] === 0x00)
+      || header.toString("ascii") === "OTTO"
+      || header.toString("ascii") === "true"
+    );
+    assert.equal(validTtf, true, `Invalid TrueType/OpenType header in ${entry.filename}`);
+    if (entry.script === "ar") arabicFamilies.add(entry.family);
+    if (entry.script === "latin") latinFamilies.add(entry.family);
+    assert.ok(
+      cssSource.includes(`font-family: "${entry.family}"`),
+      `style.css must declare @font-face for "${entry.family}".`,
+    );
+    assert.ok(
+      cssSource.includes(`/static/fonts/${entry.filename}`),
+      `style.css must reference /static/fonts/${entry.filename}.`,
+    );
+  }
+
+  for (const fam of ["Cairo", "Tajawal", "Aref Ruqaa", "Amiri", "Rakkas", "Reem Kufi", "Marhey", "Lalezar"]) {
+    assert.equal(arabicFamilies.has(fam), true, `Missing required Arabic font family: ${fam}`);
+  }
+  for (const fam of ["Inter", "Montserrat", "Dancing Script", "Great Vibes", "Caveat", "Playfair Display", "Cormorant Garamond", "Cinzel"]) {
+    assert.equal(latinFamilies.has(fam), true, `Missing required Italian/Latin font family: ${fam}`);
+  }
+  assert.equal(arabicFamilies.size, 8, "Must have exactly 8 distinct Arabic font families.");
+  assert.equal(latinFamilies.size, 8, "Must have exactly 8 distinct Italian/Latin font families.");
+
+  // Verify Canvas compositor calls document.fonts.load(...) before draw / export
+  const fontLoads = [];
+  const compSandbox = {
+    window: {},
+    document: {
+      fonts: {
+        async load(spec, sample) {
+          fontLoads.push({ spec, sample });
+          return [{ family: spec, status: "loaded" }];
+        },
+      },
+    },
+    console,
+  };
+  vm.runInNewContext(compositorSource, compSandbox);
+  const comp = compSandbox.window.ClipFlowCompositor;
+  assert.equal(typeof comp.ensureCanvasFontReady, "function");
+  assert.equal(typeof comp.preloadFontsForStyle, "function");
+
+  const loaded = await comp.preloadFontsForStyle({
+    font_family: "Aref Ruqaa",
+    bold: true,
+    arabic_font_size: 90,
+  });
+  assert.equal(loaded, true, "preloadFontsForStyle must resolve true when document.fonts.load succeeds.");
+  assert.ok(
+    fontLoads.some((c) => c.spec.includes('"Aref Ruqaa"')),
+    "preloadFontsForStyle must call document.fonts.load for the active font family.",
+  );
+  assert.ok(
+    fontLoads.some((c) => c.spec.includes('"Cairo"')),
+    "preloadFontsForStyle must also ensure Cairo fallback is preloaded.",
+  );
+
+  // Verify studio_flow.js & style.css wiring for visual font cards, Reset button, and Sun Valley Fluent styling
+  assert.match(jsSource, /CURATED_STUDIO_FONTS/u);
+  assert.match(jsSource, /data-action="reset-seg-original"/u);
+  assert.match(jsSource, /preloadFontsForStyle/u);
+  assert.match(jsSource, /suppressBlurResetSegId/u);
+  assert.match(cssSource, /--f-bg-mica:/u, "style.css must define Sun Valley Mica background token.");
+  assert.match(cssSource, /backdrop-filter:\s*blur\(/u, "style.css must apply Sun Valley Acrylic backdrop-filter.");
+  assert.match(cssSource, /\.flow-font-card\b/u, "style.css must style visual font preview cards.");
+  assert.match(cssSource, /\.flow-mini-reset\b/u, "style.css must style per-segment reset button.");
 }
 
 async function main() {
@@ -1432,7 +1626,8 @@ async function main() {
   await testStreamingDemuxAndMuxTarget();
   testWebVercelStudioFlowGuards();
   await testOneWayArToItSingleSegmentRetranslation();
-  process.stdout.write("Unified bilingual frontend, Canvas compositor, WebCodecs streaming, one-way AR->IT retranslation & Web/Vercel storage tests passed.\n");
+  await testDistinctFontSetsAndCanvasPreload();
+  process.stdout.write("Unified bilingual frontend, Canvas compositor, WebCodecs streaming, one-way AR->IT retranslation, per-segment reset, 16-font catalog & Web/Vercel storage tests passed.\n");
 }
 
 main().catch((error) => {

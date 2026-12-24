@@ -1,0 +1,200 @@
+[
+  {
+    "filename": "Cairo-Regular.ttf",
+    "name": "Cairo",
+    "family": "Cairo",
+    "script": "ar",
+    "category": "arabic",
+    "kind": "clean",
+    "weight": "400",
+    "bold": false,
+    "url": "/static/fonts/Cairo-Regular.ttf"
+  },
+  {
+    "filename": "Cairo-Bold.ttf",
+    "name": "Cairo",
+    "family": "Cairo",
+    "script": "ar",
+    "category": "arabic",
+    "kind": "clean",
+    "weight": "700",
+    "bold": true,
+    "url": "/static/fonts/Cairo-Bold.ttf"
+  },
+  {
+    "filename": "Tajawal-Regular.ttf",
+    "name": "Tajawal",
+    "family": "Tajawal",
+    "script": "ar",
+    "category": "arabic",
+    "kind": "clean",
+    "weight": "400",
+    "bold": false,
+    "url": "/static/fonts/Tajawal-Regular.ttf"
+  },
+  {
+    "filename": "Tajawal-Bold.ttf",
+    "name": "Tajawal",
+    "family": "Tajawal",
+    "script": "ar",
+    "category": "arabic",
+    "kind": "clean",
+    "weight": "700",
+    "bold": true,
+    "url": "/static/fonts/Tajawal-Bold.ttf"
+  },
+  {
+    "filename": "ArefRuqaa-Bold.ttf",
+    "name": "Aref Ruqaa",
+    "family": "Aref Ruqaa",
+    "script": "ar",
+    "category": "arabic",
+    "kind": "calligraphic",
+    "weight": "400 700",
+    "bold": true,
+    "url": "/static/fonts/ArefRuqaa-Bold.ttf"
+  },
+  {
+    "filename": "Amiri-Bold.ttf",
+    "name": "Amiri",
+    "family": "Amiri",
+    "script": "ar",
+    "category": "arabic",
+    "kind": "calligraphic",
+    "weight": "400 700",
+    "bold": true,
+    "url": "/static/fonts/Amiri-Bold.ttf"
+  },
+  {
+    "filename": "Rakkas-Regular.ttf",
+    "name": "Rakkas",
+    "family": "Rakkas",
+    "script": "ar",
+    "category": "arabic",
+    "kind": "artistic",
+    "weight": "400 700",
+    "bold": false,
+    "url": "/static/fonts/Rakkas-Regular.ttf"
+  },
+  {
+    "filename": "ReemKufi-Variable.ttf",
+    "name": "Reem Kufi",
+    "family": "Reem Kufi",
+    "script": "ar",
+    "category": "arabic",
+    "kind": "kufi",
+    "weight": "400 700",
+    "bold": false,
+    "url": "/static/fonts/ReemKufi-Variable.ttf"
+  },
+  {
+    "filename": "Marhey-Variable.ttf",
+    "name": "Marhey",
+    "family": "Marhey",
+    "script": "ar",
+    "category": "arabic",
+    "kind": "handwritten",
+    "weight": "300 700",
+    "bold": false,
+    "url": "/static/fonts/Marhey-Variable.ttf"
+  },
+  {
+    "filename": "Lalezar-Regular.ttf",
+    "name": "Lalezar",
+    "family": "Lalezar",
+    "script": "ar",
+    "category": "arabic",
+    "kind": "display",
+    "weight": "400 700",
+    "bold": false,
+    "url": "/static/fonts/Lalezar-Regular.ttf"
+  },
+  {
+    "filename": "Inter-Variable.ttf",
+    "name": "Inter",
+    "family": "Inter",
+    "script": "latin",
+    "category": "latin",
+    "kind": "clean",
+    "weight": "100 900",
+    "bold": false,
+    "url": "/static/fonts/Inter-Variable.ttf"
+  },
+  {
+    "filename": "Montserrat-Variable.ttf",
+    "name": "Montserrat",
+    "family": "Montserrat",
+    "script": "latin",
+    "category": "latin",
+    "kind": "clean",
+    "weight": "100 900",
+    "bold": false,
+    "url": "/static/fonts/Montserrat-Variable.ttf"
+  },
+  {
+    "filename": "DancingScript-Variable.ttf",
+    "name": "Dancing Script",
+    "family": "Dancing Script",
+    "script": "latin",
+    "category": "latin",
+    "kind": "script",
+    "weight": "400 700",
+    "bold": false,
+    "url": "/static/fonts/DancingScript-Variable.ttf"
+  },
+  {
+    "filename": "GreatVibes-Regular.ttf",
+    "name": "Great Vibes",
+    "family": "Great Vibes",
+    "script": "latin",
+    "category": "latin",
+    "kind": "calligraphic",
+    "weight": "400 700",
+    "bold": false,
+    "url": "/static/fonts/GreatVibes-Regular.ttf"
+  },
+  {
+    "filename": "Caveat-Variable.ttf",
+    "name": "Caveat",
+    "family": "Caveat",
+    "script": "latin",
+    "category": "latin",
+    "kind": "handwritten",
+    "weight": "400 700",
+    "bold": false,
+    "url": "/static/fonts/Caveat-Variable.ttf"
+  },
+  {
+    "filename": "PlayfairDisplay-Variable.ttf",
+    "name": "Playfair Display",
+    "family": "Playfair Display",
+    "script": "latin",
+    "category": "latin",
+    "kind": "serif",
+    "weight": "400 900",
+    "bold": false,
+    "url": "/static/fonts/PlayfairDisplay-Variable.ttf"
+  },
+  {
+    "filename": "CormorantGaramond-Variable.ttf",
+    "name": "Cormorant Garamond",
+    "family": "Cormorant Garamond",
+    "script": "latin",
+    "category": "latin",
+    "kind": "serif",
+    "weight": "300 700",
+    "bold": false,
+    "url": "/static/fonts/CormorantGaramond-Variable.ttf"
+  },
+  {
+    "filename": "Cinzel-Variable.ttf",
+    "name": "Cinzel",
+    "family": "Cinzel",
+    "script": "latin",
+    "category": "latin",
+    "kind": "classic",
+    "weight": "400 900",
+    "bold": false,
+    "url": "/static/fonts/Cinzel-Variable.ttf"
+  }
+]
