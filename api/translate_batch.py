@@ -52,13 +52,28 @@ def _build_metadata_prompt(source_text: str) -> str:
     )
 
 
-def _build_sync_ar_prompt(italian_text: str) -> str:
+def _build_single_segment_it_prompt(
+    arabic_text: str,
+    prev_ar: str = "",
+    next_ar: str = "",
+) -> str:
+    """One-way AR -> IT prompt for re-translating a single edited timestamp with optional read-only context."""
+    ctx_lines: list[str] = []
+    if prev_ar:
+        ctx_lines.append(f"Frase precedente (SOLO contesto di lettura, NON tradurre): {prev_ar}")
+    if next_ar:
+        ctx_lines.append(f"Frase successiva (SOLO contesto di lettura, NON tradurre): {next_ar}")
+    context_block = ("\n" + "\n".join(ctx_lines) + "\n") if ctx_lines else "\n"
     return (
-        "Il testo italiano seguente corrisponde a un segmento parlato in arabo "
-        "egiziano. Restituisci un oggetto JSON con la sola chiave ar. Scrivi in "
-        "arabo egiziano colloquiale (العامية المصرية), non in arabo standard/classico "
-        "(Fusha/MSA), mantenendo il significato e una formulazione naturale da parlato.\n"
-        f"Testo italiano del segmento:\n{italian_text}"
+        "Traduci in italiano naturale, fedele e parlato ESCLUSIVAMENTE la frase target "
+        "in arabo egiziano (العامية المصرية) indicata sotto. "
+        "Se sono presenti frase precedente o successiva, usale SOLO come contesto di lettura "
+        "per mantenere tono, pronomi e coerenza del discorso: NON tradurre né includere "
+        "le frasi di contesto, e NON aggiungere commenti o spiegazioni. "
+        "Restituisci esclusivamente un oggetto JSON valido con la sola chiave \"it\" contenente "
+        "la traduzione italiana della frase target."
+        f"{context_block}"
+        f"Frase target da tradurre in italiano:\n{arabic_text}"
     )
 
 
@@ -155,30 +170,45 @@ def handle_translate_batch(
         preferred_model = None
 
     try:
-        if mode == "sync_ar":
-            italian_text = str(data.get("italian_text") or data.get("it") or "").strip()
-            if not italian_text or len(italian_text) > 5000:
-                return (400, {"detail": "Inserisci un testo italiano valido (1–5000 caratteri)."}, [])
-            prompt = _build_sync_ar_prompt(italian_text)
-            result = complete_json_chain(
-                SYSTEM_JSON_PROMPT,
-                prompt,
-                preferred_model=preferred_model,
-                request_sender=request_sender,
-            )
-            parsed = parse_json_object(result.text)
-            arabic_text = parsed.get("ar")
-            if set(parsed) != {"ar"} or not isinstance(arabic_text, str) or not arabic_text.strip():
-                return (502, {"detail": "Il modello non ha restituito un testo arabo egiziano valido."}, [])
-            return (
-                200,
-                {
-                    "ar": arabic_text.strip()[:5000],
-                    "provider": result.provider,
-                    "model": result.model,
-                },
-                [],
-            )
+        if mode in ("single_segment", "retranslate_it", "single"):
+            arabic_text = str(data.get("text") if data.get("text") is not None else (data.get("ar") or "")).strip()
+            if not arabic_text or len(arabic_text) > 5000:
+                return (400, {"detail": "Inserisci una frase araba valida (1–5000 caratteri)."}, [])
+            prev_ar = str(data.get("prev_ar") or "").strip()[:500]
+            next_ar = str(data.get("next_ar") or "").strip()[:500]
+            base_prompt = _build_single_segment_it_prompt(arabic_text, prev_ar=prev_ar, next_ar=next_ar)
+            prompt = base_prompt
+            last_val_err: str | None = None
+            for attempt in range(2):
+                result = complete_json_chain(
+                    SYSTEM_JSON_PROMPT,
+                    prompt,
+                    preferred_model=preferred_model,
+                    request_sender=request_sender,
+                )
+                try:
+                    parsed = parse_json_object(result.text)
+                    it_text = parsed.get("it")
+                    if set(parsed) != {"it"} or not isinstance(it_text, str) or not it_text.strip():
+                        raise ValueError("La risposta deve contenere solo la chiave 'it' non vuota.")
+                    cleaned_it = it_text.strip()[:5000]
+                    return (
+                        200,
+                        {
+                            "it": cleaned_it,
+                            "provider": result.provider,
+                            "model": result.model,
+                        },
+                        [],
+                    )
+                except ValueError as exc:
+                    last_val_err = str(exc)
+                    if attempt == 0:
+                        prompt = (
+                            f"{base_prompt}\nLa risposta precedente non era valida ({exc}). "
+                            "Restituisci esclusivamente {\"it\": \"...\"} con la sola traduzione italiana della frase target."
+                        )
+            return (502, {"detail": last_val_err or "Il modello non ha restituito una traduzione italiana valida."}, [])
 
         if mode == "metadata":
             source_text = str(data.get("source_text") or data.get("metadata_source_text") or "").strip()
@@ -221,7 +251,7 @@ def handle_translate_batch(
             return (502, {"detail": last_val_err or "Metadati LLM non validi."}, [])
 
         if mode != "batch":
-            return (400, {"detail": "Modalità non valida (usa 'batch', 'metadata' o 'sync_ar')."}, [])
+            return (400, {"detail": "Modalità non valida (usa 'batch', 'metadata' o 'single_segment')."}, [])
 
         raw_segments = data.get("segments")
         if not isinstance(raw_segments, list) or not raw_segments:

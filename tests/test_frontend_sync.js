@@ -1291,9 +1291,16 @@ function testWebVercelStudioFlowGuards() {
   assert.match(htmlSource, /id="flow-asr-popover"/u, "Topbar must contain #flow-asr-popover panel.");
   assert.match(jsSource, /preferUncompressedWav:\s*useUncompressedWav/u, "studio_flow.js must request uncompressed 16 kHz WAV when Cohere is active.");
   assert.match(jsSource, /createCohereQuotaTracker/u, "studio_flow.js must wire Cohere monthly quota tracker & 20 req/min pacer.");
+  assert.match(jsSource, /data-action="asr-quota-reset"/u, "Quota popover must expose 1-click Reset counter button.");
   assert.match(jsSource, /realignSegmentWords/u, "studio_flow.js must realign per-word timestamps on sentence edit.");
   assert.match(jsSource, /switch-asr-groq-retry/u, "UI must offer explicit manual Groq backup button only when Cohere monthly quota is exhausted.");
   assert.match(jsSource, /fd\.append\("provider",\s*lockedProvider\)/u, "Web transcription must send explicit locked provider field to /api/transcribe-chunk.");
+
+  // Strict One-Way AR -> IT Single-Segment Retranslation UI & Zero IT -> AR Guards
+  assert.match(jsSource, /mode:\s*"single_segment"/u, "Single-segment retranslation must call /api/translate-batch with mode='single_segment'.");
+  assert.match(jsSource, /data-action="retranslate-seg-it"/u, "Each segment row must include discreet ↻ AR->IT retranslate button.");
+  assert.match(jsSource, /\[data-seg-id\]\[data-seg-field="ar"\]/u, "focusout auto-retranslation must listen ONLY on Arabic textareas.");
+  assert.doesNotMatch(jsSource, /sync_ar/u, "Zero reverse IT->AR sync_ar logic may exist anywhere in studio_flow.js.");
 
   // Canvas compositor real word-level timestamp karaoke precision
   const { buildCanvasCues, renderOverlayFrame } = loadCanvasCompositor();
@@ -1326,6 +1333,94 @@ function testWebVercelStudioFlowGuards() {
   assert.equal(boxFills.length, 1, "Word Box Pill must render active word pill using real Cohere timestamps.");
 }
 
+/* ---------- 10. Strict One-Way AR -> IT Single-Segment Auto-Retranslation & Race-Condition Tests ---------- */
+async function testOneWayArToItSingleSegmentRetranslation() {
+  const fnStart = jsSource.indexOf("function createOneWayArToItController(");
+  const fnEnd = jsSource.indexOf("\n  function syncSegmentItDom(", fnStart);
+  assert.notEqual(fnStart, -1, "createOneWayArToItController must exist in studio_flow.js.");
+  assert.notEqual(fnEnd, -1, "syncSegmentItDom boundary not found.");
+  const sb = {};
+  vm.runInNewContext(`${jsSource.slice(fnStart, fnEnd)}\nthis.createOneWayArToItController = createOneWayArToItController;`, sb);
+
+  const segments = [
+    { id: "seg-1", start: 0.0, end: 2.0, ar: "أهلاً بكم جميعاً", it: "Benvenuti a tutti" },
+    { id: "seg-2", start: 2.1, end: 4.8, ar: "النهاردة عندنا موضوع مهم", it: "Oggi abbiamo un tema importante" },
+    { id: "seg-3", start: 5.0, end: 7.2, ar: "يلا نبدأ مع بعض", it: "Iniziamo insieme" },
+  ];
+
+  const translateCalls = [];
+  const appliedEvents = [];
+  const pendingResolvers = [];
+
+  const ctrl = sb.createOneWayArToItController({
+    translateSegment(req) {
+      translateCalls.push({ ...req });
+      return new Promise((resolve, reject) => {
+        pendingResolvers.push({ req, resolve, reject });
+      });
+    },
+    onApplied(seg, nextIt) {
+      appliedEvents.push({ segId: seg.id, nextIt });
+    },
+  });
+  ctrl.reset(segments);
+
+  // 1. Editing ITALIAN must NEVER trigger translation and MUST leave Arabic bit-for-bit identical!
+  const arBefore = segments[0].ar;
+  ctrl.noteSegmentEdit(segments[0], "it", "Ciao a tutti voi!");
+  assert.equal(segments[0].it, "Ciao a tutti voi!");
+  assert.equal(segments[0].ar, arBefore, "Editing Italian must NEVER modify Arabic text.");
+  assert.equal(translateCalls.length, 0, "Editing Italian must invoke ZERO translation calls.");
+
+  // 2. Blurring Arabic WITHOUT changing text must NOT invoke translation
+  const noopRes = await ctrl.retranslateSegment(segments[1], segments, { force: false });
+  assert.equal(noopRes.skipped, true);
+  assert.equal(translateCalls.length, 0);
+
+  // 3. Editing ARABIC of seg-2 triggers re-translation ONLY for seg-2 with prev_ar/next_ar context
+  ctrl.noteSegmentEdit(segments[1], "ar", "النهاردة هنتكلم عن المحبة");
+  const p1 = ctrl.retranslateSegment(segments[1], segments, { force: false });
+  assert.equal(translateCalls.length, 1, "Editing Arabic of seg-2 must call translateSegment exactly once.");
+  assert.equal(translateCalls[0].segId, "seg-2");
+  assert.equal(translateCalls[0].text, "النهاردة هنتكلم عن المحبة");
+  assert.equal(translateCalls[0].prev_ar, "أهلاً بكم جميعاً");
+  assert.equal(translateCalls[0].next_ar, "يلا نبدأ مع بعض");
+  assert.equal(ctrl.getState("seg-2").status, "loading");
+
+  // 4. Race-condition test A: User edits Arabic AGAIN before p1 resolves -> p1 resolves LATE and MUST be discarded!
+  ctrl.noteSegmentEdit(segments[1], "ar", "النهاردة هنتكلم عن السلام");
+  const p2 = ctrl.retranslateSegment(segments[1], segments, { force: false });
+  assert.equal(translateCalls.length, 2);
+
+  // Resolve newer p2 first
+  pendingResolvers[1].resolve({ it: "Oggi parleremo della pace" });
+  const r2 = await p2;
+  assert.equal(r2.applied, true);
+  assert.equal(segments[1].it, "Oggi parleremo della pace");
+
+  // Resolve older p1 AFTER p2 -> MUST be discarded as stale!
+  pendingResolvers[0].resolve({ it: "Traduzione obsoleta dell'amore" });
+  const r1 = await p1;
+  assert.equal(r1.applied, false);
+  assert.equal(r1.stale, true);
+  assert.equal(segments[1].it, "Oggi parleremo della pace", "Stale AR->IT response must NOT overwrite newer translation!");
+  assert.equal(segments[0].it, "Ciao a tutti voi!", "Unedited neighbor seg-1 must remain untouched.");
+  assert.equal(segments[2].it, "Iniziamo insieme", "Unedited neighbor seg-3 must remain untouched.");
+
+  // 5. Race-condition test B: User edits Arabic -> while in flight, user manually edits Italian -> in-flight AR->IT MUST be discarded!
+  ctrl.noteSegmentEdit(segments[1], "ar", "النهاردة هنتكلم عن الرجاء");
+  const p3 = ctrl.retranslateSegment(segments[1], segments, { force: false });
+  assert.equal(translateCalls.length, 3);
+  ctrl.noteSegmentEdit(segments[1], "it", "Oggi parliamo di speranza vera");
+  assert.equal(segments[1].ar, "النهاردة هنتكلم عن الرجاء", "Manual Italian edit must leave Arabic bit-for-bit identical.");
+  pendingResolvers[2].resolve({ it: "Traduzione automatica in ritardo" });
+  const r3 = await p3;
+  assert.equal(r3.applied, false);
+  assert.equal(r3.stale, true);
+  assert.equal(segments[1].it, "Oggi parliamo di speranza vera", "In-flight AR->IT response must NOT overwrite user's manual Italian edit!");
+  assert.equal(appliedEvents.length, 1, "Only the single non-stale retranslation should have been applied.");
+}
+
 async function main() {
   testLegacyRemovalAndDomParity();
   testBilingualI18nParity();
@@ -1336,7 +1431,8 @@ async function main() {
   await testFsWorkspaceStore();
   await testStreamingDemuxAndMuxTarget();
   testWebVercelStudioFlowGuards();
-  process.stdout.write("Unified bilingual frontend, Canvas compositor, WebCodecs streaming & Web/Vercel storage tests passed.\n");
+  await testOneWayArToItSingleSegmentRetranslation();
+  process.stdout.write("Unified bilingual frontend, Canvas compositor, WebCodecs streaming, one-way AR->IT retranslation & Web/Vercel storage tests passed.\n");
 }
 
 main().catch((error) => {

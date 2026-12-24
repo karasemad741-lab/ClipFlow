@@ -472,9 +472,14 @@
       asr_quota_est: (dur) => `≈ ${dur} فيديو (WAV 16kHz)`,
       asr_quota_rpm: (used, lim) => `السرعة الحالية: ${used}/${lim} طلب/دقيقة`,
       asr_quota_edit_btn: "تعديل الرصيد",
+      asr_quota_reset_btn: "إعادة ضبط العداد",
+      asr_quota_reset_done: "تمت إعادة ضبط عداد الحصة الشهرية إلى 1000.",
       asr_quota_edit_lbl: "الطلبات المستخدمة هذا الشهر:",
       asr_quota_save_btn: "حفظ",
       asr_quota_saved: "تم تحديث عداد الحصة الشهرية.",
+      seg_retranslate_it_title: "إعادة ترجمة هذه الجملة إلى الإيطالية (عربي → إيطالي)",
+      seg_retranslating_it: "جاري تحديث الإيطالية…",
+      seg_retranslate_err: "فشل التحديث — اضغط ↻ للمحاولة",
       asr_engine_section: "محرك التفريغ النشط",
       asr_opt_cohere_title: "Cohere 2.0 (الرئيسي)",
       asr_opt_cohere_sub: "صوت WAV 16 kHz غير مضغوط • أدق تفريغ للعربية",
@@ -893,9 +898,14 @@
       asr_quota_est: (dur) => `≈ ${dur} di video (WAV 16kHz)`,
       asr_quota_rpm: (used, lim) => `Finestra live: ${used}/${lim} req/min`,
       asr_quota_edit_btn: "Sincronizza",
+      asr_quota_reset_btn: "Ripristina contatore",
+      asr_quota_reset_done: "Contatore mensile Cohere ripristinato a 1.000.",
       asr_quota_edit_lbl: "Richieste già usate questo mese:",
       asr_quota_save_btn: "Salva",
       asr_quota_saved: "Contatore mensile Cohere aggiornato.",
+      seg_retranslate_it_title: "Ri-traduci questa frase in italiano (AR → IT)",
+      seg_retranslating_it: "Aggiornamento italiano…",
+      seg_retranslate_err: "Errore — premi ↻ per riprovare",
       asr_engine_section: "Motore di trascrizione",
       asr_opt_cohere_title: "Cohere 2.0 (Principale)",
       asr_opt_cohere_sub: "Audio WAV 16 kHz non compresso • massima qualità",
@@ -1314,9 +1324,14 @@
       asr_quota_est: (dur) => `≈ ${dur} video (WAV 16kHz)`,
       asr_quota_rpm: (used, lim) => `Live window: ${used}/${lim} req/min`,
       asr_quota_edit_btn: "Sync count",
+      asr_quota_reset_btn: "Reset counter",
+      asr_quota_reset_done: "Monthly Cohere quota counter reset to 1,000.",
       asr_quota_edit_lbl: "Requests already used this month:",
       asr_quota_save_btn: "Save",
       asr_quota_saved: "Monthly Cohere quota counter updated.",
+      seg_retranslate_it_title: "Re-translate this line to Italian (AR → IT)",
+      seg_retranslating_it: "Updating Italian…",
+      seg_retranslate_err: "Failed — press ↻ to retry",
       asr_engine_section: "Active transcription engine",
       asr_opt_cohere_title: "Cohere 2.0 (Primary)",
       asr_opt_cohere_sub: "Uncompressed 16 kHz Mono WAV • highest Arabic accuracy",
@@ -2309,7 +2324,10 @@
         </div>
         <div class="flow-quota-meta">
           <span>${esc((snap.monthKey || "").replace("clipflow_cohere_quota_", ""))}</span>
-          <button type="button" class="flow-quota-sync-btn" data-action="asr-quota-edit-toggle">${ICONS.edit}<span>${esc(T("asr_quota_edit_btn"))}</span></button>
+          <div class="flow-quota-meta-actions">
+            <button type="button" class="flow-quota-sync-btn is-reset" data-action="asr-quota-reset" title="${esc(T("asr_quota_reset_btn"))}"><span>${esc(T("asr_quota_reset_btn"))}</span></button>
+            <button type="button" class="flow-quota-sync-btn" data-action="asr-quota-edit-toggle">${ICONS.edit}<span>${esc(T("asr_quota_edit_btn"))}</span></button>
+          </div>
         </div>
         ${editRow}
       </div>
@@ -5999,8 +6017,238 @@
     </div>`;
   }
 
+  /* ---------- One-Way AR -> IT Single-Segment Auto-Retranslation Controller (STRICTLY NEVER IT -> AR!) ---------- */
+  function createOneWayArToItController({
+    translateSegment,
+    onStateChange = null,
+    onApplied = null,
+  } = {}) {
+    const states = new Map();
+
+    function ensureState(seg) {
+      const id = String(seg && seg.id || "");
+      if (!states.has(id)) {
+        states.set(id, {
+          arRevision: 0,
+          itManualRevision: 0,
+          lastSyncedAr: String(seg && seg.ar || "").trim(),
+          status: "idle", // "idle" | "loading" | "error"
+          errorMsg: "",
+        });
+      }
+      return states.get(id);
+    }
+
+    function getState(segId) {
+      return states.get(String(segId || "")) || {
+        arRevision: 0,
+        itManualRevision: 0,
+        lastSyncedAr: null,
+        status: "idle",
+        errorMsg: "",
+      };
+    }
+
+    function reset(segments = null) {
+      states.clear();
+      if (Array.isArray(segments)) {
+        for (const seg of segments) {
+          if (seg && seg.id) ensureState(seg);
+        }
+      }
+    }
+
+    function noteSegmentEdit(seg, field, newValue) {
+      if (!seg || !seg.id) return;
+      const st = ensureState(seg);
+      if (field === "ar") {
+        // Seed lastSyncedAr BEFORE applying the first edit if it wasn't recorded yet
+        if (st.lastSyncedAr === null) {
+          st.lastSyncedAr = String(seg.ar || "").trim();
+        }
+        seg.ar = newValue;
+        st.arRevision += 1;
+        if (st.status === "error") {
+          st.status = "idle";
+          st.errorMsg = "";
+          if (typeof onStateChange === "function") onStateChange(seg.id, { ...st });
+        }
+        return;
+      }
+      if (field === "it") {
+        // STRICT ONE-WAY RULE: Editing Italian NEVER modifies Arabic and NEVER invokes translation!
+        // Bump itManualRevision so any in-flight AR -> IT response is discarded instead of overwriting manual IT.
+        seg.it = newValue;
+        st.itManualRevision += 1;
+        if (st.status === "loading" || st.status === "error") {
+          st.status = "idle";
+          st.errorMsg = "";
+          if (typeof onStateChange === "function") onStateChange(seg.id, { ...st });
+        }
+      }
+    }
+
+    async function retranslateSegment(seg, allSegments, { force = false } = {}) {
+      if (!seg || !seg.id || typeof translateSegment !== "function") {
+        return { applied: false, skipped: true };
+      }
+      const st = ensureState(seg);
+      const currentAr = String(seg.ar || "").trim();
+      if (!currentAr) {
+        return { applied: false, skipped: true };
+      }
+      if (!force && st.lastSyncedAr === currentAr) {
+        return { applied: false, skipped: true };
+      }
+
+      if (force) {
+        st.arRevision += 1;
+      }
+      const reqArRev = st.arRevision;
+      const reqItRev = st.itManualRevision;
+      const list = Array.isArray(allSegments) ? allSegments : [];
+      const idx = list.findIndex((x) => x && x.id === seg.id);
+      const prevAr = idx > 0 ? String(list[idx - 1]?.ar || "").trim() : "";
+      const nextAr = idx >= 0 && idx + 1 < list.length ? String(list[idx + 1]?.ar || "").trim() : "";
+
+      st.status = "loading";
+      st.errorMsg = "";
+      if (typeof onStateChange === "function") onStateChange(seg.id, { ...st });
+
+      try {
+        const resp = await translateSegment({
+          segId: seg.id,
+          text: currentAr,
+          prev_ar: prevAr,
+          next_ar: nextAr,
+        });
+        // Race-condition protection: discard stale response if AR or manual IT changed while in flight!
+        if (st.arRevision !== reqArRev || st.itManualRevision !== reqItRev) {
+          return { applied: false, stale: true };
+        }
+        const nextIt = String(resp && typeof resp === "object" ? (resp.it ?? "") : (resp ?? "")).trim();
+        if (!nextIt) {
+          throw new Error("Empty Italian translation.");
+        }
+        seg.it = nextIt;
+        st.lastSyncedAr = currentAr;
+        st.status = "idle";
+        st.errorMsg = "";
+        if (typeof onStateChange === "function") onStateChange(seg.id, { ...st });
+        if (typeof onApplied === "function") await onApplied(seg, nextIt, resp);
+        return { applied: true, it: nextIt };
+      } catch (err) {
+        if (st.arRevision !== reqArRev || st.itManualRevision !== reqItRev) {
+          return { applied: false, stale: true };
+        }
+        st.status = "error";
+        st.errorMsg = String(err?.message || err || "Error");
+        if (typeof onStateChange === "function") onStateChange(seg.id, { ...st });
+        return { applied: false, error: err };
+      }
+    }
+
+    return {
+      ensureState,
+      getState,
+      reset,
+      noteSegmentEdit,
+      retranslateSegment,
+    };
+  }
+
+  function syncSegmentItDom(segId, { updateValue = false } = {}) {
+    const id = String(segId || "");
+    if (!id) return;
+    const st = oneWayArToIt.getState(id);
+    const statusEl = document.querySelector(`[data-seg-it-status="${CSS.escape(id)}"]`);
+    if (statusEl) {
+      statusEl.classList.remove("is-err");
+      if (st.status === "loading") {
+        statusEl.hidden = false;
+        statusEl.innerHTML = `${ICONS.loader}<span>${esc(T("seg_retranslating_it"))}</span>`;
+      } else if (st.status === "error") {
+        statusEl.hidden = false;
+        statusEl.classList.add("is-err");
+        statusEl.textContent = T("seg_retranslate_err");
+      } else {
+        statusEl.hidden = true;
+        statusEl.textContent = "";
+      }
+    }
+    const btn = document.querySelector(`[data-action="retranslate-seg-it"][data-seg-id="${CSS.escape(id)}"]`);
+    if (btn) {
+      btn.disabled = st.status === "loading";
+      btn.classList.toggle("is-spinning", st.status === "loading");
+    }
+    const ta = document.querySelector(`textarea[data-seg-id="${CSS.escape(id)}"][data-seg-field="it"]`);
+    if (ta) {
+      ta.classList.toggle("is-retranslating", st.status === "loading");
+      if (updateValue) {
+        const seg = S.textsDoc && S.textsDoc.segments.find((x) => x.id === id);
+        if (seg && ta.value !== seg.it) {
+          ta.value = seg.it;
+        }
+      }
+    }
+  }
+
+  const oneWayArToIt = createOneWayArToItController({
+    async translateSegment({ text, prev_ar, next_ar }) {
+      const resp = await webFetchJson("/api/translate-batch", {
+        method: "POST",
+        body: JSON.stringify({
+          mode: "single_segment",
+          text,
+          prev_ar,
+          next_ar,
+          preferred_model: S.webPreferredModel,
+        }),
+      });
+      if (resp && resp.provider && resp.model) {
+        S.webPreferredModel = `${resp.provider}:${resp.model}`;
+      }
+      return resp;
+    },
+    onStateChange(segId) {
+      syncSegmentItDom(segId, { updateValue: false });
+    },
+    async onApplied(seg) {
+      syncSegmentItDom(seg.id, { updateValue: true });
+      rebuildCanvasCues();
+      await saveEditedTexts({ silent: true });
+    },
+  });
+
+  let oneWayDocKey = "";
+  function ensureOneWayDocScope() {
+    const key = `${S.projectId || ""}:${S.mediaId || ""}`;
+    if (key !== oneWayDocKey) {
+      oneWayDocKey = key;
+      oneWayArToIt.reset(S.textsDoc && Array.isArray(S.textsDoc.segments) ? S.textsDoc.segments : null);
+    }
+  }
+
+  function triggerSingleSegmentArToIt(segId, { force = false } = {}) {
+    if (!isWebMode() || !S.textsDoc || !Array.isArray(S.textsDoc.segments)) return;
+    if (!S.settings || !S.settings.translate_enabled) return;
+    ensureOneWayDocScope();
+    const seg = S.textsDoc.segments.find((x) => x.id === segId);
+    if (!seg) return;
+    const pid = S.projectId;
+    const mid = S.mediaId;
+    oneWayArToIt.retranslateSegment(seg, S.textsDoc.segments, { force }).then((res) => {
+      if (res && res.applied && (S.projectId !== pid || S.mediaId !== mid)) {
+        // Ignore cross-project late callback
+        return;
+      }
+    }).catch(() => {});
+  }
+
   function renderSyncedTextEditor(showIt) {
+    ensureOneWayDocScope();
     const segs = (S.textsDoc && S.textsDoc.segments) || [];
+    for (const s of segs) oneWayArToIt.ensureState(s);
     const { lo, hi, isTrimmed } = trimWindow();
     const visible = isTrimmed ? segs.filter((s) => s.end >= lo - 0.5 && s.start <= hi + 0.5) : segs;
     const q = S.textSearch.trim().toLowerCase();
@@ -6015,6 +6263,14 @@
       ? filtered.map((seg) => {
           const isCur = cur >= seg.start && cur <= seg.end;
           const isPlayingSeg = S.reviewSegId === seg.id;
+          const itState = oneWayArToIt.getState(seg.id);
+          const itLoading = itState.status === "loading";
+          const itErr = itState.status === "error";
+          const itStatusHtml = itLoading
+            ? `${ICONS.loader}<span>${esc(T("seg_retranslating_it"))}</span>`
+            : itErr
+              ? esc(T("seg_retranslate_err"))
+              : "";
           return `<div class="flow-seg-card${isCur ? " is-current" : ""}" data-text-card="${esc(seg.id)}" data-seg-start="${seg.start}">
             <div class="flow-seg-head">
               <div class="flow-seg-head-start">
@@ -6027,8 +6283,14 @@
               <textarea rows="2" dir="rtl" class="flow-ar" data-seg-id="${esc(seg.id)}" data-seg-field="ar" data-seg-start="${seg.start}">${esc(seg.ar)}</textarea>
             </div>
             ${showIt ? `<div class="flow-seg-field">
-              <label>${esc(T("s4_lbl_it"))}</label>
-              <textarea rows="2" dir="ltr" data-seg-id="${esc(seg.id)}" data-seg-field="it" data-seg-start="${seg.start}">${esc(seg.it)}</textarea>
+              <div class="flow-seg-field-head">
+                <label>${esc(T("s4_lbl_it"))}</label>
+                <div class="flow-seg-it-tools">
+                  <span class="flow-seg-it-status${itErr ? " is-err" : ""}" data-seg-it-status="${esc(seg.id)}" ${itLoading || itErr ? "" : "hidden"}>${itStatusHtml}</span>
+                  ${isWebMode() ? `<button type="button" class="flow-mini-retranslate${itLoading ? " is-spinning" : ""}" data-action="retranslate-seg-it" data-seg-id="${esc(seg.id)}" title="${esc(T("seg_retranslate_it_title"))}" aria-label="${esc(T("seg_retranslate_it_title"))}" ${itLoading ? "disabled" : ""}>↻</button>` : ""}
+                </div>
+              </div>
+              <textarea rows="2" dir="ltr" class="${itLoading ? "is-retranslating" : ""}" data-seg-id="${esc(seg.id)}" data-seg-field="it" data-seg-start="${seg.start}">${esc(seg.it)}</textarea>
             </div>` : ""}
           </div>`;
         }).join("")
@@ -7289,6 +7551,16 @@
       S.asrQuotaEditing = !S.asrQuotaEditing;
       renderAsrWidget();
     },
+    "asr-quota-reset": () => {
+      const quota = getCohereQuota();
+      if (quota) {
+        if (typeof quota.resetCounter === "function") quota.resetCounter();
+        else quota.setUsed(0);
+        S.asrQuotaEditing = false;
+        renderAsrWidget();
+        toast(T("asr_quota_reset_done"), true);
+      }
+    },
     "asr-quota-save": () => {
       const inp = document.querySelector("[data-asr-used-input]");
       const quota = getCohereQuota();
@@ -7298,6 +7570,9 @@
         renderAsrWidget();
         toast(T("asr_quota_saved"), true);
       }
+    },
+    "retranslate-seg-it": (el) => {
+      triggerSingleSegmentArToIt(el.dataset.segId, { force: true });
     },
     "step4-mode": (el) => {
       stopReviewAudio();
@@ -7678,18 +7953,28 @@
         }
         ShortPreview.syncUi();
       } else if (el.matches("[data-seg-id]")) {
+        ensureOneWayDocScope();
         const seg = S.textsDoc && S.textsDoc.segments.find((x) => x.id === el.dataset.segId);
         if (seg) {
-          if (el.dataset.segField === "ar" && AudioExtractor() && typeof AudioExtractor().realignSegmentWords === "function") {
+          const field = el.dataset.segField;
+          if (field === "ar" && AudioExtractor() && typeof AudioExtractor().realignSegmentWords === "function") {
             if (!Array.isArray(seg._baseWords)) {
               seg._baseWords = Array.isArray(seg.words) ? seg.words.map((w) => ({ ...w })) : [];
             }
             seg.words = AudioExtractor().realignSegmentWords(seg._baseWords, el.value, seg.start, seg.end);
           }
-          seg[el.dataset.segField] = el.value;
+          oneWayArToIt.noteSegmentEdit(seg, field, el.value);
           rebuildCanvasCues();
           scheduleTextAutosave();
         }
+      }
+    });
+
+    // Strict One-Way AR -> IT trigger on blur of Arabic textarea (NEVER on Italian textarea!)
+    document.addEventListener("focusout", (ev) => {
+      const el = ev.target;
+      if (el && el.matches && el.matches('[data-seg-id][data-seg-field="ar"]')) {
+        triggerSingleSegmentArToIt(el.dataset.segId, { force: false });
       }
     });
 

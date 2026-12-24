@@ -129,16 +129,17 @@ def _extract_rate_limit_headers(headers: Any) -> dict[str, Any]:
 
 
 def _is_cohere_monthly_quota_exhausted(detail: str, rate_limit: dict[str, Any]) -> bool:
-    """Distinguishes Cohere's 1,000 req/month Trial quota exhaustion from temporary 20 req/min rate limits."""
+    """
+    Distinguishes Cohere's 1,000 req/month Trial quota exhaustion from temporary 20 req/min
+    or short-window burst limits.
+    IMPORTANT: Never trust generic/short-window headers like `x-ratelimit-remaining` or
+    `x-trial-endpoint-call-remaining` (which reflect burst/bucket caps like 19 or 99) as
+    monthly exhaustion; rely strictly on explicit monthly quota error messages.
+    """
+    _ = rate_limit  # RPM/burst telemetry only — never used to declare monthly exhaustion
     low = (detail or "").lower()
     has_monthly_signal = any(pat in low for pat in _MONTHLY_QUOTA_PATTERNS)
     has_per_min_signal = any(pat in low for pat in _PER_MINUTE_PATTERNS)
-
-    # Check explicit trial monthly remaining header if Cohere returns it
-    trial_rem = rate_limit.get("x-trial-endpoint-call-remaining")
-    monthly_limit = rate_limit.get("x-endpoint-monthly-call-limit")
-    if isinstance(trial_rem, (int, float)) and trial_rem <= 0 and monthly_limit:
-        return True
 
     if has_monthly_signal and not has_per_min_signal:
         return True

@@ -1833,6 +1833,7 @@
 
     let memoryMap = Object.create(null);
     let recentTimestamps = [];
+    let lastRpmTelemetry = null;
 
     function pruneRpmWindow(now) {
       const cutoff = now - 60_000;
@@ -1853,19 +1854,17 @@
             const used = Math.max(0, Math.min(limit, Math.round(Number(parsed.used) || 0)));
             return {
               used,
-              serverRemaining: Number.isFinite(Number(parsed.serverRemaining)) ? Number(parsed.serverRemaining) : null,
               updatedAt: parsed.updatedAt || null,
             };
           }
         }
       } catch { /* fallback to fresh month */ }
-      return { used: 0, serverRemaining: null, updatedAt: null };
+      return { used: 0, updatedAt: null };
     }
 
     function writeMonthRecord(monthKey, rec) {
       const payload = JSON.stringify({
         used: Math.max(0, Math.min(limit, Math.round(Number(rec.used) || 0))),
-        serverRemaining: rec.serverRemaining ?? null,
         updatedAt: new Date(nowFn()).toISOString(),
       });
       memoryMap[monthKey] = payload;
@@ -1895,7 +1894,7 @@
         rpmUsed,
         rpmLimit: rpmMax,
         rpmSafeCap: rpmCap,
-        serverRemaining: rec.serverRemaining,
+        rpmTelemetry: lastRpmTelemetry ? { ...lastRpmTelemetry } : null,
         updatedAt: rec.updatedAt,
       };
     }
@@ -1915,19 +1914,22 @@
       pruneRpmWindow(now);
       recentTimestamps.push(now);
 
-      let nextUsed = Math.min(limit, rec.used + 1);
-      let serverRemaining = rec.serverRemaining;
+      // STRICT RULE: Monthly quota (1,000 req/month) ONLY increments by +1 per successful HTTP 200 chunk.
+      // NEVER overwrite monthly used/remaining from generic or burst rate_limit headers (e.g. remaining=19 or 99).
+      const nextUsed = Math.min(limit, rec.used + 1);
       if (rateLimit && typeof rateLimit === "object") {
-        const trialRem = Number(rateLimit["x-trial-endpoint-call-remaining"]);
-        const monthLim = Number(rateLimit["x-endpoint-monthly-call-limit"]);
-        if (Number.isFinite(trialRem) && trialRem >= 0) {
-          serverRemaining = trialRem;
-          if (Number.isFinite(monthLim) && monthLim > 0) {
-            nextUsed = Math.max(0, Math.min(limit, Math.round(monthLim - trialRem)));
-          }
-        }
+        lastRpmTelemetry = {
+          limit: Number.isFinite(Number(rateLimit["x-ratelimit-limit"] ?? rateLimit.limit))
+            ? Number(rateLimit["x-ratelimit-limit"] ?? rateLimit.limit)
+            : null,
+          remaining: Number.isFinite(Number(rateLimit["x-ratelimit-remaining"] ?? rateLimit.remaining))
+            ? Number(rateLimit["x-ratelimit-remaining"] ?? rateLimit.remaining)
+            : null,
+          reset: rateLimit["x-ratelimit-reset"] ?? rateLimit.reset ?? null,
+          observedAt: now,
+        };
       }
-      writeMonthRecord(monthKey, { used: nextUsed, serverRemaining });
+      writeMonthRecord(monthKey, { used: nextUsed });
       return getSnapshot();
     }
 
@@ -1935,7 +1937,7 @@
       const now = nowFn();
       const monthKey = getCohereQuotaMonthKey(now);
       const clamped = Math.max(0, Math.min(limit, Math.round(Number(newUsed) || 0)));
-      writeMonthRecord(monthKey, { used: clamped, serverRemaining: null });
+      writeMonthRecord(monthKey, { used: clamped });
       return getSnapshot();
     }
 
@@ -1944,12 +1946,18 @@
       return setUsed(limit - rem);
     }
 
+    function resetCounter() {
+      lastRpmTelemetry = null;
+      return setUsed(0);
+    }
+
     function markExhausted() {
       return setUsed(limit);
     }
 
     function resetRpmWindow() {
       recentTimestamps = [];
+      lastRpmTelemetry = null;
     }
 
     return {
@@ -1958,6 +1966,7 @@
       recordRequest,
       setUsed,
       setRemaining,
+      resetCounter,
       markExhausted,
       resetRpmWindow,
     };

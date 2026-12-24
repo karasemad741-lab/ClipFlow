@@ -630,7 +630,12 @@ class VercelTranscribeChunkTests(unittest.TestCase):
                 req.full_url,
                 429,
                 {"message": "You have exceeded the rate limit of 20 requests per minute."},
-                {"Retry-After": "14"},
+                {
+                    "Retry-After": "14",
+                    "X-RateLimit-Remaining": "0",
+                    "X-Trial-Endpoint-Call-Remaining": "0",
+                    "X-Endpoint-Monthly-Call-Limit": "1000",
+                },
             )
 
         with mock.patch.dict(os.environ, env_both, clear=True):
@@ -808,6 +813,68 @@ class VercelTranslateBatchTests(unittest.TestCase):
         self.assertTrue(any(any("\u0600" <= ch <= "\u06FF" for ch in t) for t in tags), f"Expected Arabic tag in {tags}")
         self.assertTrue(any(any("a" <= ch.lower() <= "z" for ch in t) for t in tags), f"Expected Italian tag in {tags}")
 
+    def test_single_segment_one_way_ar_to_it_with_context_and_blocks_reverse_sync_ar(self) -> None:
+        sent_urls: list[str] = []
+        sent_payloads: list[dict[str, Any]] = []
+
+        def fake_sender(req: Any, timeout: float = 0) -> _FakeHTTPResponse:
+            sent_urls.append(req.full_url)
+            body = json.loads(req.data.decode("utf-8"))
+            sent_payloads.append(body)
+            reply = {
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {"it": "Come stai oggi amico mio?"},
+                                ensure_ascii=False,
+                            )
+                        }
+                    }
+                ]
+            }
+            return _FakeHTTPResponse(json.dumps(reply).encode("utf-8"))
+
+        with mock.patch.dict(os.environ, {**self.env, "COHERE_API_KEY": "cohere_unused_for_tl"}, clear=True):
+            st, payload, _ = translate_endpoint.handle_translate_batch(
+                self.same_origin_headers,
+                json.dumps(
+                    {
+                        "mode": "single_segment",
+                        "text": "إزيك يا صاحبي النهاردة؟",
+                        "prev_ar": "أهلاً بيكم جميعاً",
+                        "next_ar": "تعالوا نبدأ مع بعض",
+                    }
+                ).encode("utf-8"),
+                request_sender=fake_sender,
+                now=self.now,
+            )
+
+        self.assertEqual(st, 200)
+        self.assertEqual(len(sent_urls), 1)
+        self.assertIn("groq.com", sent_urls[0])
+        self.assertNotIn("cohere.com", sent_urls[0])
+        self.assertNotIn("response_format", sent_payloads[0])
+        prompt_text = sent_payloads[0]["messages"][1]["content"]
+        self.assertIn("إزيك يا صاحبي النهاردة؟", prompt_text)
+        self.assertIn("أهلاً بيكم جميعاً", prompt_text)
+        self.assertIn("تعالوا نبدأ مع بعض", prompt_text)
+        self.assertIn("SOLO contesto di lettura", prompt_text)
+        self.assertEqual(payload["it"], "Come stai oggi amico mio?")
+        self.assertNotIn("ar", payload)
+        self.assertEqual(payload["provider"], "groq")
+
+        # STRICT ONE-WAY RULE: reverse IT -> AR mode ("sync_ar") MUST be rejected with HTTP 400!
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            st_rev, payload_rev, _ = translate_endpoint.handle_translate_batch(
+                self.same_origin_headers,
+                json.dumps({"mode": "sync_ar", "italian_text": "Ciao amico"}).encode("utf-8"),
+                request_sender=fake_sender,
+                now=self.now,
+            )
+        self.assertEqual(st_rev, 400)
+        self.assertIn("single_segment", payload_rev["detail"])
+
     def test_falls_back_on_429_and_propagates_429_when_all_exhausted(self) -> None:
         calls: list[str] = []
 
@@ -815,19 +882,19 @@ class VercelTranslateBatchTests(unittest.TestCase):
             calls.append(req.full_url)
             if "groq.com" in req.full_url:
                 raise _make_http_error(req.full_url, 429, {"error": {"message": "busy"}}, {"Retry-After": "9"})
-            reply = {"choices": [{"message": {"content": json.dumps({"ar": "إزيك يا صاحبي"})}}]}
+            reply = {"choices": [{"message": {"content": json.dumps({"it": "Come stai amico?"})}}]}
             return _FakeHTTPResponse(json.dumps(reply).encode("utf-8"))
 
         with mock.patch.dict(os.environ, self.env, clear=True):
             st, payload, _ = translate_endpoint.handle_translate_batch(
                 self.same_origin_headers,
-                json.dumps({"mode": "sync_ar", "italian_text": "Come stai amico?"}).encode("utf-8"),
+                json.dumps({"mode": "single_segment", "text": "إزيك يا صاحبي؟"}).encode("utf-8"),
                 request_sender=fake_fallback,
                 now=self.now,
             )
         self.assertEqual(st, 200)
         self.assertEqual(payload["provider"], "openrouter")
-        self.assertEqual(payload["ar"], "إزيك يا صاحبي")
+        self.assertEqual(payload["it"], "Come stai amico?")
         self.assertEqual(len(calls), 2)
 
         # Now all targets return 429 -> propagate 429 + Retry-After

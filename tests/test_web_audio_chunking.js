@@ -1342,6 +1342,42 @@ function testCohereQuotaTrackerAnd20RpmPacing() {
   assert.equal(june.monthKey, "clipflow_cohere_quota_2026-06");
   assert.equal(june.used, 0);
   assert.equal(june.remaining, 1000);
+
+  // REGRESSION FIX: Burst / short-window rate_limit headers (remaining=99 or 19, trial remaining=99)
+  // MUST NEVER overwrite monthly counter (must decrement strictly by -1 per HTTP 200: 1000 -> 999 -> 998 -> 997)!
+  const r1 = tracker.recordRequest({
+    rateLimit: {
+      remaining: 99,
+      "x-ratelimit-remaining": 19,
+      "x-ratelimit-limit": 20,
+      "x-trial-endpoint-call-remaining": 99,
+      "x-endpoint-monthly-call-limit": 1000,
+    },
+  });
+  assert.equal(r1.used, 1, "Call 1 with rateLimit.remaining=99 must increment monthly used strictly to 1.");
+  assert.equal(r1.remaining, 999, "Monthly remaining after 1st chunk must be 999 (NOT 99!).");
+
+  const r2 = tracker.recordRequest({
+    rateLimit: {
+      remaining: 19,
+      "x-ratelimit-remaining": 18,
+      "x-trial-endpoint-call-remaining": 98,
+      "x-endpoint-monthly-call-limit": 1000,
+    },
+  });
+  assert.equal(r2.used, 2);
+  assert.equal(r2.remaining, 998, "Monthly remaining after 2nd chunk must be 998 (strict -1/call).");
+
+  const r3 = tracker.recordRequest({ rateLimit: { "x-ratelimit-remaining": 17 } });
+  assert.equal(r3.used, 3);
+  assert.equal(r3.remaining, 997);
+
+  // Quick resetCounter() restores corrupted localStorage counter (e.g. stuck on 99 remaining / 901 used) cleanly to 1,000
+  tracker.setUsed(901);
+  assert.equal(tracker.getSnapshot().remaining, 99);
+  const resetSnap = tracker.resetCounter();
+  assert.equal(resetSnap.used, 0);
+  assert.equal(resetSnap.remaining, 1000);
 }
 
 /* ---------- 17. Per-Segment Words Merge + Deterministic Word Realignment After Sentence Edit ---------- */

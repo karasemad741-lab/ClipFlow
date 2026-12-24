@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-24 (`web-vercel` — Fix Contatore Quota Mensile Cohere `1000->99` & Ri-traduzione Automatica a Senso Unico `AR -> IT` per Singolo Timestamp)
+
+- **1. Fix bug contatore quota mensile Cohere (`browser_audio_extractor.js`, `api/transcribe_chunk.py`, `studio_flow.js`, `style.css`):**
+  - Eliminata la sovrascrittura del saldo mensile (`1.000/mese`) da header di finestra breve/burst (`x-trial-endpoint-call-remaining`, `x-ratelimit-remaining`, `x-endpoint-monthly-call-limit`) che causava il crollo anomalo `1000 -> 99` dopo il primo video.
+  - Il contatore mensile in `createCohereQuotaTracker.recordRequest` scala ora **esclusivamente** di `-1` (`used += 1`) per ogni chunk `HTTP 200` riuscito verso Cohere; gli header `rate_limit` sono conservati solo come telemetria della finestra al minuto (`rpmTelemetry`) e `Retry-After` su `429`.
+  - Aggiunto `resetCounter()` + pulsante rapido **`Ripristina contatore` / `إعادة ضبط العداد` / `Reset counter`** (`data-action="asr-quota-reset"`) nel popover `#flow-asr-popover` per ripristinare in 1 clic eventuali saldi errati in `localStorage`.
+  - Mantenuto intatto il blocco ferreo anti-Groq sulla trascrizione in `api/transcribe_chunk.py`.
+- **2. Ri-traduzione automatica a senso unico `AR -> IT` su singolo timestamp (`api/translate_batch.py`, `studio_flow.js`, `style.css`):**
+  - Aggiunta modalità `mode="single_segment"` su `POST /api/translate-batch` (Groq/OpenRouter, zero Cohere) con `text` + contesto di sola lettura opzionale `prev_ar`/`next_ar`, restituendo esclusivamente `{"it": "..."}`. Rimossa completamente la modalità inversa `sync_ar` (`IT -> AR`, ora rifiutata con HTTP `400`).
+  - Aggiunto `createOneWayArToItController` in `studio_flow.js`: su `focusout` della casella araba modificata (e solo se il testo è cambiato), mantiene subito `realignSegmentWords` sull'arabo e ri-traduce in italiano **solo quel segmento** con spinner inline discreto sulla sola casella italiana (editor sempre libero), protezione da race condition (`arRevision` + `itManualRevision` per scartare risposte obsolete su nuove modifiche arabe o edit manuali italiani), pulsante discreto `↻` (`data-action="retranslate-seg-it"`) con tooltip trilingue `AR | IT | EN`, salvataggio automatico su storage e aggiornamento live preview `[start, end]`.
+  - **Divieto assoluto `IT -> AR`:** modificare il testo italiano non modifica mai il testo arabo e non invoca mai alcuna traduzione.
+- **3. Test & Verifiche (`tests/test_web_audio_chunking.js`, `tests/test_frontend_sync.js`, `tests/test_vercel_api.py`):**
+  - Aggiunti test per immunità del saldo mensile Cohere a `rateLimit.remaining=99/19` (`1000->999->998->997`) + `resetCounter()`, test unitario eseguibile `testOneWayArToItSingleSegmentRetranslation` (singolo segmento + contesto `prev_ar`/`next_ar`, doppia race condition AR e IT manuale, zero chiamate e arabo identico bit-a-bit su modifica IT) e test Python su `mode="single_segment"` + rifiuto `400` di `sync_ar`.
+  - AUTO: branch `web-vercel`, `node --check` su tutti i 9 JS, DOM 1:1 (`HTML_IDS=46 Duplicate=[] Missing=[]`), `node .\tests\test_frontend_sync.js`, `node .\tests\test_web_audio_chunking.js`, `compileall`, dry-run `scripts\build_vercel_public.py` (`13 static files, 12 font files`) e **159 test unittest Python** (`Ran 159 tests in 58.929s OK`) — tutti PASS.
+
 ## 2026-12-24 (`web-vercel` — Cohere Transcribe 2.0 `cohere-transcribe-2.0`, WAV 16 kHz Mono Non Compresso, Blocco Anti-Groq, Pacing 20 req/min, Riallineamento Parola & Contatore Quota Mensile)
 
 - **1. Backend Serverless Vercel (`api/_auth.py`, `api/transcribe_chunk.py`, `api/runtime_info.py`, `vercel.json`):**
