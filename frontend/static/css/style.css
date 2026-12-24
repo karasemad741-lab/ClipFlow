@@ -1843,6 +1843,7 @@ html[lang="en"] {
 
 .flow-stage {
   position: relative;
+  isolation: isolate;
   width: 100%;
   max-width: 340px;
   margin-inline: auto;
@@ -1870,6 +1871,7 @@ html[lang="en"] {
 .flow-stage video {
   object-fit: cover;
   object-position: center center;
+  z-index: 1;
 }
 .flow-stage.is-wide video {
   object-fit: contain;

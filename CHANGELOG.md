@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-24 (`web-vercel` — Passo 6: Anteprima Live Combinata Video + Canvas Sottotitoli + Musica Sincronizzata)
+
+- **1. Canvas sottotitoli sempre sovrapposto e attivo nel Passo 6 (`frontend/static/js/studio_flow.js`, `frontend/static/css/style.css`):**
+  - Allineato `step6Music()` a `.flow-w-1120` (identico ai Passi 4/5/7) con `stageHtml()` completo (`<video>` + `<canvas data-stage-canvas>`), aggiunto `isolation: isolate` su `.flow-stage` e `z-index: 1` esplicito su `.flow-stage video` così il `<canvas>` (`z-index: 2`) resta sempre visibile sopra il video anche con accelerazione hardware.
+  - Rafforzato `mountLiveStageIfPresent()` con preloading esplicito `Compositor().preloadFontsForStyle(...)`, `rebuildCanvasCues()`, `CanvasLoop.start()`/`drawNow()` e listener `waiting`/`playing` su `stageVideo` per sincronizzare musica e Canvas anche su buffering/seek.
+- **2. Riproduzione combinata immediata e hot-swap senza interruzioni (`createStageMusicSyncController`):**
+  - Selezionando una traccia prestabilita (o caricando un audio locale) nel Passo 6: se il video è fermo parte subito la riproduzione combinata **video (voce) + sottotitoli Canvas + musica** al volume dello slider (`8%` default, `0%–35%`) sfruttando il gesto clic per evitare blocchi autoplay; se il video è già in play, cambia musica al volo (`hotSwapped: true`) allineata al secondo corrente senza mai mettere in pausa o ricaricare `<video>`/`<canvas>`.
+  - Trascinare lo slider (`0%–35%`) aggiorna il bilanciamento all'istante senza desincronizzare il video (`0%` mette in pausa solo la musica); selezionare **"Nessuna musica"** ferma immediatamente il sottofondo lasciando intatti voce + Canvas; il pulsante `▶/⏸` sulla singola riga continua a offrire l'anteprima della sola musica da `previewStartSec`.
+- **3. Verifiche (`tests/test_frontend_sync.js`):**
+  - Aggiunto test completo per binding `.flow-w-1120` + `<canvas>` + `createStageMusicSyncController` (avvio combinato da pausa, hot-swap live senza pause/restart video, slider volume `18% -> 0% -> 10%` e clear su *"Nessuna musica"*).
+  - AUTO: branch `web-vercel`, `node --check` su `studio_flow.js` e `test_frontend_sync.js`, controllo DOM 1:1 (`HTML_IDS=46 Duplicate=[] Missing=[]`), `node .\tests\test_frontend_sync.js` e dry-run `scripts\build_vercel_public.py` (`static_files=59, font_files=27, audio_presets=10`) — tutti PASS.
+
 ## 2026-12-24 (`web-vercel` — Blocco A: 10 Musiche CC0/PD, Slider `8%` `0–35%` & Mix Export + Blocco B: Fix `i18n`, `notranslate` & Isolamento `LTR`/`RTL`)
 
 - **Blocco A — Libreria Audio No-Copyright CC0/PD, Slider Volume Bassissimo & Mix Reale:**

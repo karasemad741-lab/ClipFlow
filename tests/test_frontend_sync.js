@@ -1789,6 +1789,101 @@ async function testAudioPresetsVolumeAndPcmMixer() {
   assert.match(graph, /afade=t=out:st=28\.50:d=1\.50/u);
   assert.match(graph, /amix=inputs=2/u);
   assert.match(graph, /alimiter=/u);
+
+  // 4) Step 6 Canvas + Combined Video + Synced Music Playback Controller test
+  assert.match(jsSource, /function step6Music\(\) \{\s*return `<div class="flow-step flow-w-1120">[\s\S]*?<div class="flow-split-r">\$\{stageHtml\(\)\}<\/div>/u, "Step 6 must mount stageHtml() (<video> + <canvas>) with .flow-w-1120 split layout identical to Step 4.");
+  assert.match(cssSource, /\.flow-stage\s*\{[\s\S]*?isolation:\s*isolate;/u, ".flow-stage must isolate stacking context.");
+  assert.match(cssSource, /\.flow-stage video\s*\{[\s\S]*?z-index:\s*1;/u, ".flow-stage video must stay strictly behind canvas (z-index: 2).");
+  assert.match(jsSource, /createStageMusicSyncController/u, "studio_flow.js must define createStageMusicSyncController.");
+
+  const syncSb = {};
+  vm.runInNewContext(
+    `${jsSource.slice(mStart, mEnd)}\nthis.createStageMusicSyncController = createStageMusicSyncController;`,
+    syncSb,
+  );
+  const stageVid = {
+    paused: true,
+    muted: false,
+    currentTime: 5.0,
+    playCalls: 0,
+    pauseCalls: 0,
+    async play() { this.paused = false; this.playCalls += 1; },
+    pause() { this.paused = true; this.pauseCalls += 1; },
+  };
+  const bgAudio = {
+    src: "",
+    volume: 1,
+    muted: false,
+    currentTime: 0,
+    duration: 68,
+    readyState: 2,
+    paused: true,
+    loadCalls: 0,
+    playCalls: 0,
+    pauseCalls: 0,
+    load() { this.loadCalls += 1; },
+    async play() { this.paused = false; this.playCalls += 1; },
+    pause() { this.paused = true; this.pauseCalls += 1; },
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  const fakeSettings = {
+    background_music: { enabled: false, track_id: null, music_volume: 0.08, fade_in_seconds: 1.2, fade_out_seconds: 1.5 },
+  };
+  let canvasActivated = 0;
+  let fontEnsured = 0;
+  let standaloneStopped = 0;
+  const stageCtrl = syncSb.createStageMusicSyncController({
+    stageMusicAudio: bgAudio,
+    getStageVideo: () => stageVid,
+    getSettings: () => fakeSettings,
+    getTrimWindow: () => ({ lo: 2.0, hi: 45.0 }),
+    findTrack: (id) => manifest.find((t) => t.id === id) ? { ...manifest.find((t) => t.id === id), isPreset: true } : null,
+    onStopStandalonePreview: () => { standaloneStopped += 1; },
+    onEnsureCanvasActive: () => { canvasActivated += 1; },
+    onEnsureFontReady: () => { fontEnsured += 1; },
+  });
+
+  // Case A: Video paused -> clicking a preset starts combined Video + Canvas + Synced Music immediately!
+  const sel1 = await stageCtrl.selectTrackAndPlay(trA.id);
+  assert.equal(sel1.started, true);
+  assert.equal(sel1.hotSwapped, false);
+  assert.equal(stageVid.paused, false, "Selecting a track when paused must start stageVideo immediately.");
+  assert.equal(bgAudio.paused, false, "Selecting a track must start stageMusicAudio in sync.");
+  assert.equal(bgAudio.volume, 0.08, "Synced music must start at calibrated 8% volume.");
+  assert.ok(Math.abs(bgAudio.currentTime - 3.0) < 0.05, "Music time must align to video.currentTime - trimLo (5.0 - 2.0 = 3.0s).");
+  assert.ok(canvasActivated >= 1 && fontEnsured >= 1, "Canvas loop & OFL font must be ensured active in Step 6.");
+
+  // Case B: Video already playing -> clicking track B hot-swaps music uninterrupted (no video pause/reset)!
+  const prevPlayCalls = stageVid.playCalls;
+  stageVid.currentTime = 12.5;
+  const sel2 = await stageCtrl.selectTrackAndPlay(trB.id);
+  assert.equal(sel2.started, true);
+  assert.equal(sel2.hotSwapped, true, "Switching track while playing must hot-swap without pausing video.");
+  assert.equal(stageVid.pauseCalls, 0, "Hot-swapping track must NEVER pause stageVideo.");
+  assert.equal(stageVid.playCalls, prevPlayCalls, "Hot-swapping track must NOT restart stageVideo.");
+  assert.equal(stageCtrl.getLoadedTrackId(), trB.id);
+  assert.ok(Math.abs(bgAudio.currentTime - 10.5) < 0.05, "Hot-swapped music must align to current clip time (12.5 - 2.0 = 10.5s).");
+
+  // Case C: Dragging volume slider live adjusts gain instantaneously without pausing video; 0% mutes music only
+  const volUp = stageCtrl.updateVolumePercent(18);
+  assert.equal(volUp.pct, 18);
+  assert.equal(bgAudio.volume, 0.18);
+  assert.equal(stageVid.paused, false);
+  stageCtrl.updateVolumePercent(0);
+  assert.equal(bgAudio.paused, true, "Volume 0% must pause background music cleanly.");
+  assert.equal(stageVid.paused, false, "Volume 0% must keep video playing cleanly.");
+  stageCtrl.updateVolumePercent(10);
+  assert.equal(bgAudio.paused, false, "Raising volume from 0% while video plays must resume music immediately.");
+  assert.equal(bgAudio.volume, 0.10);
+
+  // Case D: Selecting "Nessuna musica" stops background music immediately while leaving video + Canvas clean
+  stageCtrl.clearMusic();
+  assert.equal(fakeSettings.background_music.enabled, false);
+  assert.equal(fakeSettings.background_music.track_id, null);
+  assert.equal(bgAudio.paused, true, "Selecting 'Nessuna musica' must stop stageMusicAudio immediately.");
+  assert.equal(stageVid.paused, false, "Selecting 'Nessuna musica' must leave video voice + Canvas intact.");
+  assert.ok(standaloneStopped >= 1);
 }
 
 /* ---------- 13. Localization (lang/dir sync), Google Translate Block & Strict Per-Field LTR/RTL Isolation ---------- */

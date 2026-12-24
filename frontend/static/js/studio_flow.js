@@ -1733,6 +1733,204 @@
     };
   }
 
+  function createStageMusicSyncController({
+    stageMusicAudio,
+    getStageVideo,
+    getSettings,
+    getTrimWindow,
+    findTrack,
+    resolveUrl,
+    onStopStandalonePreview,
+    onEnsureCanvasActive,
+    onEnsureFontReady,
+    onClearOverlay,
+    isReviewSegmentActive,
+  } = {}) {
+    let loadedTrackId = null;
+    let syncSeq = 0;
+    let pendingMetaHandler = null;
+
+    function clearPendingMeta() {
+      if (pendingMetaHandler && stageMusicAudio && typeof stageMusicAudio.removeEventListener === "function") {
+        try { stageMusicAudio.removeEventListener("loadedmetadata", pendingMetaHandler); } catch { /* ignore */ }
+      }
+      pendingMetaHandler = null;
+    }
+
+    function stop() {
+      syncSeq += 1;
+      clearPendingMeta();
+      if (stageMusicAudio && typeof stageMusicAudio.pause === "function") {
+        try { stageMusicAudio.pause(); } catch { /* ignore */ }
+      }
+    }
+
+    function alignTime(forceSeek = false) {
+      const video = typeof getStageVideo === "function" ? getStageVideo() : null;
+      if (!video || !stageMusicAudio) return;
+      const win = typeof getTrimWindow === "function" ? getTrimWindow() : { lo: 0 };
+      const clipRel = Math.max(0, (Number(video.currentTime) || 0) - (Number(win.lo) || 0));
+      const dur = Number(stageMusicAudio.duration);
+      if (Number.isFinite(dur) && dur > 0.25) {
+        const target = clipRel % dur;
+        if (forceSeek || Math.abs((Number(stageMusicAudio.currentTime) || 0) - target) > 0.35) {
+          try { stageMusicAudio.currentTime = target; } catch { /* ignore */ }
+        }
+      }
+    }
+
+    async function sync({ forceSeek = false, wantPlay = false } = {}) {
+      const seq = ++syncSeq;
+      const st = typeof getSettings === "function" ? getSettings() : null;
+      const m = st && st.background_music;
+      const video = typeof getStageVideo === "function" ? getStageVideo() : null;
+      const reviewing = typeof isReviewSegmentActive === "function" && isReviewSegmentActive();
+      const volPct = m ? gainToMusicPercent(m.music_volume) : 0;
+      const gain = musicPercentToGain(volPct);
+      const active = Boolean(m && m.enabled && m.track_id && gain > 0);
+
+      if (!active || !video || !stageMusicAudio || reviewing) {
+        clearPendingMeta();
+        if (stageMusicAudio && typeof stageMusicAudio.pause === "function") {
+          try { stageMusicAudio.pause(); } catch { /* ignore */ }
+        }
+        return { active: false, playing: false };
+      }
+
+      const tr = typeof findTrack === "function" ? findTrack(m.track_id) : null;
+      if (!tr) {
+        clearPendingMeta();
+        try { stageMusicAudio.pause(); } catch { /* ignore */ }
+        return { active: false, playing: false };
+      }
+
+      stageMusicAudio.volume = gain;
+      stageMusicAudio.muted = Boolean(video.muted);
+
+      if (loadedTrackId !== String(tr.id)) {
+        clearPendingMeta();
+        // Keep synchronous path for built-in static presets to preserve user-gesture autoplay token!
+        const immediateUrl = tr.isPreset && tr.url ? tr.url : null;
+        const url = immediateUrl || (typeof resolveUrl === "function" ? await resolveUrl(tr) : (tr.url || null));
+        if (seq !== syncSeq) return { active: true, stale: true, playing: false };
+        if (!url) {
+          try { stageMusicAudio.pause(); } catch { /* ignore */ }
+          return { active: false, playing: false };
+        }
+        loadedTrackId = String(tr.id);
+        stageMusicAudio.src = url;
+        if (typeof stageMusicAudio.load === "function") {
+          try { stageMusicAudio.load(); } catch { /* ignore */ }
+        }
+      }
+
+      const onMeta = () => {
+        if (seq !== syncSeq) return;
+        pendingMetaHandler = null;
+        alignTime(true);
+      };
+      if (Number(stageMusicAudio.readyState || 0) >= 1) {
+        alignTime(forceSeek);
+      } else if (typeof stageMusicAudio.addEventListener === "function") {
+        clearPendingMeta();
+        pendingMetaHandler = onMeta;
+        stageMusicAudio.addEventListener("loadedmetadata", onMeta, { once: true });
+      }
+
+      const shouldPlay = wantPlay || !video.paused;
+      if (shouldPlay) {
+        if (typeof onStopStandalonePreview === "function") onStopStandalonePreview();
+        try {
+          await stageMusicAudio.play();
+        } catch {
+          return { active: true, playing: false, trackId: loadedTrackId, volume: gain };
+        }
+        return { active: true, playing: !stageMusicAudio.paused, trackId: loadedTrackId, volume: gain };
+      }
+      try { stageMusicAudio.pause(); } catch { /* ignore */ }
+      return { active: true, playing: false, trackId: loadedTrackId, volume: gain };
+    }
+
+    async function selectTrackAndPlay(trackId) {
+      const st = typeof getSettings === "function" ? getSettings() : null;
+      if (!st || !trackId) return { started: false };
+      st.background_music.enabled = true;
+      st.background_music.track_id = String(trackId);
+      st.background_music.fade_in_seconds = 1.2;
+      st.background_music.fade_out_seconds = 1.5;
+      if (!Number.isFinite(Number(st.background_music.music_volume))) {
+        st.background_music.music_volume = musicPercentToGain(MUSIC_DEFAULT_VOLUME_PCT);
+      }
+
+      if (typeof onStopStandalonePreview === "function") onStopStandalonePreview();
+      if (typeof onClearOverlay === "function") onClearOverlay();
+      if (typeof onEnsureFontReady === "function") onEnsureFontReady();
+      if (typeof onEnsureCanvasActive === "function") onEnsureCanvasActive();
+
+      const video = typeof getStageVideo === "function" ? getStageVideo() : null;
+      if (!video) return { started: false, trackId: String(trackId) };
+
+      const win = typeof getTrimWindow === "function" ? getTrimWindow() : { lo: 0, hi: 60 };
+      const lo = Number(win.lo) || 0;
+      const hi = Number(win.hi) || 60;
+      const cur = Number.isFinite(video.currentTime) ? video.currentTime : lo;
+
+      if (video.paused) {
+        if (cur < lo || cur >= hi - 0.15) {
+          try { video.currentTime = lo; } catch { /* ignore */ }
+        }
+        // Kick off music sync + video play in the same user click gesture for instant combined playback!
+        const musicPromise = sync({ forceSeek: true, wantPlay: true });
+        try { await video.play(); } catch { /* ignore autoplay block */ }
+        const musicRes = await musicPromise;
+        if (typeof onEnsureCanvasActive === "function") onEnsureCanvasActive();
+        return { started: true, hotSwapped: false, videoPlaying: !video.paused, music: musicRes };
+      }
+
+      // Already playing -> hot-swap music on the fly without pausing/resetting video or Canvas!
+      const musicRes = await sync({ forceSeek: true, wantPlay: true });
+      if (typeof onEnsureCanvasActive === "function") onEnsureCanvasActive();
+      return { started: true, hotSwapped: true, videoPlaying: !video.paused, music: musicRes };
+    }
+
+    function clearMusic() {
+      const st = typeof getSettings === "function" ? getSettings() : null;
+      if (st && st.background_music) {
+        st.background_music.enabled = false;
+        st.background_music.track_id = null;
+      }
+      loadedTrackId = null;
+      stop();
+      if (typeof onStopStandalonePreview === "function") onStopStandalonePreview();
+      if (typeof onEnsureCanvasActive === "function") onEnsureCanvasActive();
+    }
+
+    function updateVolumePercent(pct) {
+      const clamped = clampMusicVolumePercent(pct);
+      const gain = musicPercentToGain(clamped);
+      const st = typeof getSettings === "function" ? getSettings() : null;
+      if (st && st.background_music) st.background_music.music_volume = gain;
+      if (stageMusicAudio) stageMusicAudio.volume = gain;
+      const video = typeof getStageVideo === "function" ? getStageVideo() : null;
+      if (clamped === 0) {
+        stop();
+      } else if (video && !video.paused && st?.background_music?.enabled && st.background_music.track_id) {
+        sync({ forceSeek: stageMusicAudio ? stageMusicAudio.paused : false, wantPlay: true });
+      }
+      return { pct: clamped, gain };
+    }
+
+    return {
+      sync,
+      stop,
+      alignTime,
+      selectTrackAndPlay,
+      clearMusic,
+      updateVolumePercent,
+      getLoadedTrackId: () => loadedTrackId,
+    };
+  }
+
   const DEFAULT_TITLE = { enabled: false, text: "", preset: "top_banner", duration_seconds: 5, top_margin_percent: 12, title_font_size: 62 };
   const DEFAULT_MUSIC = {
     enabled: false, track_id: null, music_volume: 0.08, ducking_enabled: true,
@@ -1879,7 +2077,6 @@
   const stageMusicAudio = new Audio();
   stageMusicAudio.loop = true;
   stageMusicAudio.preload = "auto";
-  let stageMusicTrackId = null;
   let stageVideo = null;
   let stageSrc = "";
   let isScrubbing = false;
@@ -4910,52 +5107,39 @@
     return `/api/music/${encodeURIComponent(tr.id)}/stream`;
   }
 
+  const stageMusicSync = createStageMusicSyncController({
+    stageMusicAudio,
+    getStageVideo: () => stageVideo,
+    getSettings: () => S.settings,
+    getTrimWindow: () => trimWindow(),
+    findTrack: (id) => findTrackById(id),
+    resolveUrl: (tr) => resolveTrackPlaybackUrl(tr),
+    onStopStandalonePreview: () => {
+      exclusiveMusicPreview.stopPreview({ notify: true });
+      stopReviewAudio({ pauseVideo: false });
+      ShortPreview.stop();
+    },
+    onEnsureCanvasActive: () => {
+      if (!CanvasLoop.rafId && document.querySelector("[data-stage-canvas]")) {
+        CanvasLoop.start();
+      }
+      CanvasLoop.markDirty();
+    },
+    onEnsureFontReady: () => {
+      if (S.settings?.subtitle_style?.font_family) {
+        ensureFontFaceLoaded(S.settings.subtitle_style.font_family);
+      }
+    },
+    onClearOverlay: () => clearFfmpegOverlayDom(),
+    isReviewSegmentActive: () => Boolean(S.reviewSegId),
+  });
+
   function stopStageMusic() {
-    try { stageMusicAudio.pause(); } catch { /* ignore */ }
+    stageMusicSync.stop();
   }
 
-  async function syncStageMusicState({ forceSeek = false } = {}) {
-    const m = S.settings && S.settings.background_music;
-    const volPct = m ? gainToMusicPercent(m.music_volume) : 0;
-    const gain = musicPercentToGain(volPct);
-    const active = Boolean(m && m.enabled && m.track_id && gain > 0);
-    if (!active || !stageVideo || S.reviewSegId) {
-      stopStageMusic();
-      return;
-    }
-    const tr = findTrackById(m.track_id);
-    if (!tr) {
-      stopStageMusic();
-      return;
-    }
-    stageMusicAudio.volume = gain;
-    if (stageMusicTrackId !== tr.id) {
-      const url = await resolveTrackPlaybackUrl(tr);
-      if (!url) { stopStageMusic(); return; }
-      stageMusicTrackId = tr.id;
-      stageMusicAudio.src = url;
-      stageMusicAudio.load();
-    }
-    const { lo } = trimWindow();
-    const clipRel = Math.max(0, (Number(stageVideo.currentTime) || 0) - lo);
-    const alignMusicTime = () => {
-      const dur = Number(stageMusicAudio.duration);
-      if (Number.isFinite(dur) && dur > 0.25) {
-        const target = clipRel % dur;
-        if (forceSeek || Math.abs((stageMusicAudio.currentTime || 0) - target) > 0.45) {
-          try { stageMusicAudio.currentTime = target; } catch { /* ignore */ }
-        }
-      }
-    };
-    if (stageMusicAudio.readyState >= 1) alignMusicTime();
-    else stageMusicAudio.addEventListener("loadedmetadata", alignMusicTime, { once: true });
-
-    if (!stageVideo.paused) {
-      exclusiveMusicPreview.stopPreview({ notify: true });
-      stageMusicAudio.play().catch(() => {});
-    } else {
-      stopStageMusic();
-    }
+  async function syncStageMusicState(opts = {}) {
+    return stageMusicSync.sync(opts);
   }
 
   const exclusiveMusicPreview = createExclusiveAudioPreviewController({
@@ -5108,6 +5292,8 @@
     if (target < 1 || target > 7 || target === S.step) return;
     if (target > S.step && !validateBeforeAdvance(S.step)) return;
     stopReviewAudio();
+    exclusiveMusicPreview.stopPreview({ notify: true });
+    if (target < 4) stopStageMusic();
     if (S.step === 4 && S.textSaveState === "dirty") {
       saveEditedTexts({ silent: true });
     }
@@ -5456,6 +5642,14 @@
         stopStageMusic();
         syncStagePlayBtn();
       });
+      stageVideo.addEventListener("waiting", () => {
+        stopStageMusic();
+      });
+      stageVideo.addEventListener("playing", () => {
+        syncStageMusicState({ forceSeek: false });
+        syncStagePlayBtn();
+        CanvasLoop.markDirty();
+      });
       stageVideo.addEventListener("timeupdate", () => {
         if (S.reviewSegId && S.reviewSegEnd != null && !stageVideo.paused && stageVideo.currentTime >= S.reviewSegEnd) {
           try { stageVideo.pause(); } catch { /* ignore */ }
@@ -5487,10 +5681,16 @@
     }
     slot.replaceWith(stageVideo);
     ensureFontFaceLoaded(S.settings.subtitle_style.font_family);
+    if (Compositor() && typeof Compositor().preloadFontsForStyle === "function") {
+      Compositor().preloadFontsForStyle(S.settings.subtitle_style).then(() => CanvasLoop.markDirty()).catch(() => {});
+    }
     rebuildCanvasCues();
     if (stageVideo.readyState >= 1) applySmartInitialStageSeek();
     CanvasLoop.start();
     CanvasLoop.drawNow();
+    if (!stageVideo.paused) {
+      syncStageMusicState({ forceSeek: true });
+    }
   }
 
   function syncStagePlayBtn() {
@@ -7220,7 +7420,7 @@
   }
 
   function step6Music() {
-    return `<div class="flow-step flow-w-1160">
+    return `<div class="flow-step flow-w-1120">
       ${stepHead(6, "s6_title", "s6_sub")}
       <div class="flow-split">
         <div class="flow-split-l" data-step-controls>${step6LeftColumnHtml()}</div>
@@ -7251,10 +7451,8 @@
         await loadTracks();
         const found = S.tracks.find((t) => t.id === saved.id);
         if (found && dur) found.duration_seconds = dur;
-        S.settings.background_music.track_id = saved.id;
-        S.settings.background_music.enabled = true;
+        await stageMusicSync.selectTrackAndPlay(saved.id);
         saveSettings();
-        syncStageMusicState({ forceSeek: true });
         patchStepControls();
         toast(T("toast_music_ready"), true);
         return;
@@ -7268,10 +7466,8 @@
         box.querySelector("[data-music-upload-bar]").style.width = `${pct}%`;
       });
       await loadTracks();
-      S.settings.background_music.track_id = track.id;
-      S.settings.background_music.enabled = true;
+      await stageMusicSync.selectTrackAndPlay(track.id);
       saveSettings();
-      syncStageMusicState({ forceSeek: true });
       patchStepControls();
       toast(T("toast_music_ready"), true);
     } catch (err) {
@@ -8482,24 +8678,14 @@
     "play-track": (el) => togglePlayTrack(el.dataset.id),
     "select-music-none": () => {
       if (!S.settings) return;
-      S.settings.background_music.enabled = false;
-      S.settings.background_music.track_id = null;
-      stopStageMusic();
-      exclusiveMusicPreview.stopPreview({ notify: true });
+      stageMusicSync.clearMusic();
       saveSettings();
       patchStepControls();
     },
     "select-music-track": (el) => {
       if (!S.settings || !el.dataset.id) return;
-      S.settings.background_music.enabled = true;
-      S.settings.background_music.track_id = el.dataset.id;
-      S.settings.background_music.fade_in_seconds = 1.2;
-      S.settings.background_music.fade_out_seconds = 1.5;
-      if (!Number.isFinite(Number(S.settings.background_music.music_volume))) {
-        S.settings.background_music.music_volume = musicPercentToGain(MUSIC_DEFAULT_VOLUME_PCT);
-      }
+      stageMusicSync.selectTrackAndPlay(el.dataset.id);
       saveSettings();
-      syncStageMusicState({ forceSeek: true });
       patchStepControls();
     },
     "mix-preview": () => generateMixPreview(),
@@ -8659,15 +8845,10 @@
         updateWhere();
         updateNextButtonState();
       } else if (el.matches("[data-music-vol-slider]") && S.settings) {
-        const pct = clampMusicVolumePercent(el.value);
-        const gain = musicPercentToGain(pct);
-        S.settings.background_music.music_volume = gain;
+        const { pct } = stageMusicSync.updateVolumePercent(el.value);
         const out = document.querySelector("[data-music-vol-val]");
         if (out) out.textContent = `${pct}%`;
         exclusiveMusicPreview.setVolumePercent(pct);
-        stageMusicAudio.volume = gain;
-        if (pct === 0) stopStageMusic();
-        else if (stageVideo && !stageVideo.paused) syncStageMusicState({ forceSeek: false });
         saveSettings();
       } else if (el.matches("[data-pan-slider]") && S.settings) {
         const pct = Math.min(100, Math.max(0, Math.round(Number(el.value) || 0)));
