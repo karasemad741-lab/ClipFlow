@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-24 (`web-vercel` — Blocco A: 10 Musiche CC0/PD, Slider `8%` `0–35%` & Mix Export + Blocco B: Fix `i18n`, `notranslate` & Isolamento `LTR`/`RTL`)
+
+- **Blocco A — Libreria Audio No-Copyright CC0/PD, Slider Volume Bassissimo & Mix Reale:**
+  - Create **10 tracce reali CC0/Public Domain** in `frontend/static/audio/presets/` (`01-piano-meditation.mp3` … `10-warm-intermezzo.mp3`, `72 kbps` stereo, `66–70s`, `~530 KB` cad., `5,22 MB` totali, loudness-balanced `-18 LUFS` con fade `2.0s/3.0s`), con `manifest.json` trilingue (`ar`/`it`/`en`, `mood`, `durationSec`, `previewStartSec` non silenzioso) e `CREDITS_CC0.md` completo di URL sorgente, autore/esecutore e licenza.
+  - Aggiornato `scripts/build_vercel_public.py` per verificare e riportare i preset audio nel dry-run (`audio_presets=10`, copiati in `public/static/audio/presets/`).
+  - Aggiornato Passo 6 in `studio_flow.js` e `style.css` con layout split Sun Valley (controlli + anteprima video live affiancata), card *"Nessuna musica"* (default), 10 preset con anteprima esclusiva `▶/⏸` da `previewStartSec` (`createExclusiveAudioPreviewController` ferma altri ascolti e `<video>`), upload audio locale e **slider Fluent volume `0%–35%` (default `8%`, step `1%`)** con sincronia live `stageMusicAudio` (play/pause/seek/mute/loop sul video) e persistenza progetto.
+  - Aggiunti `mixVoiceAndMusicPcm` e `softLimitSample` in `browser_renderer.js` (loop pulito, guadagno `volume/100`, fade-in `1.2s`, fade-out `1.5s`, ducking e soft-limiter `[-1, 1]`) + `buildBackgroundMusicFilterGraph`/`mixBackgroundMusicWithWasm` in `wasm_media_fallback.js`; con *"Nessuna musica"* o volume `0%` il percorso audio originale resta invariato.
+- **Blocco B — Fix Localizzazione (`i18n`), Stop Google Traduttore & Direzione `LTR`/`RTL` per Campo:**
+  - Aggiornato `frontend/templates/index.html`: `<html lang="it" dir="ltr" translate="no" class="notranslate">`, `<meta name="google" content="notranslate">`, `<meta http-equiv="Content-Language" content="it">`, script inline in `<head>` che sincronizza tema + `lang`/`dir`/`Content-Language` prima del primo paint senza flash, e rimosse tutte le stringhe arabe hardcoded dallo shell HTML.
+  - Aggiunto `syncDocumentLanguage` in `studio_flow.js` per mantenere sempre allineati `documentElement.lang`, `dir` (`rtl` solo su `ar`, `ltr` su `it`/`en`), `Content-Language`, `document.title` e `aria-label` in `AR | IT | EN`.
+  - Isolati rigorosamente i campi di testo in Revisione Testi e anteprime: Italiano sempre `dir="ltr" lang="it" translate="no"` + `direction: ltr !important; text-align: left !important; unicode-bidi: isolate;` e Arabo sempre `dir="rtl" lang="ar" translate="no"` + `direction: rtl !important; text-align: right !important; unicode-bidi: isolate;` indipendentemente dalla lingua UI.
+- **Test & Verifiche (`tests/test_frontend_sync.js`):**
+  - Aggiunti `testAudioPresetsVolumeAndPcmMixer` e `testLocalizationSyncNotranslateAndBidiFields`.
+  - AUTO: branch `web-vercel`, `node --check` su tutti i 9 JS + `test_frontend_sync.js` (`10/10`), controllo DOM 1:1 (`HTML_IDS=46 Duplicate=[] Missing=[]`), `node .\tests\test_frontend_sync.js`, `node .\tests\test_web_audio_chunking.js`, dry-run `scripts\build_vercel_public.py` (`static_files=59, font_files=27, audio_presets=10`) e `VercelBuildAndConfigTests` (`2/2 OK`) — tutti PASS.
+
 ## 2026-12-24 (`web-vercel` — 16 Font OFL Distinti AR+IT con Preload Canvas, Pulsante Reset `↺` per Singolo Segmento & Restyling Minimal "Sun Valley")
 
 - **1. Catalogo 16 font OFL realmente distinti + Rendering reale su Canvas/Export (`frontend/static/fonts/`, `style.css`, `canvas_compositor.js`, `studio_flow.js`, `scripts/build_vercel_public.py`):**

@@ -647,8 +647,20 @@
     }
   }
 
-  /* ---------- 4. Audio Ducking Schedule & OfflineAudioContext Mixer ---------- */
+  /* ---------- 4. Audio Ducking Schedule, Pure PCM Mixer & OfflineAudioContext Mixer ---------- */
   const DUCK_GAINS = { light: 0.6, medium: 0.32, strong: 0.18 };
+  const DEFAULT_MUSIC_FADE_IN_SEC = 1.2;
+  const DEFAULT_MUSIC_FADE_OUT_SEC = 1.5;
+
+  function softLimitSample(x) {
+    if (!Number.isFinite(x)) return 0;
+    const ax = Math.abs(x);
+    if (ax <= 0.92) return x;
+    // Smooth tanh soft-knee limiter mapped strictly inside [-1.0, 1.0] for zero clipping distortion
+    const over = (ax - 0.92) / 0.08;
+    const limited = 0.92 + 0.08 * Math.tanh(over);
+    return Math.max(-1.0, Math.min(1.0, x < 0 ? -limited : limited));
+  }
 
   function buildDuckingSchedule(segments, clipStart, clipEnd, musicOptions) {
     const dur = Math.max(0.1, Number(clipEnd) - Number(clipStart));
@@ -664,16 +676,113 @@
         intervals.push([s0, s1]);
       }
     }
-    const baseVol = Math.max(0, Math.min(1, Number(musicOptions?.music_volume ?? 0.25)));
+    const baseVol = Math.max(0, Math.min(1, Number(musicOptions?.music_volume ?? 0.08)));
     const duckEnabled = musicOptions?.ducking_enabled !== false;
     const mult = duckEnabled ? (DUCK_GAINS[musicOptions?.ducking_strength] ?? DUCK_GAINS.medium) : 1.0;
     return {
       intervals,
       baseVolume: baseVol,
       duckVolume: baseVol * mult,
-      fadeIn: Math.max(0, Math.min(dur / 2, Number(musicOptions?.fade_in_seconds ?? 1.0))),
-      fadeOut: Math.max(0, Math.min(dur / 2, Number(musicOptions?.fade_out_seconds ?? 2.0))),
+      fadeIn: Math.max(0, Math.min(dur / 2, Number(musicOptions?.fade_in_seconds ?? DEFAULT_MUSIC_FADE_IN_SEC))),
+      fadeOut: Math.max(0, Math.min(dur / 2, Number(musicOptions?.fade_out_seconds ?? DEFAULT_MUSIC_FADE_OUT_SEC))),
     };
+  }
+
+  /**
+   * Pure deterministic stereo PCM mixer used by WebCodecs export & unit tests:
+   *  - Loops music cleanly across the entire clip length
+   *  - Applies calibrated music gain (volume / 100), optional speech ducking,
+   *    soft fade-in (default 1.2s) and soft fade-out (default 1.5s)
+   *  - Mixes under original voice with smooth soft-limiting strictly within [-1.0, 1.0]
+   */
+  function mixVoiceAndMusicPcm({
+    voiceLeft = null,
+    voiceRight = null,
+    musicLeft = null,
+    musicRight = null,
+    totalFrames = 0,
+    sampleRate = 48000,
+    musicVolume = 0.08,
+    fadeInSeconds = DEFAULT_MUSIC_FADE_IN_SEC,
+    fadeOutSeconds = DEFAULT_MUSIC_FADE_OUT_SEC,
+    duckIntervals = [],
+    duckMultiplier = 1.0,
+  } = {}) {
+    const sr = Math.max(8000, Number(sampleRate) || 48000);
+    const vLen = voiceLeft ? voiceLeft.length : 0;
+    const frames = Math.max(0, Math.floor(totalFrames || vLen || (musicLeft ? musicLeft.length : 0)));
+    const outLeft = new Float32Array(frames);
+    const outRight = new Float32Array(frames);
+    if (frames === 0) return { left: outLeft, right: outRight, peak: 0 };
+
+    const mLen = musicLeft && musicLeft.length > 0 ? musicLeft.length : 0;
+    const mRight = musicRight && musicRight.length === mLen ? musicRight : musicLeft;
+    const vRight = voiceRight && voiceRight.length === vLen ? voiceRight : voiceLeft;
+    const baseGain = Math.max(0, Math.min(1, Number(musicVolume) || 0));
+    const hasMusic = mLen > 0 && baseGain > 0;
+    const clipDur = frames / sr;
+    const fadeIn = Math.max(0, Math.min(clipDur / 2, Number(fadeInSeconds ?? DEFAULT_MUSIC_FADE_IN_SEC)));
+    const fadeOut = Math.max(0, Math.min(clipDur / 2, Number(fadeOutSeconds ?? DEFAULT_MUSIC_FADE_OUT_SEC)));
+    const fadeInFrames = Math.round(fadeIn * sr);
+    const fadeOutFrames = Math.round(fadeOut * sr);
+    const fadeOutStart = Math.max(0, frames - fadeOutFrames);
+    const duckMult = Math.max(0.05, Math.min(1, Number(duckMultiplier) || 1.0));
+    const useDuck = hasMusic && vLen > 0 && duckMult < 0.999 && Array.isArray(duckIntervals) && duckIntervals.length > 0;
+    const atkFrames = Math.max(1, Math.round(0.08 * sr));
+    const relFrames = Math.max(1, Math.round(0.25 * sr));
+    const intervalsF = useDuck
+      ? duckIntervals.map(([s0, s1]) => [Math.round(Math.max(0, s0) * sr), Math.round(Math.min(clipDur, s1) * sr)])
+      : [];
+
+    let ivCursor = 0;
+    let peak = 0;
+    for (let i = 0; i < frames; i += 1) {
+      const vl = i < vLen ? voiceLeft[i] : 0;
+      const vr = i < vLen ? vRight[i] : 0;
+      let ml = 0;
+      let mr = 0;
+      if (hasMusic) {
+        const mIdx = i % mLen;
+        let env = baseGain;
+        if (fadeInFrames > 0 && i < fadeInFrames) {
+          env *= i / fadeInFrames;
+        }
+        if (fadeOutFrames > 0 && i >= fadeOutStart) {
+          const rem = Math.max(0, frames - 1 - i);
+          env *= rem / fadeOutFrames;
+        }
+        if (useDuck) {
+          while (ivCursor < intervalsF.length && i > intervalsF[ivCursor][1] + relFrames) {
+            ivCursor += 1;
+          }
+          let dm = 1.0;
+          if (ivCursor < intervalsF.length) {
+            const [a, b] = intervalsF[ivCursor];
+            if (i >= a && i <= b) {
+              dm = duckMult;
+            } else if (i >= a - atkFrames && i < a) {
+              const frac = (i - (a - atkFrames)) / atkFrames;
+              dm = 1.0 - frac * (1.0 - duckMult);
+            } else if (i > b && i <= b + relFrames) {
+              const frac = (i - b) / relFrames;
+              dm = duckMult + frac * (1.0 - duckMult);
+            }
+          }
+          env *= dm;
+        }
+        ml = musicLeft[mIdx] * env;
+        mr = mRight[mIdx] * env;
+      }
+      const sl = softLimitSample(vl + ml);
+      const srVal = softLimitSample(vr + mr);
+      outLeft[i] = sl;
+      outRight[i] = srVal;
+      const aL = Math.abs(sl);
+      const aR = Math.abs(srVal);
+      if (aL > peak) peak = aL;
+      if (aR > peak) peak = aR;
+    }
+    return { left: outLeft, right: outRight, peak };
   }
 
   async function fetchArrayBufferWithProgress(url, signal, onFrac) {
@@ -904,6 +1013,26 @@
     return null;
   }
 
+  async function resampleAudioBufferToStereo(audioBuffer, targetRate) {
+    if (!audioBuffer) return null;
+    if (audioBuffer.sampleRate === targetRate && audioBuffer.numberOfChannels >= 1) {
+      const left = audioBuffer.getChannelData(0);
+      const right = audioBuffer.numberOfChannels > 1 ? audioBuffer.getChannelData(1) : left;
+      return { left, right };
+    }
+    const outFrames = Math.max(1, Math.ceil(audioBuffer.duration * targetRate));
+    const ctx = new window.OfflineAudioContext(2, outFrames, targetRate);
+    const src = ctx.createBufferSource();
+    src.buffer = audioBuffer;
+    src.connect(ctx.destination);
+    src.start(0);
+    const rendered = await ctx.startRendering();
+    return {
+      left: rendered.getChannelData(0),
+      right: rendered.numberOfChannels > 1 ? rendered.getChannelData(1) : rendered.getChannelData(0),
+    };
+  }
+
   async function mixAudioOffline({
     voiceBuffer,
     voiceBufferStartSec = 0,
@@ -918,65 +1047,59 @@
     const totalFrames = Math.max(1, Math.ceil(clipDuration * sampleRate));
     if (!voiceBuffer && !musicBuffer) return null;
 
-    const offline = new window.OfflineAudioContext(2, totalFrames, sampleRate);
-    const limiter = offline.createDynamicsCompressor();
-    limiter.threshold.value = -2.0;
-    limiter.knee.value = 6.0;
-    limiter.ratio.value = 12.0;
-    limiter.attack.value = 0.003;
-    limiter.release.value = 0.1;
-    limiter.connect(offline.destination);
-
+    let voiceLeft = new Float32Array(totalFrames);
+    let voiceRight = new Float32Array(totalFrames);
     if (voiceBuffer) {
-      const voiceSrc = offline.createBufferSource();
-      voiceSrc.buffer = voiceBuffer;
-      const offset = Math.max(0, Math.min(voiceBuffer.duration, clipStart - (Number(voiceBufferStartSec) || 0)));
-      const playDur = Math.max(0, Math.min(clipDuration, voiceBuffer.duration - offset));
-      if (playDur > 0.01) {
-        voiceSrc.connect(limiter);
-        voiceSrc.start(0, offset, playDur);
-      }
-    }
-
-    if (musicBuffer && backgroundMusic && backgroundMusic.enabled) {
-      const sched = buildDuckingSchedule(segments, clipStart, clipEnd, backgroundMusic);
-      const musicSrc = offline.createBufferSource();
-      musicSrc.buffer = musicBuffer;
-      musicSrc.loop = true;
-
-      const duckGain = offline.createGain();
-      duckGain.gain.setValueAtTime(sched.baseVolume, 0);
-      if (voiceBuffer && backgroundMusic.ducking_enabled !== false) {
-        const atk = 0.08;
-        const rel = 0.25;
-        for (const [s0, s1] of sched.intervals) {
-          const tDown = Math.max(0, s0 - atk);
-          duckGain.gain.setValueAtTime(sched.baseVolume, tDown);
-          duckGain.gain.linearRampToValueAtTime(sched.duckVolume, s0);
-          duckGain.gain.setValueAtTime(sched.duckVolume, s1);
-          duckGain.gain.linearRampToValueAtTime(sched.baseVolume, Math.min(clipDuration, s1 + rel));
+      const voiceStereo = await resampleAudioBufferToStereo(voiceBuffer, sampleRate);
+      if (voiceStereo) {
+        const offsetSec = Math.max(0, clipStart - (Number(voiceBufferStartSec) || 0));
+        const startFrame = Math.min(voiceStereo.left.length, Math.round(offsetSec * sampleRate));
+        const copyLen = Math.min(totalFrames, Math.max(0, voiceStereo.left.length - startFrame));
+        if (copyLen > 0) {
+          voiceLeft.set(voiceStereo.left.subarray(startFrame, startFrame + copyLen), 0);
+          voiceRight.set(voiceStereo.right.subarray(startFrame, startFrame + copyLen), 0);
         }
       }
-
-      const fadeGain = offline.createGain();
-      if (sched.fadeIn > 0.05) {
-        fadeGain.gain.setValueAtTime(0.0001, 0);
-        fadeGain.gain.linearRampToValueAtTime(1.0, sched.fadeIn);
-      } else {
-        fadeGain.gain.setValueAtTime(1.0, 0);
-      }
-      if (sched.fadeOut > 0.05 && clipDuration > sched.fadeOut) {
-        fadeGain.gain.setValueAtTime(1.0, Math.max(0, clipDuration - sched.fadeOut));
-        fadeGain.gain.linearRampToValueAtTime(0.0001, clipDuration);
-      }
-
-      musicSrc.connect(duckGain);
-      duckGain.connect(fadeGain);
-      fadeGain.connect(limiter);
-      musicSrc.start(0, 0, clipDuration);
     }
 
-    return offline.startRendering();
+    let musicLeft = null;
+    let musicRight = null;
+    const musicVol = Number(backgroundMusic?.music_volume ?? 0);
+    const applyMusic = Boolean(musicBuffer && backgroundMusic && backgroundMusic.enabled && musicVol > 0);
+    let sched = null;
+    if (applyMusic) {
+      const musicStereo = await resampleAudioBufferToStereo(musicBuffer, sampleRate);
+      if (musicStereo && musicStereo.left.length > 0) {
+        musicLeft = musicStereo.left;
+        musicRight = musicStereo.right;
+        sched = buildDuckingSchedule(segments, clipStart, clipEnd, backgroundMusic);
+      }
+    }
+
+    const duckMult = sched && sched.baseVolume > 0 ? (sched.duckVolume / sched.baseVolume) : 1.0;
+    const mixed = mixVoiceAndMusicPcm({
+      voiceLeft,
+      voiceRight,
+      musicLeft,
+      musicRight,
+      totalFrames,
+      sampleRate,
+      musicVolume: sched ? sched.baseVolume : 0,
+      fadeInSeconds: sched ? sched.fadeIn : DEFAULT_MUSIC_FADE_IN_SEC,
+      fadeOutSeconds: sched ? sched.fadeOut : DEFAULT_MUSIC_FADE_OUT_SEC,
+      duckIntervals: sched ? sched.intervals : [],
+      duckMultiplier: duckMult,
+    });
+    voiceLeft = null;
+    voiceRight = null;
+    musicLeft = null;
+    musicRight = null;
+
+    const outCtx = new window.OfflineAudioContext(2, totalFrames, sampleRate);
+    const outBuf = outCtx.createBuffer(2, totalFrames, sampleRate);
+    outBuf.getChannelData(0).set(mixed.left);
+    outBuf.getChannelData(1).set(mixed.right);
+    return outBuf;
   }
 
   async function encodeMixedAudio(audioBuffer, audioEncoder, signal) {
@@ -1125,7 +1248,8 @@
     //    - Path B: Full-quality original decode + optional ducking + 256 kbps (fallback 192 kbps) stereo 48 kHz AAC
     emit(14, "audio");
     let musicBuf = null;
-    const wantsMusic = Boolean(options.backgroundMusic && options.backgroundMusic.enabled);
+    const requestedMusicVol = Number(options.backgroundMusic?.music_volume ?? 0);
+    const wantsMusic = Boolean(options.backgroundMusic && options.backgroundMusic.enabled && requestedMusicVol > 0);
     const audioCfg = await pickAudioEncoderConfig(48000, 2);
 
     if (wantsMusic && audioCfg) {
@@ -1610,6 +1734,8 @@
     demuxMp4FileInChunks,
     createMuxerTarget,
     buildDuckingSchedule,
+    softLimitSample,
+    mixVoiceAndMusicPcm,
     renderVideoInBrowser,
   };
 })();

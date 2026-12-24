@@ -1,12 +1,28 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="it" dir="ltr" translate="no" class="notranslate">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="google" content="notranslate">
+  <meta http-equiv="Content-Language" content="it">
   <title>ClipFlow</title>
   <link rel="icon" href="/static/clipflow.ico" type="image/x-icon">
   <script>
-    (function(){try{var t=localStorage.getItem("clipflow.ui.theme");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t;}catch(e){}})();
+    (function(){try{
+      var d=document.documentElement;
+      var t=localStorage.getItem("clipflow.ui.theme");
+      if(t==="dark"||t==="light")document.documentElement.dataset.theme=t;
+      var l=localStorage.getItem("clipflow.ui.lang");
+      if(l!=="ar"&&l!=="it"&&l!=="en"){
+        var nav=(navigator.language||"").toLowerCase();
+        l=nav.indexOf("ar")===0?"ar":(nav.indexOf("en")===0?"en":"it");
+      }
+      d.lang=l;
+      d.dir=l==="ar"?"rtl":"ltr";
+      d.dataset.lang=l;
+      var m=document.querySelector('meta[http-equiv="Content-Language"]');
+      if(m)m.setAttribute("content",l);
+    }catch(e){}})();
   </script>
   <link rel="stylesheet" href="/static/css/style.css">
   <script src="/static/js/vendor/mp4box.all.min.js" defer></script>
@@ -36,7 +52,7 @@
       <div id="flow-topbar-progress" class="flow-topbar-center" hidden>
         <span id="flow-survey-label" class="flow-survey-label"></span>
         <div class="flow-progress flow-progress-thin"><i id="flow-survey-bar"></i></div>
-        <nav id="flow-survey-dots" class="flow-dots" aria-label="الخطوات"></nav>
+        <nav id="flow-survey-dots" class="flow-dots" aria-label="Passi"></nav>
       </div>
 
       <div class="flow-topbar-end">
@@ -49,8 +65,8 @@
         </div>
         <div class="flow-topbar-controls">
           <div class="flow-lang-switch" role="group" aria-label="Language">
-            <button id="flow-lang-ar" type="button" class="is-active" aria-pressed="true" title="العربية">AR</button>
-            <button id="flow-lang-it" type="button" aria-pressed="false" title="Italiano">IT</button>
+            <button id="flow-lang-ar" type="button" aria-pressed="false" title="Arabic">AR</button>
+            <button id="flow-lang-it" type="button" class="is-active" aria-pressed="true" title="Italiano">IT</button>
             <button id="flow-lang-en" type="button" aria-pressed="false" title="English">EN</button>
           </div>
           <button id="flow-theme-btn" class="flow-icon-toggle" type="button" aria-label="Theme"></button>
@@ -62,15 +78,15 @@
     <section id="flow-yt-dock" class="flow-yt-dock" aria-label="YouTube Downloader">
       <div class="flow-yt-inner">
         <span id="flow-yt-label" class="flow-yt-tag">YouTube</span>
-        <input id="flow-yt-url" type="text" inputmode="url" autocomplete="off" placeholder="رابط يوتيوب...">
-        <button id="flow-yt-paste" class="flow-btn flow-btn-ghost flow-btn-sm" type="button">لصق</button>
+        <input id="flow-yt-url" type="text" dir="ltr" inputmode="url" autocomplete="off" placeholder="Link YouTube...">
+        <button id="flow-yt-paste" class="flow-btn flow-btn-ghost flow-btn-sm" type="button">Incolla</button>
         <div id="flow-yt-dest" class="flow-seg-ctl flow-seg-sm" role="group" aria-label="Download mode">
-          <button id="flow-yt-mode-pc-mp4" type="button" class="is-active" data-yt-dest="pc_mp4">MP4 للجهاز</button>
-          <button id="flow-yt-mode-pc-mp3" type="button" data-yt-dest="pc_mp3">MP3 للجهاز</button>
-          <button id="flow-yt-mode-project" type="button" data-yt-dest="project">لمشروع</button>
-          <button id="flow-yt-mode-music" type="button" data-yt-dest="music">كموسيقى</button>
+          <button id="flow-yt-mode-pc-mp4" type="button" class="is-active" data-yt-dest="pc_mp4">MP4 sul PC</button>
+          <button id="flow-yt-mode-pc-mp3" type="button" data-yt-dest="pc_mp3">MP3 sul PC</button>
+          <button id="flow-yt-mode-project" type="button" data-yt-dest="project">Nel progetto</button>
+          <button id="flow-yt-mode-music" type="button" data-yt-dest="music">Come musica</button>
         </div>
-        <button id="flow-yt-go" class="flow-btn flow-btn-primary flow-btn-sm" type="button">تحميل</button>
+        <button id="flow-yt-go" class="flow-btn flow-btn-primary flow-btn-sm" type="button">Scarica</button>
         <div id="flow-yt-progress" class="flow-yt-progress" hidden>
           <div class="flow-progress flow-progress-thin"><i id="flow-yt-bar"></i></div>
           <small id="flow-yt-msg" class="flow-muted"></small>
@@ -84,17 +100,17 @@
       <!-- Deterministic Boot Loader (prevents flashing Home/Step 1 during F5 restore) -->
       <div id="flow-boot-loader" class="flow-boot-loader" role="status" aria-live="polite">
         <div class="flow-spinner" aria-hidden="true"></div>
-        <span id="flow-boot-text">جاري التحميل…</span>
+        <span id="flow-boot-text">Caricamento…</span>
       </div>
 
       <!-- 1. Home Projects (hidden until boot completes) -->
       <section id="flow-home-view" class="flow-view flow-home" aria-label="Home" hidden>
         <div class="flow-home-head">
           <div>
-            <h1 id="flow-home-title">فيديوهاتك</h1>
+            <h1 id="flow-home-title">I tuoi video</h1>
             <p id="flow-home-subtitle" class="flow-lead"></p>
           </div>
-          <button id="flow-new-btn" class="flow-btn flow-btn-primary flow-btn-lg" type="button">+ فيديو جديد</button>
+          <button id="flow-new-btn" class="flow-btn flow-btn-primary flow-btn-lg" type="button">+ Nuovo video</button>
         </div>
         <div id="flow-home-grid" class="flow-grid"></div>
       </section>

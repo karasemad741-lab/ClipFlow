@@ -1,0 +1,17 @@
+# ClipFlow — Built-In Background Music Presets (100% Public Domain / CC0)
+
+All audio tracks stored in `frontend/static/audio/presets/` are authentic classical piano and gentle string recordings released into the **Public Domain** or under **Creative Commons Zero (CC0 1.0)** via Wikimedia Commons / Musopen / U.S. Air Force Band.
+They are served 100% locally as lightweight loop-ready MP3 files (72 kbps stereo, loudness-balanced to -18 LUFS, smooth edge fades) with zero runtime external URLs and zero copyright restrictions.
+
+| # | Preset ID | File | Composer & Work | Performer / Source | License | Source Page |
+|---|---|---|---|---|---|---|
+| 1 | `piano-meditation` | `01-piano-meditation.mp3` | Johann Sebastian Bach — *Goldberg Variations, BWV 988 — Aria* | Musopen (CC0 recording) | CC0 | https://commons.wikimedia.org/wiki/File:Bach,_Goldberg_Variations,_Aria_(Musopen_version).ogg |
+| 2 | `silent-prayer` | `02-silent-prayer.mp3` | Johann Sebastian Bach (arr. Alexander Siloti) — *Prelude in B minor (after BWV 855a)* | Felipe Sarro (Musopen / CC0) | CC0 | https://commons.wikimedia.org/wiki/File:Bach-Siloti,_Prelude_in_B_minor_(J._S._Bach,_arranged_Siloti),_arrangement_of_Prelude_in_E_minor_BWV_855a.ogg |
+| 3 | `calm-nocturne` | `03-calm-nocturne.mp3` | Frédéric Chopin — *Nocturne in E-flat major, Op. 9 No. 2* | Musopen (Public Domain) | Public Domain | https://commons.wikimedia.org/wiki/File:Nocturne_in_E_flat_major,_Op._9_no._2.mp3 |
+| 4 | `slow-reflection` | `04-slow-reflection.mp3` | Ludwig van Beethoven — *Piano Sonata No. 14 'Moonlight', Op. 27 No. 2 — I. Adagio sostenuto* | Musopen (Public Domain) | Public domain | https://commons.wikimedia.org/wiki/File:Ludwig_van_Beethoven_-_sonata_no._14_in_c_sharp_minor_%27moonlight%27,_op._27_no._2_-_i._adagio_sostenuto.ogg |
+| 5 | `inner-peace` | `05-inner-peace.mp3` | Frédéric Chopin — *Prelude in D-flat major, Op. 28 No. 15 ('Raindrop')* | Musopen (CC0) | CC0 | https://commons.wikimedia.org/wiki/File:Prelude_Op._28_no._15.mp3 |
+| 6 | `spiritual-dawn` | `06-spiritual-dawn.mp3` | Ludwig van Beethoven — *Piano Sonata No. 8 'Pathétique', Op. 13 — II. Adagio cantabile* | Musopen (CC0) | CC0 | https://commons.wikimedia.org/wiki/File:Beethoven,_Sonata_No._8_in_C_Minor_Pathetique,_Op._13_-_II._Adagio_cantabile.ogg |
+| 7 | `evening-contemplation` | `07-evening-contemplation.mp3` | Frédéric Chopin — *Nocturne in C-sharp minor, Op. posth. (B. 49)* | Musopen (CC0) | CC0 | https://commons.wikimedia.org/wiki/File:Nocturne_B._49_in_C_sharp_minor_%27Lento_con_gran_espressione%27_(1).mp3 |
+| 8 | `gentle-strings` | `08-gentle-strings.mp3` | Johann Sebastian Bach — *Air on the G String (Orchestral Suite No. 3, BWV 1068)* | United States Air Force Strings (Public Domain — US Gov) | Public domain | https://commons.wikimedia.org/wiki/File:Air_-_Air_Force_Strings_-_United_States_Air_Force_Band.mp3 |
+| 9 | `sacred-joy` | `09-sacred-joy.mp3` | Johann Sebastian Bach — *Jesu, Joy of Man's Desiring (Cantata BWV 147, No. 10)* | Orchestra Gli Armonici (Musopen / CC0) | CC0 | https://commons.wikimedia.org/wiki/File:Bach,_BWV_147,_10._Jesus_bleibet_meine_Freude.ogg |
+| 10 | `warm-intermezzo` | `10-warm-intermezzo.mp3` | Johannes Brahms — *Six Pieces for Piano, Op. 118 — II. Intermezzo in A major* | Musopen (Public Domain) | Public domain | https://commons.wikimedia.org/wiki/File:Johannes_Brahms_-_klavierstucke,_op._118_-_ii._intermezzo.ogg |

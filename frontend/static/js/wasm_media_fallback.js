@@ -643,6 +643,98 @@
     }
   }
 
+  /**
+   * Builds deterministic FFmpeg filter_complex arguments for looping background music
+   * under the original voice track with soft fade-in (1.2s), fade-out (1.5s) and limiter.
+   */
+  function buildBackgroundMusicFilterGraph({
+    durationSeconds = 30,
+    musicVolume = 0.08,
+    fadeInSeconds = 1.2,
+    fadeOutSeconds = 1.5,
+  } = {}) {
+    const dur = Math.max(0.5, Number(durationSeconds) || 30);
+    const gain = Math.max(0, Math.min(1, Number(musicVolume) || 0));
+    const fi = Math.max(0, Math.min(dur / 2, Number(fadeInSeconds ?? 1.2)));
+    const fo = Math.max(0, Math.min(dur / 2, Number(fadeOutSeconds ?? 1.5)));
+    const foStart = Math.max(0, dur - fo);
+    return (
+      `[1:a]volume=${gain.toFixed(4)},`
+      + `afade=t=in:st=0:d=${fi.toFixed(2)},`
+      + `afade=t=out:st=${foStart.toFixed(2)}:d=${fo.toFixed(2)},`
+      + `atrim=0:${dur.toFixed(3)},asetpts=PTS-STARTPTS[bg];`
+      + `[0:a][bg]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,`
+      + `alimiter=limit=0.98:attack=5:release=50[aout]`
+    );
+  }
+
+  /**
+   * Optional Level 3 fallback: mixes looped background music into an MP4 with ffmpeg.wasm
+   * (lossless video copy `-c:v copy` + stereo 256k AAC audio). Returns original file untouched
+   * when volume <= 0 or no music is provided.
+   */
+  async function mixBackgroundMusicWithWasm(videoFile, musicBlob, options = {}) {
+    const musicVolume = Math.max(0, Math.min(1, Number(options.musicVolume ?? 0.08)));
+    if (!musicBlob || musicVolume <= 0) {
+      return { file: videoFile, mixed: false };
+    }
+    const {
+      durationSeconds = 0,
+      fadeInSeconds = 1.2,
+      fadeOutSeconds = 1.5,
+      onProgress = null,
+      lang = null,
+      ffmpegFactory = null,
+    } = options || {};
+    const ffmpeg = await ensureLoaded({ onProgress, lang, ffmpegFactory });
+    const session = await mountLocalFileWorkerFs(ffmpeg, videoFile);
+    const musicPath = `${session.outDir}/bg_music.mp3`;
+    const outPath = `${session.outDir}/mixed.mp4`;
+    try {
+      const mBytes = new Uint8Array(await musicBlob.arrayBuffer());
+      await ffmpeg.writeFile(musicPath, mBytes);
+      let dur = Number(durationSeconds) || 0;
+      if (dur <= 0) dur = await probeDurationWithWasm(ffmpeg, session.inputPath);
+      const graph = buildBackgroundMusicFilterGraph({
+        durationSeconds: dur || 60,
+        musicVolume,
+        fadeInSeconds,
+        fadeOutSeconds,
+      });
+      const rc = await ffmpeg.exec([
+        "-hide_banner", "-y",
+        "-i", session.inputPath,
+        "-stream_loop", "-1",
+        "-i", musicPath,
+        "-filter_complex", graph,
+        "-map", "0:v:0",
+        "-map", "[aout]",
+        "-c:v", "copy",
+        "-c:a", "aac",
+        "-b:a", "256k",
+        "-ar", "48000",
+        "-ac", "2",
+        "-shortest",
+        "-movflags", "+faststart",
+        outPath,
+      ]);
+      if (rc !== 0 && rc !== undefined) {
+        throw new Error(`FFmpeg WASM background music mix exited with code ${rc}.`);
+      }
+      const data = await ffmpeg.readFile(outPath);
+      const u8 = data instanceof Uint8Array ? data : new Uint8Array(data);
+      const owned = u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength);
+      const fname = String(videoFile.name || "clipflow-video.mp4");
+      const outFile = typeof File === "function"
+        ? new File([owned], fname, { type: "video/mp4", lastModified: Date.now() })
+        : Object.assign(new Blob([owned], { type: "video/mp4" }), { name: fname, lastModified: Date.now() });
+      return { file: outFile, mixed: true };
+    } finally {
+      try { await ffmpeg.deleteFile(musicPath); } catch { /* ignore */ }
+      await session.cleanup();
+    }
+  }
+
   window.ClipFlowWasmFallback = {
     FFMPEG_VERSION,
     CORE_VERSION,
@@ -659,6 +751,8 @@
     ensureLoaded,
     extractWhisperChunksWithWasm,
     preparePlayableMp4WithWasm,
+    buildBackgroundMusicFilterGraph,
+    mixBackgroundMusicWithWasm,
     _resetForTest() {
       loadedFfmpeg = null;
       loadPromise = null;

@@ -42,6 +42,27 @@ CURATED_FONT_META: dict[str, dict[str, str]] = {
 
 CURATED_PICKER_KEYS = {"cairo", "tajawal"}
 STATIC_FONTS_MANIFEST_REL = Path("fonts") / "manifest.json"
+STATIC_AUDIO_PRESETS_MANIFEST_REL = Path("audio") / "presets" / "manifest.json"
+
+
+def _load_static_audio_presets(static_src: Path) -> list[dict[str, Any]]:
+    """Loads verified CC0/PD audio presets from frontend/static/audio/presets/manifest.json."""
+    manifest_path = static_src / STATIC_AUDIO_PRESETS_MANIFEST_REL
+    if not manifest_path.is_file():
+        return []
+    try:
+        raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    presets: list[dict[str, Any]] = []
+    for item in raw if isinstance(raw, list) else []:
+        if not isinstance(item, dict) or not item.get("id") or not item.get("file"):
+            continue
+        mp3_path = static_src / "audio" / "presets" / str(item["file"])
+        if not mp3_path.is_file():
+            continue
+        presets.append(item)
+    return presets
 
 
 def _load_static_font_manifest(static_src: Path) -> list[dict[str, Any]]:
@@ -212,11 +233,15 @@ def build_vercel_public(
         encoding="utf-8",
     )
 
+    # 4. Verify bundled CC0/PD audio presets copied into public/static/audio/presets/
+    audio_presets = _load_static_audio_presets(static_src)
+
     return {
         "output_dir": str(out),
         "static_files": static_count,
         "font_files": len(font_entries),
         "fonts": font_entries,
+        "audio_presets": len(audio_presets),
     }
 
 
@@ -226,7 +251,8 @@ def main(argv: list[str] | None = None) -> int:
     summary = build_vercel_public(source_root=ROOT_DIR, output_dir=out)
     print(
         f"Built Vercel public directory at {summary['output_dir']}: "
-        f"{summary['static_files']} static files, {summary['font_files']} font files."
+        f"{summary['static_files']} static files, {summary['font_files']} font files, "
+        f"{summary['audio_presets']} audio presets."
     )
     return 0
 

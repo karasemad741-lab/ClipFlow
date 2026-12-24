@@ -4204,3 +4204,191 @@ html[dir="rtl"] .flow-pass-wrap input {
   color: #ffffff;
 }
 
+/* =====================================================================
+   Strict BiDi Field Direction Isolation (Italian LTR / Arabic RTL)
+   Independent of active UI language so typing in Italian ALWAYS flows
+   left-to-right and typing in Arabic ALWAYS flows right-to-left.
+   ===================================================================== */
+textarea[data-seg-field="it"],
+.flow-it,
+.flow-font-sample.is-latin,
+.flow-lang-frame [lang="it"] {
+  direction: ltr !important;
+  text-align: left !important;
+  unicode-bidi: isolate;
+}
+textarea[data-seg-field="ar"],
+.flow-ar,
+.flow-font-sample.is-ar,
+.flow-lang-frame [lang="ar"] {
+  direction: rtl !important;
+  text-align: right !important;
+  unicode-bidi: isolate;
+}
+
+/* =====================================================================
+   Sun Valley Background Music Presets Library & Calibrated Volume Panel
+   ===================================================================== */
+.flow-music-vol-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.flow-music-vol-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.flow-music-vol-head span {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--f-text);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.flow-music-vol-scale {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--f-muted);
+  direction: ltr;
+  margin-top: 2px;
+}
+.flow-music-none-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--f-border);
+  background: var(--f-card);
+  color: var(--f-text);
+  cursor: pointer;
+  text-align: start;
+  transition: border-color 0.16s, background 0.16s, box-shadow 0.16s;
+}
+.flow-music-none-card:hover {
+  border-color: var(--f-border-strong);
+  background: var(--f-surface);
+}
+.flow-music-none-card.is-active {
+  border-color: var(--f-accent);
+  background: var(--f-accent-soft);
+  box-shadow: 0 0 0 1px var(--f-accent);
+}
+.flow-music-none-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.flow-music-none-left strong {
+  display: block;
+  font-size: 14px;
+}
+.flow-music-none-left small {
+  display: block;
+  font-size: 12px;
+  color: var(--f-muted);
+}
+
+.flow-music-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 720px) {
+  .flow-music-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.flow-music-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--f-border);
+  background: var(--f-card);
+  transition: border-color 0.16s, background 0.16s, box-shadow 0.16s, transform 0.12s;
+}
+.flow-music-card:hover {
+  border-color: var(--f-border-strong);
+  background: var(--f-surface);
+}
+.flow-music-card.is-active {
+  border-color: var(--f-accent);
+  background: var(--f-accent-soft);
+  box-shadow: 0 0 0 1px var(--f-accent);
+}
+.flow-music-play {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 1px solid var(--f-border-strong);
+  background: var(--f-surface);
+  color: var(--f-text);
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.14s, border-color 0.14s, color 0.14s;
+}
+.flow-music-play:hover,
+.flow-music-play.is-playing {
+  background: var(--f-accent);
+  border-color: var(--f-accent);
+  color: #ffffff;
+}
+.flow-music-select {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--f-text);
+  text-align: start;
+  padding: 2px 0;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.flow-music-select strong {
+  font-size: 13.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.flow-music-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--f-muted);
+}
+.flow-music-tag {
+  font-size: 10.5px;
+  font-weight: 650;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--f-surface);
+  border: 1px solid var(--f-border);
+  color: var(--f-muted);
+}
+.flow-music-tag.is-cc0 {
+  color: var(--f-green-text);
+  border-color: color-mix(in srgb, var(--f-green) 35%, var(--f-border));
+}
+.flow-music-card.is-active .flow-music-tag {
+  background: var(--f-card);
+}
+
+

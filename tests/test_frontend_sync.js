@@ -49,7 +49,8 @@ function testLegacyRemovalAndDomParity() {
   assert.equal(fs.existsSync(WASM_FALLBACK_JS_PATH), true, "wasm_media_fallback.js must exist.");
   assert.equal(fs.existsSync(AUDIO_EXT_JS_PATH), true, "browser_audio_extractor.js must exist.");
   assert.equal(fs.existsSync(LOCAL_STORE_JS_PATH), true, "local_renders_store.js must exist.");
-  assert.match(htmlSource, /<html\s+lang="ar"\s+dir="rtl">/u, "HTML must default to Arabic RTL.");
+  assert.match(htmlSource, /<html\s+lang="it"\s+dir="ltr"\s+translate="no"\s+class="notranslate">/u, "HTML must include notranslate and clean default lang/dir.");
+  assert.match(htmlSource, /<meta\s+name="google"\s+content="notranslate">/u, "HTML head must disable browser Google Translate.");
   assert.match(htmlSource, /\/static\/js\/vendor\/mp4box\.all\.min\.js/u, "HTML must load vendored mp4box.");
   assert.match(htmlSource, /\/static\/js\/vendor\/mp4-muxer\.js/u, "HTML must load vendored mp4-muxer.");
   assert.match(htmlSource, /\/static\/js\/runtime_adapter\.js/u, "HTML must load runtime_adapter.js.");
@@ -1615,6 +1616,262 @@ async function testDistinctFontSetsAndCanvasPreload() {
   assert.match(cssSource, /\.flow-mini-reset\b/u, "style.css must style per-segment reset button.");
 }
 
+/* ---------- 12. CC0/PD Audio Presets, Calibrated 8% (0-35%) Volume Slider, Exclusive Preview & PCM Export Mixer ---------- */
+async function testAudioPresetsVolumeAndPcmMixer() {
+  const presetsDir = path.join(ROOT, "frontend", "static", "audio", "presets");
+  const manifestPath = path.join(presetsDir, "manifest.json");
+  const creditsPath = path.join(presetsDir, "CREDITS_CC0.md");
+  assert.equal(fs.existsSync(manifestPath), true, "frontend/static/audio/presets/manifest.json must exist.");
+  assert.equal(fs.existsSync(creditsPath), true, "frontend/static/audio/presets/CREDITS_CC0.md must exist.");
+
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  const creditsMd = fs.readFileSync(creditsPath, "utf8");
+  assert.equal(Array.isArray(manifest), true);
+  assert.ok(manifest.length >= 8, `Expected >= 8 audio presets, got ${manifest.length}.`);
+
+  const seenIds = new Set();
+  for (const item of manifest) {
+    assert.ok(item.id && !seenIds.has(item.id), `Duplicate or missing preset id: ${item.id}`);
+    seenIds.add(item.id);
+    assert.ok(item.title && item.title.ar && item.title.it && item.title.en, `Preset ${item.id} must have trilingual title.`);
+    assert.ok(item.mood && typeof item.mood === "string", `Preset ${item.id} must declare mood.`);
+    assert.ok(Number(item.durationSec) >= 30, `Preset ${item.id} durationSec must be >= 30s.`);
+    assert.ok(Number.isFinite(Number(item.previewStartSec)) && Number(item.previewStartSec) >= 0, `Preset ${item.id} must have previewStartSec >= 0.`);
+    assert.ok(item.previewStartSec < item.durationSec, `Preset ${item.id} previewStartSec must be < durationSec.`);
+    const mp3Path = path.join(presetsDir, item.file);
+    assert.equal(fs.existsSync(mp3Path), true, `Missing preset MP3 file on disk: ${item.file}`);
+    const stat = fs.statSync(mp3Path);
+    assert.ok(stat.size >= 100_000 && stat.size <= 1_500_000, `Preset ${item.file} size out of expected lightweight range: ${stat.size}B`);
+    const hdr = fs.readFileSync(mp3Path).subarray(0, 3);
+    const validMp3 = (
+      (hdr[0] === 0x49 && hdr[1] === 0x44 && hdr[2] === 0x33) // ID3
+      || (hdr[0] === 0xFF && (hdr[1] & 0xE0) === 0xE0)        // MPEG frame sync
+    );
+    assert.equal(validMp3, true, `Preset ${item.file} must have a valid MP3/ID3 header.`);
+    assert.ok(creditsMd.includes(item.file), `CREDITS_CC0.md must document ${item.file}.`);
+  }
+
+  // Extract calibrated volume & exclusive preview helpers from studio_flow.js
+  const mStart = jsSource.indexOf("const MUSIC_DEFAULT_VOLUME_PCT = 8;");
+  const mEnd = jsSource.indexOf("const DEFAULT_TITLE =", mStart);
+  assert.notEqual(mStart, -1, "MUSIC_DEFAULT_VOLUME_PCT helpers must exist in studio_flow.js.");
+  assert.notEqual(mEnd, -1, "DEFAULT_TITLE boundary not found.");
+  const mSb = {};
+  vm.runInNewContext(
+    `${jsSource.slice(mStart, mEnd)}\nthis.MUSIC_DEFAULT_VOLUME_PCT = MUSIC_DEFAULT_VOLUME_PCT;\nthis.MUSIC_MIN_VOLUME_PCT = MUSIC_MIN_VOLUME_PCT;\nthis.MUSIC_MAX_VOLUME_PCT = MUSIC_MAX_VOLUME_PCT;\nthis.clampMusicVolumePercent = clampMusicVolumePercent;\nthis.musicPercentToGain = musicPercentToGain;\nthis.gainToMusicPercent = gainToMusicPercent;\nthis.createExclusiveAudioPreviewController = createExclusiveAudioPreviewController;`,
+    mSb,
+  );
+
+  // Verify default 8% & strict [0, 35] clamping
+  assert.equal(mSb.MUSIC_DEFAULT_VOLUME_PCT, 8);
+  assert.equal(mSb.MUSIC_MIN_VOLUME_PCT, 0);
+  assert.equal(mSb.MUSIC_MAX_VOLUME_PCT, 35);
+  assert.equal(mSb.clampMusicVolumePercent(undefined), 8);
+  assert.equal(mSb.clampMusicVolumePercent(NaN), 8);
+  assert.equal(mSb.clampMusicVolumePercent(-10), 0);
+  assert.equal(mSb.clampMusicVolumePercent(0), 0);
+  assert.equal(mSb.clampMusicVolumePercent(8), 8);
+  assert.equal(mSb.clampMusicVolumePercent(35), 35);
+  assert.equal(mSb.clampMusicVolumePercent(90), 35);
+  assert.equal(mSb.musicPercentToGain(8), 0.08);
+  assert.equal(mSb.musicPercentToGain(60), 0.35);
+  assert.equal(mSb.gainToMusicPercent(0.08), 8);
+  assert.equal(mSb.gainToMusicPercent(0.55), 35);
+
+  // Verify exclusive preview controller: starts at previewStartSec, pauses stageVideo & stops stage music
+  let stageMusicStopped = 0;
+  let stateLog = [];
+  const fakeStageVideo = { paused: false, pauseCalls: 0, pause() { this.paused = true; this.pauseCalls += 1; } };
+  const fakePreviewAudio = {
+    src: "",
+    volume: 1,
+    currentTime: 0,
+    duration: 68,
+    readyState: 2,
+    paused: true,
+    pauseCalls: 0,
+    playCalls: 0,
+    pause() { this.paused = true; this.pauseCalls += 1; },
+    async play() { this.paused = false; this.playCalls += 1; },
+    addEventListener() {},
+  };
+  const previewCtrl = mSb.createExclusiveAudioPreviewController({
+    previewAudio: fakePreviewAudio,
+    getStageVideo: () => fakeStageVideo,
+    onStopStageMusic: () => { stageMusicStopped += 1; },
+    onStateChange: (id) => { stateLog.push(id); },
+  });
+
+  const trA = manifest[0];
+  const trB = manifest[1];
+  const rA = await previewCtrl.toggleTrack(trA, { resolveUrl: async (t) => t.url, volumePercent: 8 });
+  assert.equal(rA.playing, true);
+  assert.equal(rA.trackId, trA.id);
+  assert.equal(fakeStageVideo.paused, true, "Starting track preview must pause main stage video.");
+  assert.equal(stageMusicStopped, 1, "Starting track preview must stop synced stage music.");
+  assert.equal(fakePreviewAudio.volume, 0.08, "Preview must start at calibrated 8% slider volume.");
+  assert.equal(fakePreviewAudio.currentTime, trA.previewStartSec, "Preview must seek to preset previewStartSec.");
+
+  // Switching to track B stops A and starts B at trB.previewStartSec
+  const rB = await previewCtrl.toggleTrack(trB, { resolveUrl: async (t) => t.url, volumePercent: 14 });
+  assert.equal(rB.playing, true);
+  assert.equal(rB.trackId, trB.id);
+  assert.equal(fakePreviewAudio.volume, 0.14);
+  assert.equal(fakePreviewAudio.currentTime, trB.previewStartSec);
+
+  // Clicking track B again pauses it
+  const rStop = await previewCtrl.toggleTrack(trB, { resolveUrl: async (t) => t.url, volumePercent: 14 });
+  assert.equal(rStop.playing, false);
+  assert.equal(fakePreviewAudio.paused, true);
+  assert.equal(previewCtrl.getPlayingId(), null);
+
+  // Verify PCM Export Mixer in browser_renderer.js: loop + fade-in (1.2s) + fade-out (1.5s) + anti-clipping [-1, 1]
+  const rendSb = { window: { Mp4Muxer: {} }, document: {}, performance: { now: () => 0 }, console };
+  vm.runInNewContext(rendererSource, rendSb);
+  const br = rendSb.window.ClipFlowBrowserRenderer;
+  assert.equal(typeof br.mixVoiceAndMusicPcm, "function");
+  assert.equal(typeof br.softLimitSample, "function");
+
+  const sr = 10000; // lightweight 10 kHz rate for fast exact verification
+  const totalFrames = 5 * sr; // 5.0 seconds clip
+  const musicFrames = 1 * sr; // 1.0 second loopable music (repeats 5x!)
+  const voiceL = new Float32Array(totalFrames);
+  const voiceR = new Float32Array(totalFrames);
+  const musicL = new Float32Array(musicFrames).fill(0.8);
+  const musicR = new Float32Array(musicFrames).fill(0.8);
+
+  // 1) Music-only loop + fade-in (1.2s) + fade-out (1.5s) at volume 0.10 (10%)
+  const resFade = br.mixVoiceAndMusicPcm({
+    voiceLeft: voiceL,
+    voiceRight: voiceR,
+    musicLeft: musicL,
+    musicRight: musicR,
+    totalFrames,
+    sampleRate: sr,
+    musicVolume: 0.10,
+    fadeInSeconds: 1.2,
+    fadeOutSeconds: 1.5,
+  });
+  assert.ok(Math.abs(resFade.left[0]) < 1e-4, "Fade-in must start near 0 at t=0s.");
+  assert.ok(resFade.left[Math.round(0.6 * sr)] > 0.03 && resFade.left[Math.round(0.6 * sr)] < 0.05, "Mid fade-in (0.6s) must ramp smoothly.");
+  assert.ok(Math.abs(resFade.left[Math.round(2.5 * sr)] - 0.08) < 0.005, "Steady middle looped section (2.5s = 3rd loop iteration) must hold full 0.8 * 0.10 = 0.08.");
+  assert.ok(resFade.left[Math.round(4.25 * sr)] < resFade.left[Math.round(2.5 * sr)], "Fade-out region (4.25s) must attenuate smoothly.");
+  assert.ok(Math.abs(resFade.left[totalFrames - 1]) < 1e-4, "Fade-out must end at 0 on final sample.");
+
+  // 2) Anti-clipping soft limiter when loud voice (0.98) + music (0.35 * 1.0) sum > 1.0
+  const loudVoice = new Float32Array(sr).fill(0.98);
+  const loudMusic = new Float32Array(sr).fill(1.0);
+  const resClip = br.mixVoiceAndMusicPcm({
+    voiceLeft: loudVoice,
+    voiceRight: loudVoice,
+    musicLeft: loudMusic,
+    musicRight: loudMusic,
+    totalFrames: sr,
+    sampleRate: sr,
+    musicVolume: 0.35,
+    fadeInSeconds: 0,
+    fadeOutSeconds: 0,
+  });
+  assert.ok(resClip.peak <= 1.0, `Soft-limiter must keep mixed peak strictly <= 1.0, got ${resClip.peak}.`);
+  assert.ok(resClip.peak >= 0.92, "Soft-limiter must preserve loudness cleanly without muting signal.");
+
+  // 3) Verify ffmpeg.wasm fallback music filter graph helper
+  const wasmSb = { window: {}, document: {}, console };
+  vm.runInNewContext(wasmFallbackSource, wasmSb);
+  const graph = wasmSb.window.ClipFlowWasmFallback.buildBackgroundMusicFilterGraph({
+    durationSeconds: 30,
+    musicVolume: 0.08,
+    fadeInSeconds: 1.2,
+    fadeOutSeconds: 1.5,
+  });
+  assert.match(graph, /volume=0\.0800/u);
+  assert.match(graph, /afade=t=in:st=0:d=1\.20/u);
+  assert.match(graph, /afade=t=out:st=28\.50:d=1\.50/u);
+  assert.match(graph, /amix=inputs=2/u);
+  assert.match(graph, /alimiter=/u);
+}
+
+/* ---------- 13. Localization (lang/dir sync), Google Translate Block & Strict Per-Field LTR/RTL Isolation ---------- */
+function testLocalizationSyncNotranslateAndBidiFields() {
+  // 1. HTML head must block browser Google Translate and contain zero hardcoded Arabic shell strings
+  assert.match(htmlSource, /<meta\s+name="google"\s+content="notranslate">/u);
+  assert.match(htmlSource, /<meta\s+http-equiv="Content-Language"\s+content="it">/u);
+  assert.match(htmlSource, /<html[^>]+translate="no"[^>]*class="notranslate"/u);
+  assert.match(htmlSource, /d\.lang=l;\s*d\.dir=l==="ar"\?"rtl":"ltr";/u, "Head inline script must sync lang/dir before first paint.");
+  assert.doesNotMatch(htmlSource, /[\u0600-\u06FF]/u, "index.html shell must not hardcode Arabic strings that confuse Chrome language detection.");
+
+  // 2. Extract and run syncDocumentLanguage against a mock document across IT, AR, EN switches
+  const fnStart = jsSource.indexOf("function syncDocumentLanguage(");
+  const fnEnd = jsSource.indexOf("\n  function getSavedTheme(", fnStart);
+  assert.notEqual(fnStart, -1, "syncDocumentLanguage must exist in studio_flow.js.");
+  assert.notEqual(fnEnd, -1);
+  const langSb = {};
+  vm.runInNewContext(
+    `${jsSource.slice(fnStart, fnEnd)}\nthis.syncDocumentLanguage = syncDocumentLanguage;`,
+    langSb,
+  );
+
+  const metaContent = { value: "it", setAttribute(k, v) { if (k === "content") this.value = v; } };
+  const classes = new Set();
+  const attrs = {};
+  const mockDoc = {
+    documentElement: {
+      lang: "",
+      dir: "",
+      dataset: {},
+      setAttribute(k, v) { attrs[k] = v; },
+      classList: { add(c) { classes.add(c); } },
+    },
+    querySelector(sel) {
+      return sel === 'meta[http-equiv="Content-Language"]' ? metaContent : null;
+    },
+  };
+
+  langSb.syncDocumentLanguage("it", mockDoc);
+  assert.equal(mockDoc.documentElement.lang, "it");
+  assert.equal(mockDoc.documentElement.dir, "ltr");
+  assert.equal(mockDoc.documentElement.dataset.lang, "it");
+  assert.equal(metaContent.value, "it");
+  assert.equal(attrs.translate, "no");
+  assert.equal(classes.has("notranslate"), true);
+
+  langSb.syncDocumentLanguage("ar", mockDoc);
+  assert.equal(mockDoc.documentElement.lang, "ar");
+  assert.equal(mockDoc.documentElement.dir, "rtl");
+  assert.equal(mockDoc.documentElement.dataset.lang, "ar");
+  assert.equal(metaContent.value, "ar");
+
+  langSb.syncDocumentLanguage("en", mockDoc);
+  assert.equal(mockDoc.documentElement.lang, "en");
+  assert.equal(mockDoc.documentElement.dir, "ltr");
+  assert.equal(mockDoc.documentElement.dataset.lang, "en");
+  assert.equal(metaContent.value, "en");
+
+  // 3. Verify strict per-field direction & language attributes in Revisione Testi (independent of UI language!)
+  assert.match(
+    jsSource,
+    /<textarea rows="2" dir="rtl" lang="ar" translate="no" class="flow-ar notranslate" data-seg-id="\$\{esc\(seg\.id\)\}" data-seg-field="ar"/u,
+    "Arabic textareas must always enforce dir='rtl' lang='ar' translate='no' class='flow-ar notranslate'.",
+  );
+  assert.match(
+    jsSource,
+    /<textarea rows="2" dir="ltr" lang="it" translate="no" class="flow-it notranslate/u,
+    "Italian textareas must always enforce dir='ltr' lang='it' translate='no' class='flow-it notranslate'.",
+  );
+
+  // 4. Verify CSS enforces directional isolation via unicode-bidi: isolate on both IT (LTR) and AR (RTL) fields
+  assert.match(
+    cssSource,
+    /textarea\[data-seg-field="it"\][\s\S]*?direction:\s*ltr\s*!important;[\s\S]*?text-align:\s*left\s*!important;[\s\S]*?unicode-bidi:\s*isolate;/u,
+    "CSS must isolate Italian fields strictly LTR regardless of UI direction.",
+  );
+  assert.match(
+    cssSource,
+    /textarea\[data-seg-field="ar"\][\s\S]*?direction:\s*rtl\s*!important;[\s\S]*?text-align:\s*right\s*!important;[\s\S]*?unicode-bidi:\s*isolate;/u,
+    "CSS must isolate Arabic fields strictly RTL regardless of UI direction.",
+  );
+}
+
 async function main() {
   testLegacyRemovalAndDomParity();
   testBilingualI18nParity();
@@ -1627,7 +1884,9 @@ async function main() {
   testWebVercelStudioFlowGuards();
   await testOneWayArToItSingleSegmentRetranslation();
   await testDistinctFontSetsAndCanvasPreload();
-  process.stdout.write("Unified bilingual frontend, Canvas compositor, WebCodecs streaming, one-way AR->IT retranslation, per-segment reset, 16-font catalog & Web/Vercel storage tests passed.\n");
+  await testAudioPresetsVolumeAndPcmMixer();
+  testLocalizationSyncNotranslateAndBidiFields();
+  process.stdout.write("Unified trilingual frontend, Canvas compositor, WebCodecs streaming, CC0 audio presets & PCM mixer, i18n/notranslate/BiDi isolation, one-way AR->IT retranslation, per-segment reset, 16-font catalog & Web/Vercel storage tests passed.\n");
 }
 
 main().catch((error) => {

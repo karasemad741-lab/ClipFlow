@@ -482,6 +482,24 @@
       seg_retranslate_err: "فشل التحديث — اضغط ↻ للمحاولة",
       seg_reset_title: "استعادة هذا المقطع إلى النص الأصلي",
       seg_reset_done: "تمت استعادة هذا المقطع إلى النص الأصلي.",
+      steps_aria: "خطوات المشروع",
+      s6_presets_title: "مكتبة موسيقى هادئة (بدون حقوق ملكية — CC0)",
+      s6_custom_title: "ملفاتك الصوتية الخاصة",
+      s6_none_opt: "بدون موسيقى",
+      s6_vol_hint: "افتراضياً هادئ جداً (8%) حتى تبقى الكلمات واضحة دائماً.",
+      s6_preview_btn: "استمع للمقطع",
+      s6_pause_btn: "إيقاف المعاينة",
+      s6_sync_hint: "شغّل الفيديو بجانبك لسماع الموسيقى مدمجة مع الصوت مباشرة.",
+      s6_badge_cc0: "CC0 مجاني",
+      s6_mood_piano: "بيانو",
+      s6_mood_contemplative: "تأملي",
+      s6_mood_warm_piano: "بيانو دافئ",
+      s6_mood_deep_piano: "هادئ عميق",
+      s6_mood_gentle_piano: "ناعم",
+      s6_mood_hopeful_piano: "مشرق هادئ",
+      s6_mood_intimate_piano: "سكون",
+      s6_mood_strings: "وتريات",
+      s6_mood_sacred: "روحي",
       font_group_ar: "الخطوط العربية (8 خطوط مختلفة)",
       font_group_it: "الخطوط الإيطالية واللاتينية (8 خطوط مختلفة)",
       font_group_custom: "خطوطك المضافة",
@@ -924,6 +942,24 @@
       seg_retranslate_err: "Errore — premi ↻ per riprovare",
       seg_reset_title: "Ripristina questo riquadro all'originale",
       seg_reset_done: "Riquadro ripristinato al testo originale.",
+      steps_aria: "Passaggi guidati",
+      s6_presets_title: "Libreria musica rilassante (100% No-Copyright CC0)",
+      s6_custom_title: "I tuoi file audio caricati",
+      s6_none_opt: "Nessuna musica",
+      s6_vol_hint: "Predefinito leggerissimo (8%) così la voce resta sempre in primo piano.",
+      s6_preview_btn: "Ascolta anteprima",
+      s6_pause_btn: "Ferma anteprima",
+      s6_sync_hint: "Premi Play sul video a fianco per sentire la musica sincronizzata live.",
+      s6_badge_cc0: "CC0 Free",
+      s6_mood_piano: "Piano",
+      s6_mood_contemplative: "Contemplativo",
+      s6_mood_warm_piano: "Piano caldo",
+      s6_mood_deep_piano: "Profondo",
+      s6_mood_gentle_piano: "Delicato",
+      s6_mood_hopeful_piano: "Luminoso",
+      s6_mood_intimate_piano: "Intimo",
+      s6_mood_strings: "Archi",
+      s6_mood_sacred: "Spirituale",
       font_group_ar: "Font Arabi (8 stili distinti)",
       font_group_it: "Font Italiani / Latini (8 stili distinti)",
       font_group_custom: "I tuoi font caricati",
@@ -1366,6 +1402,24 @@
       seg_retranslate_err: "Failed — press ↻ to retry",
       seg_reset_title: "Reset this segment to original",
       seg_reset_done: "Segment restored to original.",
+      steps_aria: "Guided steps",
+      s6_presets_title: "Calm Music Library (100% No-Copyright CC0)",
+      s6_custom_title: "Your uploaded audio files",
+      s6_none_opt: "No music",
+      s6_vol_hint: "Ultra-gentle default (8%) so speech always stays crystal clear.",
+      s6_preview_btn: "Preview track",
+      s6_pause_btn: "Stop preview",
+      s6_sync_hint: "Press Play on the video preview to hear the music synced live.",
+      s6_badge_cc0: "CC0 Free",
+      s6_mood_piano: "Piano",
+      s6_mood_contemplative: "Contemplative",
+      s6_mood_warm_piano: "Warm Piano",
+      s6_mood_deep_piano: "Deep Calm",
+      s6_mood_gentle_piano: "Gentle",
+      s6_mood_hopeful_piano: "Uplifting",
+      s6_mood_intimate_piano: "Intimate",
+      s6_mood_strings: "Strings",
+      s6_mood_sacred: "Sacred",
       font_group_ar: "Arabic Fonts (8 distinct styles)",
       font_group_it: "Italian / Latin Fonts (8 distinct styles)",
       font_group_custom: "Your uploaded fonts",
@@ -1401,8 +1455,30 @@
   function getSavedLang() {
     try {
       const v = window.localStorage.getItem(LANG_KEY);
-      return v === "it" || v === "en" ? v : "ar";
-    } catch { return "ar"; }
+      if (v === "ar" || v === "it" || v === "en") return v;
+      const nav = String((typeof navigator !== "undefined" && navigator.language) || "").toLowerCase();
+      if (nav.startsWith("ar")) return "ar";
+      if (nav.startsWith("en")) return "en";
+      return "it";
+    } catch { return "it"; }
+  }
+
+  function syncDocumentLanguage(lang, doc = document) {
+    const normalized = lang === "ar" || lang === "en" ? lang : "it";
+    const dir = normalized === "ar" ? "rtl" : "ltr";
+    if (!doc || !doc.documentElement) return { lang: normalized, dir };
+    doc.documentElement.lang = normalized;
+    doc.documentElement.dir = dir;
+    if (doc.documentElement.dataset) doc.documentElement.dataset.lang = normalized;
+    doc.documentElement.setAttribute("translate", "no");
+    if (doc.documentElement.classList) doc.documentElement.classList.add("notranslate");
+    const meta = typeof doc.querySelector === "function"
+      ? doc.querySelector('meta[http-equiv="Content-Language"]')
+      : null;
+    if (meta && typeof meta.setAttribute === "function") {
+      meta.setAttribute("content", normalized);
+    }
+    return { lang: normalized, dir };
   }
   function getSavedTheme() {
     try {
@@ -1503,7 +1579,11 @@
         err.status = xhr.status;
         reject(err);
       };
-      xhr.onerror = () => reject(new Error(S.lang === "ar" ? "انقطع الاتصال أثناء الرفع." : "Connessione interrotta durante il caricamento."));
+      xhr.onerror = () => reject(new Error(
+        S.lang === "ar" ? "انقطع الاتصال أثناء الرفع."
+          : S.lang === "en" ? "Connection lost during upload."
+            : "Connessione interrotta durante il caricamento.",
+      ));
       xhr.send(formData);
     });
   }
@@ -1547,10 +1627,116 @@
   /* =====================================================================
      3. Application State, Defaults & Deterministic URL/Session Persistence
      ===================================================================== */
+  /* ---------- Calibrated Background Music Helpers (Default 8%, Range 0%–35%) ---------- */
+  const MUSIC_DEFAULT_VOLUME_PCT = 8;
+  const MUSIC_MIN_VOLUME_PCT = 0;
+  const MUSIC_MAX_VOLUME_PCT = 35;
+
+  function clampMusicVolumePercent(val) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return MUSIC_DEFAULT_VOLUME_PCT;
+    return Math.min(MUSIC_MAX_VOLUME_PCT, Math.max(MUSIC_MIN_VOLUME_PCT, Math.round(n)));
+  }
+
+  function musicPercentToGain(pct) {
+    return Number((clampMusicVolumePercent(pct) / 100).toFixed(4));
+  }
+
+  function gainToMusicPercent(gain) {
+    const g = Number(gain);
+    if (!Number.isFinite(g)) return MUSIC_DEFAULT_VOLUME_PCT;
+    return clampMusicVolumePercent(Math.round(g * 100));
+  }
+
+  function createExclusiveAudioPreviewController({ previewAudio, getStageVideo, onStopStageMusic, onStateChange } = {}) {
+    let playingTrackId = null;
+
+    function stopPreview({ notify = true } = {}) {
+      if (previewAudio && typeof previewAudio.pause === "function") {
+        try { previewAudio.pause(); } catch { /* ignore */ }
+      }
+      const had = playingTrackId !== null;
+      playingTrackId = null;
+      if (notify && had && typeof onStateChange === "function") onStateChange(null);
+    }
+
+    function setVolumePercent(pct) {
+      const gain = musicPercentToGain(pct);
+      if (previewAudio) {
+        try { previewAudio.volume = gain; } catch { /* ignore */ }
+      }
+      return gain;
+    }
+
+    async function toggleTrack(track, { resolveUrl, volumePercent = MUSIC_DEFAULT_VOLUME_PCT } = {}) {
+      const id = track && track.id ? String(track.id) : null;
+      if (!id || !previewAudio) return { playing: false, trackId: null };
+
+      if (playingTrackId === id && !previewAudio.paused) {
+        stopPreview({ notify: true });
+        return { playing: false, trackId: null };
+      }
+
+      // Stop main stage video & synced background music so audio previews never overlap!
+      const vid = typeof getStageVideo === "function" ? getStageVideo() : null;
+      if (vid && !vid.paused && typeof vid.pause === "function") {
+        try { vid.pause(); } catch { /* ignore */ }
+      }
+      if (typeof onStopStageMusic === "function") onStopStageMusic();
+      try { previewAudio.pause(); } catch { /* ignore */ }
+
+      const url = typeof resolveUrl === "function" ? await resolveUrl(track) : (track.url || "");
+      if (!url) {
+        stopPreview({ notify: true });
+        return { playing: false, trackId: null };
+      }
+
+      const startSec = Math.max(0, Number(track.previewStartSec ?? 0) || 0);
+      playingTrackId = id;
+      previewAudio.volume = musicPercentToGain(volumePercent);
+      const changed = previewAudio.src !== url;
+      if (changed) {
+        previewAudio.src = url;
+      }
+
+      const seekToStart = () => {
+        try {
+          const dur = Number(previewAudio.duration);
+          const target = Number.isFinite(dur) && dur > 1 ? Math.min(startSec, Math.max(0, dur - 1)) : startSec;
+          if (target > 0) previewAudio.currentTime = target;
+        } catch { /* ignore seek before metadata */ }
+      };
+
+      if (previewAudio.readyState >= 1) {
+        seekToStart();
+      } else if (typeof previewAudio.addEventListener === "function") {
+        previewAudio.addEventListener("loadedmetadata", seekToStart, { once: true });
+      }
+      if (typeof onStateChange === "function") onStateChange(playingTrackId);
+
+      try {
+        await previewAudio.play();
+        if (startSec > 0 && Number(previewAudio.currentTime || 0) < 0.2) seekToStart();
+      } catch {
+        playingTrackId = null;
+        if (typeof onStateChange === "function") onStateChange(null);
+        return { playing: false, trackId: null };
+      }
+      return { playing: true, trackId: playingTrackId, startSec };
+    }
+
+    return {
+      getPlayingId: () => playingTrackId,
+      stopPreview,
+      setVolumePercent,
+      toggleTrack,
+    };
+  }
+
   const DEFAULT_TITLE = { enabled: false, text: "", preset: "top_banner", duration_seconds: 5, top_margin_percent: 12, title_font_size: 62 };
   const DEFAULT_MUSIC = {
-    enabled: false, track_id: null, music_volume: 0.28, ducking_enabled: true,
-    ducking_strength: "medium", fade_in_seconds: 1, fade_out_seconds: 2,
+    enabled: false, track_id: null, music_volume: 0.08, ducking_enabled: true,
+    ducking_strength: "medium", fade_in_seconds: 1.2, fade_out_seconds: 1.5,
   };
   const DEFAULT_STYLE = {
     font_family: "Cairo",
@@ -1612,6 +1798,7 @@
     reviewAudioReady: false,
     social: null,
     fontFiles: [],
+    presetTracks: [],
     tracks: [],
     previewOverlay: "none", // "none" | "youtube_shorts" | "tiktok"
     channelName: getSavedChannelName(),
@@ -1689,6 +1876,10 @@
   }
 
   const musicPreviewAudio = new Audio();
+  const stageMusicAudio = new Audio();
+  stageMusicAudio.loop = true;
+  stageMusicAudio.preload = "auto";
+  let stageMusicTrackId = null;
   let stageVideo = null;
   let stageSrc = "";
   let isScrubbing = false;
@@ -1835,6 +2026,9 @@
       s.title_overlay.title_font_size = Math.min(130, Math.max(28, Math.round(Number(s.title_overlay.title_font_size))));
     }
     s.background_music = { ...DEFAULT_MUSIC, ...(s.background_music || {}) };
+    s.background_music.music_volume = musicPercentToGain(gainToMusicPercent(s.background_music.music_volume));
+    s.background_music.fade_in_seconds = Number.isFinite(Number(s.background_music.fade_in_seconds)) ? Number(s.background_music.fade_in_seconds) : 1.2;
+    s.background_music.fade_out_seconds = Number.isFinite(Number(s.background_music.fade_out_seconds)) ? Number(s.background_music.fade_out_seconds) : 1.5;
     s.aspect_ratio = s.aspect_ratio || "9:16";
     s.crop_position = s.crop_position || "center";
     if (s.crop_offset_percent !== null && s.crop_offset_percent !== undefined && s.crop_offset_percent !== "") {
@@ -3058,7 +3252,11 @@
     const trRel = `_dati_app/transcripts/${mediaId}/translated.json`;
     const originalDoc = await FSStore().readJson(projectId, origRel);
     if (!originalDoc || !Array.isArray(originalDoc.segments) || !originalDoc.segments.length) {
-      throw new Error(S.lang === "ar" ? "التفريغ الصوتي فارغ." : "La trascrizione non contiene segmenti.");
+      throw new Error(
+        S.lang === "ar" ? "التفريغ الصوتي فارغ."
+          : S.lang === "en" ? "Transcription contains no segments."
+            : "La trascrizione non contiene segmenti.",
+      );
     }
 
     const withWords = attachWordsToSegments(originalDoc.segments, originalDoc.words);
@@ -3910,9 +4108,10 @@
      7. Language Switch & Static Shell Text Application
      ===================================================================== */
   function applyStaticLabels() {
-    document.documentElement.lang = S.lang;
-    document.documentElement.dir = T("dir");
+    syncDocumentLanguage(S.lang);
     document.title = T("app_title");
+    const dotsNav = $("flow-survey-dots");
+    if (dotsNav) dotsNav.setAttribute("aria-label", T("steps_aria"));
 
     $("flow-boot-text").textContent = T("boot_loading");
     $("flow-logo-btn").innerHTML = `${ICONS.home}<span>ClipFlow</span>`;
@@ -3984,6 +4183,8 @@
     CanvasLoop.stop();
     ShortPreview.stop();
     stopReviewAudio();
+    stopStageMusic();
+    exclusiveMusicPreview.stopPreview({ notify: false });
     if (name !== "hub") clearHubBlobUrl();
     if (name === "home") {
       clearRenderResult();
@@ -4252,7 +4453,10 @@
     const { settings, renders, shorts, selected, selectedUrl } = S.hub;
     const st = settings.subtitle_style || {};
     const m = settings.background_music || {};
-    const tr = S.tracks.find((x) => x.id === m.track_id);
+    const tr = findTrackById(m.track_id);
+    const trackDisplayName = tr
+      ? (tr.isPreset ? getPresetTrackTitle(tr) : String(tr.original_name || tr.filename).replace(/\.[^.]+$/, ""))
+      : T("lbl_active");
     const modeName = T(`mode_${settings.output_mode || "full"}`);
     const cropPct = Compositor() ? Compositor().resolveCropOffsetPercent(settings.crop_position, settings.crop_offset_percent) : 50;
     const fmtName = settings.aspect_ratio === "16:9"
@@ -4265,7 +4469,7 @@
       [T("lbl_lang"), langName],
       [T("lbl_style"), `${st.font_family || "Cairo"} (${st.arabic_font_size || 100})`],
       [T("lbl_title_top"), settings.title_overlay?.enabled && settings.title_overlay.text ? settings.title_overlay.text : T("lbl_none")],
-      [T("lbl_music"), m.enabled ? (tr ? String(tr.original_name || tr.filename).replace(/\.[^.]+$/, "") : T("lbl_active")) : T("lbl_none")],
+      [T("lbl_music"), m.enabled && m.track_id ? `${trackDisplayName} (${gainToMusicPercent(m.music_volume)}%)` : T("lbl_none")],
     ];
     const canOpenFolder = Boolean(runtimeFeatures().open_folder);
     const rendersHtml = renders.length
@@ -4649,7 +4853,129 @@
     S.activeClip = null; S.shortPreviewClipId = null; S.step4Mode = "style"; S.textSearch = ""; S.textSaveState = "saved";
     S.social = null; S.renderJob = null; S.jobUi = {}; S.uploadUi = null;
   }
+  let audioPresetsLoaded = false;
+  async function loadAudioPresets() {
+    if (audioPresetsLoaded && S.presetTracks.length) return S.presetTracks;
+    try {
+      const res = await fetch("/static/audio/presets/manifest.json", { cache: "force-cache" });
+      if (res.ok) {
+        const list = await res.json();
+        if (Array.isArray(list) && list.length) {
+          S.presetTracks = list
+            .filter((item) => item && item.id && item.file)
+            .map((item) => ({
+              ...item,
+              id: String(item.id),
+              isPreset: true,
+              url: item.url || `/static/audio/presets/${encodeURIComponent(item.file)}`,
+              duration_seconds: Number(item.durationSec) || 68,
+              previewStartSec: Math.max(0, Number(item.previewStartSec) || 0),
+            }));
+          audioPresetsLoaded = true;
+        }
+      }
+    } catch { /* ignore */ }
+    return S.presetTracks;
+  }
+
+  function findTrackById(trackId) {
+    if (!trackId) return null;
+    const id = String(trackId);
+    const preset = S.presetTracks.find((x) => x.id === id);
+    if (preset) return preset;
+    return S.tracks.find((x) => String(x.id) === id) || null;
+  }
+
+  function getPresetTrackTitle(tr) {
+    if (!tr) return "";
+    if (tr.title && typeof tr.title === "object") {
+      return tr.title[S.lang] || tr.title.it || tr.title.en || tr.title.ar || tr.id;
+    }
+    return String(tr.title || tr.original_name || tr.filename || tr.id).replace(/\.[^.]+$/, "");
+  }
+
+  async function resolveTrackPlaybackUrl(tr) {
+    if (!tr) return null;
+    if (tr.isPreset && tr.url) return tr.url;
+    if (isWebMode()) {
+      let file = tr.file || null;
+      if (!file && tr.fileHandle && typeof tr.fileHandle.getFile === "function") {
+        try { file = await tr.fileHandle.getFile(); } catch { file = null; }
+      }
+      if (!file) return null;
+      if (tr._objectUrl) return tr._objectUrl;
+      tr._objectUrl = URL.createObjectURL(file);
+      return tr._objectUrl;
+    }
+    return `/api/music/${encodeURIComponent(tr.id)}/stream`;
+  }
+
+  function stopStageMusic() {
+    try { stageMusicAudio.pause(); } catch { /* ignore */ }
+  }
+
+  async function syncStageMusicState({ forceSeek = false } = {}) {
+    const m = S.settings && S.settings.background_music;
+    const volPct = m ? gainToMusicPercent(m.music_volume) : 0;
+    const gain = musicPercentToGain(volPct);
+    const active = Boolean(m && m.enabled && m.track_id && gain > 0);
+    if (!active || !stageVideo || S.reviewSegId) {
+      stopStageMusic();
+      return;
+    }
+    const tr = findTrackById(m.track_id);
+    if (!tr) {
+      stopStageMusic();
+      return;
+    }
+    stageMusicAudio.volume = gain;
+    if (stageMusicTrackId !== tr.id) {
+      const url = await resolveTrackPlaybackUrl(tr);
+      if (!url) { stopStageMusic(); return; }
+      stageMusicTrackId = tr.id;
+      stageMusicAudio.src = url;
+      stageMusicAudio.load();
+    }
+    const { lo } = trimWindow();
+    const clipRel = Math.max(0, (Number(stageVideo.currentTime) || 0) - lo);
+    const alignMusicTime = () => {
+      const dur = Number(stageMusicAudio.duration);
+      if (Number.isFinite(dur) && dur > 0.25) {
+        const target = clipRel % dur;
+        if (forceSeek || Math.abs((stageMusicAudio.currentTime || 0) - target) > 0.45) {
+          try { stageMusicAudio.currentTime = target; } catch { /* ignore */ }
+        }
+      }
+    };
+    if (stageMusicAudio.readyState >= 1) alignMusicTime();
+    else stageMusicAudio.addEventListener("loadedmetadata", alignMusicTime, { once: true });
+
+    if (!stageVideo.paused) {
+      exclusiveMusicPreview.stopPreview({ notify: true });
+      stageMusicAudio.play().catch(() => {});
+    } else {
+      stopStageMusic();
+    }
+  }
+
+  const exclusiveMusicPreview = createExclusiveAudioPreviewController({
+    previewAudio: musicPreviewAudio,
+    getStageVideo: () => stageVideo,
+    onStopStageMusic: () => stopStageMusic(),
+    onStateChange: (playingId) => {
+      S.playingTrack = playingId;
+      document.querySelectorAll('[data-action="play-track"]').forEach((btn) => {
+        const on = playingId !== null && btn.dataset.id === playingId;
+        btn.classList.toggle("is-playing", on);
+        btn.textContent = on ? "⏸" : "▶";
+        btn.title = on ? T("s6_pause_btn") : T("s6_preview_btn");
+        btn.setAttribute("aria-label", on ? T("s6_pause_btn") : T("s6_preview_btn"));
+      });
+    },
+  });
+
   async function loadTracks() {
+    await loadAudioPresets();
     if (isWebMode() && FSStore()) {
       try {
         const ws = FSStore().getWorkspaceState();
@@ -4698,6 +5024,8 @@
       else observeLazyFontCards();
     } else if (S.step === 5) {
       host.innerHTML = step5LeftColumnHtml();
+    } else if (S.step === 6) {
+      host.innerHTML = step6LeftColumnHtml();
     } else if (S.step === 7) {
       host.innerHTML = step7LeftColumnHtml();
       applyAllJobs();
@@ -4782,6 +5110,9 @@
     stopReviewAudio();
     if (S.step === 4 && S.textSaveState === "dirty") {
       saveEditedTexts({ silent: true });
+    }
+    if (target === 6) {
+      loadTracks().then(() => { if (S.view === "survey" && S.step === 6) patchStepControls(); });
     }
     if (target >= 4 && S.projectId && S.mediaId) {
       const { trimStart, trimEnd } = activeTrimBounds();
@@ -4959,7 +5290,7 @@
     const playing = Boolean(stageVideo && !stageVideo.paused);
     const ov = S.previewOverlay || "none";
     return `<div class="flow-stage-col">
-      <div class="flow-stage${isWide ? " is-wide" : ""}${cropCls}" data-stage-box>
+      <div class="flow-stage notranslate${isWide ? " is-wide" : ""}${cropCls}" translate="no" data-stage-box>
         <div data-stage-video-slot></div>
         <canvas data-stage-canvas width="${isWide ? 1920 : 1080}" height="${isWide ? 1080 : 1920}"></canvas>
         ${S.ffmpegCheckUrl ? `<img class="flow-ffmpeg-img" src="${S.ffmpegCheckUrl}" alt="FFmpeg check">` : ""}
@@ -5106,10 +5437,13 @@
         const el = reviewAudioEl();
         if (el && !el.paused) { try { el.pause(); } catch { /* ignore */ } }
         ShortPreview.stop();
+        exclusiveMusicPreview.stopPreview({ notify: true });
+        syncStageMusicState({ forceSeek: true });
         syncStagePlayBtn();
         CanvasLoop.markDirty();
       });
       stageVideo.addEventListener("pause", () => {
+        stopStageMusic();
         if (S.reviewSegId) {
           S.reviewSegId = null;
           S.reviewSegEnd = null;
@@ -5117,6 +5451,10 @@
         }
         syncStagePlayBtn();
         CanvasLoop.markDirty();
+      });
+      stageVideo.addEventListener("ended", () => {
+        stopStageMusic();
+        syncStagePlayBtn();
       });
       stageVideo.addEventListener("timeupdate", () => {
         if (S.reviewSegId && S.reviewSegEnd != null && !stageVideo.paused && stageVideo.currentTime >= S.reviewSegEnd) {
@@ -5133,7 +5471,10 @@
         CanvasLoop.markDirty();
       });
       stageVideo.addEventListener("loadeddata", () => CanvasLoop.markDirty());
-      stageVideo.addEventListener("seeked", () => CanvasLoop.markDirty());
+      stageVideo.addEventListener("seeked", () => {
+        syncStageMusicState({ forceSeek: true });
+        CanvasLoop.markDirty();
+      });
     }
     const desiredKey = isWebMode()
       ? `web-file:${S.projectId}:${S.mediaId}:${S.localFile.name}:${S.localFile.size}:${S.localFile.lastModified}`
@@ -5868,15 +6209,15 @@
           <h3>${esc(T("s3_layout_title"))}</h3>
           <div class="flow-opts flow-opts-3">
             <button type="button" class="flow-opt flow-opt-compact${mode === "both_it_top" ? " is-active" : ""}" data-pick-path="subtitle_style.language_mode" data-pick-value="both_it_top" data-pick-type="str">
-              <div class="flow-lang-frame"><span>Oggi vi dico</span><span class="is-ar" dir="rtl">تعالوا النهاردة</span></div>
+              <div class="flow-lang-frame notranslate" translate="no"><span dir="ltr" lang="it">Oggi vi dico</span><span class="is-ar" dir="rtl" lang="ar">تعالوا النهاردة</span></div>
               <strong>${esc(T("s3_both_it_top"))}</strong>
             </button>
             <button type="button" class="flow-opt flow-opt-compact${mode === "both_ar_top" ? " is-active" : ""}" data-pick-path="subtitle_style.language_mode" data-pick-value="both_ar_top" data-pick-type="str">
-              <div class="flow-lang-frame"><span class="is-ar" dir="rtl">تعالوا النهاردة</span><span>Oggi vi dico</span></div>
+              <div class="flow-lang-frame notranslate" translate="no"><span class="is-ar" dir="rtl" lang="ar">تعالوا النهاردة</span><span dir="ltr" lang="it">Oggi vi dico</span></div>
               <strong>${esc(T("s3_both_ar_top"))}</strong>
             </button>
             <button type="button" class="flow-opt flow-opt-compact${mode === "it_only" ? " is-active" : ""}" data-pick-path="subtitle_style.language_mode" data-pick-value="it_only" data-pick-type="str">
-              <div class="flow-lang-frame"><span>Oggi vi dico</span></div>
+              <div class="flow-lang-frame notranslate" translate="no"><span dir="ltr" lang="it">Oggi vi dico</span></div>
               <strong>${esc(T("s3_it_only_opt"))}</strong>
             </button>
           </div>
@@ -5888,13 +6229,13 @@
       ${trHint}
       <div class="flow-opts flow-opts-2">
         <button type="button" class="flow-opt${!translateOn ? " is-active" : ""}" data-action="choose-translate" data-value="false">
-          <div class="flow-lang-frame"><span class="is-ar" dir="rtl">تعالوا النهاردة</span></div>
+          <div class="flow-lang-frame notranslate" translate="no"><span class="is-ar" dir="rtl" lang="ar">تعالوا النهاردة</span></div>
           <span class="flow-badge-instant">${ICONS.zap}<span>${esc(T("s3_no_badge"))}</span></span>
           <strong>${esc(T("s3_no_title"))}</strong>
           <small>${esc(T("s3_no_sub"))}</small>
         </button>
         <button type="button" class="flow-opt${translateOn ? " is-active" : ""}" data-action="choose-translate" data-value="true">
-          <div class="flow-lang-frame"><span>Oggi vi dico</span><span class="is-ar" dir="rtl">تعالوا النهاردة</span></div>
+          <div class="flow-lang-frame notranslate" translate="no"><span dir="ltr" lang="it">Oggi vi dico</span><span class="is-ar" dir="rtl" lang="ar">تعالوا النهاردة</span></div>
           <strong>${esc(T("s3_yes_title"))}</strong>
           <small>${esc(T("s3_yes_sub"))}</small>
         </button>
@@ -5999,13 +6340,13 @@
             <span class="flow-font-name">${safeName}</span>
             <span class="flow-font-kind-tag is-${esc(meta.kind || "clean")}">${esc(kindLbl)}</span>
           </div>
-          <div class="flow-font-sample${isLat ? " is-latin" : " is-ar"}" dir="${isLat ? "ltr" : "rtl"}" style="font-family:'${safeFam}',${fallbackStack}">${esc(sampleText)}</div>
+          <div class="flow-font-sample notranslate${isLat ? " is-latin" : " is-ar"}" dir="${isLat ? "ltr" : "rtl"}" lang="${isLat ? "it" : "ar"}" translate="no" style="font-family:'${safeFam}',${fallbackStack}">${esc(sampleText)}</div>
         </button>`;
       };
       const fontGroupsHtml = [
-        arFonts.length ? `<div class="flow-font-group"><div class="flow-font-group-head"><span>${esc(T("font_group_ar"))}</span></div><div class="flow-font-grid">${arFonts.map(renderFontCard).join("")}</div></div>` : "",
-        latinFonts.length ? `<div class="flow-font-group"><div class="flow-font-group-head"><span>${esc(T("font_group_it"))}</span></div><div class="flow-font-grid">${latinFonts.map(renderFontCard).join("")}</div></div>` : "",
-        customFonts.length ? `<div class="flow-font-group"><div class="flow-font-group-head"><span>${esc(T("font_group_custom"))}</span></div><div class="flow-font-grid">${customFonts.map(renderFontCard).join("")}</div></div>` : "",
+        arFonts.length ? `<div class="flow-font-group"><div class="flow-font-group-head"><span>${esc(T("font_group_ar"))}</span></div><div class="flow-font-grid" translate="no">${arFonts.map(renderFontCard).join("")}</div></div>` : "",
+        latinFonts.length ? `<div class="flow-font-group"><div class="flow-font-group-head"><span>${esc(T("font_group_it"))}</span></div><div class="flow-font-grid" translate="no">${latinFonts.map(renderFontCard).join("")}</div></div>` : "",
+        customFonts.length ? `<div class="flow-font-group"><div class="flow-font-group-head"><span>${esc(T("font_group_custom"))}</span></div><div class="flow-font-grid" translate="no">${customFonts.map(renderFontCard).join("")}</div></div>` : "",
       ].filter(Boolean).join("");
 
       const hlActive = st.highlight_mode && st.highlight_mode !== "none";
@@ -6571,7 +6912,7 @@
             : itErr
               ? esc(T("seg_retranslate_err"))
               : "";
-          return `<div class="flow-seg-card${isCur ? " is-current" : ""}" data-text-card="${esc(seg.id)}" data-seg-start="${seg.start}">
+          return `<div class="flow-seg-card notranslate${isCur ? " is-current" : ""}" translate="no" data-text-card="${esc(seg.id)}" data-seg-start="${seg.start}">
             <div class="flow-seg-head">
               <div class="flow-seg-head-start">
                 <button type="button" class="flow-ts-pill" data-action="jump-seg" data-start="${seg.start}">${fmtClock(seg.start)} – ${fmtClock(seg.end)}</button>
@@ -6583,7 +6924,7 @@
             </div>
             <div class="flow-seg-field">
               <label>${esc(T("s4_lbl_ar"))}</label>
-              <textarea rows="2" dir="rtl" class="flow-ar" data-seg-id="${esc(seg.id)}" data-seg-field="ar" data-seg-start="${seg.start}">${esc(seg.ar)}</textarea>
+              <textarea rows="2" dir="rtl" lang="ar" translate="no" class="flow-ar notranslate" data-seg-id="${esc(seg.id)}" data-seg-field="ar" data-seg-start="${seg.start}">${esc(seg.ar)}</textarea>
             </div>
             ${showIt ? `<div class="flow-seg-field">
               <div class="flow-seg-field-head">
@@ -6593,7 +6934,7 @@
                   ${isWebMode() ? `<button type="button" class="flow-mini-retranslate${itLoading ? " is-spinning" : ""}" data-action="retranslate-seg-it" data-seg-id="${esc(seg.id)}" title="${esc(T("seg_retranslate_it_title"))}" aria-label="${esc(T("seg_retranslate_it_title"))}" ${itLoading ? "disabled" : ""}>↻</button>` : ""}
                 </div>
               </div>
-              <textarea rows="2" dir="ltr" class="${itLoading ? "is-retranslating" : ""}" data-seg-id="${esc(seg.id)}" data-seg-field="it" data-seg-start="${seg.start}">${esc(seg.it)}</textarea>
+              <textarea rows="2" dir="ltr" lang="it" translate="no" class="flow-it notranslate${itLoading ? " is-retranslating" : ""}" data-seg-id="${esc(seg.id)}" data-seg-field="it" data-seg-start="${seg.start}">${esc(seg.it)}</textarea>
             </div>` : ""}
           </div>`;
         }).join("")
@@ -6777,76 +7118,129 @@
     </div>`;
   }
 
-  /* --- Step 6: Background Music --- */
-  function step6Music() {
+  /* --- Step 6: Background Music (10 CC0/PD Presets + Calibrated 0–35% Fluent Volume Slider + Live Sync Preview) --- */
+  function step6LeftColumnHtml() {
     const m = S.settings.background_music;
-    let details = "";
-    if (m.enabled) {
-      const list = S.tracks.length
-        ? S.tracks.map((tr) => `<div class="flow-row${m.track_id === tr.id ? " is-active" : ""}">
-            <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="play-track" data-id="${tr.id}">${esc(S.playingTrack === tr.id ? T("s6_stop") : T("s6_play"))}</button>
-            <button type="button" class="flow-pickrow" data-pick-path="background_music.track_id" data-pick-value="${tr.id}" data-pick-type="str">
-              <strong>${esc(String(tr.original_name || tr.filename).replace(/\.[^.]+$/, ""))}</strong>
-              <span class="flow-muted"> · ${fmtDuration(tr.duration_seconds)}</span>
+    const volPct = gainToMusicPercent(m.music_volume);
+    const hasActiveMusic = Boolean(m.enabled && m.track_id);
+    const moodLabel = (mood) => {
+      const k = `s6_mood_${mood || "piano"}`;
+      return I18N[S.lang]?.[k] ? T(k) : T("s6_mood_piano");
+    };
+
+    const presetCardsHtml = S.presetTracks.length
+      ? `<div class="flow-music-grid">${S.presetTracks.map((tr) => {
+          const isSel = hasActiveMusic && m.track_id === tr.id;
+          const isPlay = S.playingTrack === tr.id;
+          return `<div class="flow-music-card${isSel ? " is-active" : ""}">
+            <button type="button" class="flow-music-play${isPlay ? " is-playing" : ""}" data-action="play-track" data-id="${esc(tr.id)}" title="${esc(isPlay ? T("s6_pause_btn") : T("s6_preview_btn"))}" aria-label="${esc(isPlay ? T("s6_pause_btn") : T("s6_preview_btn"))}">${isPlay ? "⏸" : "▶"}</button>
+            <button type="button" class="flow-music-select" data-action="select-music-track" data-id="${esc(tr.id)}">
+              <strong>${esc(getPresetTrackTitle(tr))}</strong>
+              <span class="flow-music-sub">
+                <span>${fmtDuration(tr.duration_seconds)}</span>
+                <span class="flow-music-tag">${esc(moodLabel(tr.mood))}</span>
+                <span class="flow-music-tag is-cc0">${esc(T("s6_badge_cc0"))}</span>
+              </span>
             </button>
-          </div>`).join("")
-        : `<p class="flow-muted">${esc(T("s6_empty"))}</p>`;
-      const vols = [["0.15", T("s6_vol_low")], ["0.28", T("s6_vol_med")], ["0.45", T("s6_vol_high")]].map(([v, l]) => `<button type="button" class="flow-pill${Math.abs(m.music_volume - Number(v)) < 0.05 ? " is-active" : ""}" data-pick-path="background_music.music_volume" data-pick-value="${v}" data-pick-type="num">${esc(l)}</button>`).join("");
-      details = `<div class="flow-panel">
-        <h3>${esc(T("s6_choose"))}</h3>
-        ${list}
-        <div class="flow-btn-row">
-          <button type="button" class="flow-btn flow-btn-ghost" data-action="choose-music">${esc(T("s6_upload"))}</button>
+          </div>`;
+        }).join("")}</div>`
+      : `<p class="flow-muted">${esc(T("boot_loading"))}</p>`;
+
+    const customListHtml = S.tracks.length
+      ? `<div class="flow-music-grid" style="margin-top:10px">${S.tracks.map((tr) => {
+          const isSel = hasActiveMusic && String(m.track_id) === String(tr.id);
+          const isPlay = S.playingTrack === String(tr.id);
+          return `<div class="flow-music-card${isSel ? " is-active" : ""}">
+            <button type="button" class="flow-music-play${isPlay ? " is-playing" : ""}" data-action="play-track" data-id="${esc(tr.id)}" title="${esc(isPlay ? T("s6_pause_btn") : T("s6_preview_btn"))}" aria-label="${esc(isPlay ? T("s6_pause_btn") : T("s6_preview_btn"))}">${isPlay ? "⏸" : "▶"}</button>
+            <button type="button" class="flow-music-select" data-action="select-music-track" data-id="${esc(tr.id)}">
+              <strong>${esc(String(tr.original_name || tr.filename).replace(/\.[^.]+$/, ""))}</strong>
+              <span class="flow-music-sub"><span>${fmtDuration(tr.duration_seconds)}</span></span>
+            </button>
+          </div>`;
+        }).join("")}</div>`
+      : "";
+
+    const activeTrack = hasActiveMusic ? findTrackById(m.track_id) : null;
+    const isCustomServerTrack = Boolean(activeTrack && !activeTrack.isPreset && runtimeFeatures().server_render);
+
+    return `<div class="flow-flat-stack">
+      <!-- Option: No Music (default) -->
+      <button type="button" class="flow-music-none-card${!hasActiveMusic ? " is-active" : ""}" data-action="select-music-none">
+        <div class="flow-music-none-left">
+          ${iconBadge("volumeX", { indigo: false })}
+          <div>
+            <strong>${esc(T("s6_none_opt"))}</strong>
+            <small>${esc(T("s6_no"))}</small>
+          </div>
+        </div>
+        ${!hasActiveMusic ? `<span class="flow-badge-instant">✓</span>` : ""}
+      </button>
+
+      <!-- Calibrated Fluent Volume Slider (Default 8%, Range 0%–35%) -->
+      <div class="flow-panel flow-music-vol-panel">
+        <div class="flow-field" style="margin:0">
+          <div class="flow-music-vol-head">
+            <span>${ICONS.music} ${esc(T("s6_vol_label"))}</span>
+            <b class="flow-val-pill" data-music-vol-val>${volPct}%</b>
+          </div>
+          <input type="range" dir="ltr" min="${MUSIC_MIN_VOLUME_PCT}" max="${MUSIC_MAX_VOLUME_PCT}" step="1" value="${volPct}" data-music-vol-slider aria-label="${esc(T("s6_vol_label"))}">
+          <div class="flow-music-vol-scale"><span>0%</span><span>8%</span><span>20%</span><span>35%</span></div>
+        </div>
+        <p class="flow-muted" style="margin:4px 0 0;font-size:12.5px">${esc(T("s6_vol_hint"))}</p>
+        <p class="flow-muted" style="margin:0;font-size:12.5px">${esc(T("s6_sync_hint"))}</p>
+        ${isCustomServerTrack ? `<div style="margin-top:6px"><button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="mix-preview" ${!S.busy ? "" : "disabled"}>${esc(T("s6_test_mix"))}</button></div>` : ""}
+        ${S.mixUrl ? `<audio controls class="flow-audio" src="${S.mixUrl}"></audio>` : ""}
+      </div>
+
+      <!-- Built-In 10 CC0 / Public Domain Presets -->
+      <div class="flow-panel">
+        <div class="flow-section-head">
+          <h3 class="flow-lbl-with-icon">${ICONS.music}<span>${esc(T("s6_presets_title"))}</span></h3>
+        </div>
+        ${presetCardsHtml}
+      </div>
+
+      <!-- Optional Local Custom Audio Upload -->
+      <div class="flow-panel">
+        <div class="flow-section-head">
+          <h3>${esc(T("s6_custom_title"))}</h3>
+        </div>
+        <div class="flow-btn-row" style="margin-top:0">
+          <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="choose-music">${esc(T("s6_upload"))}</button>
           <input type="file" data-file-music accept=".mp3,.wav,.m4a,.aac,.ogg,audio/*" hidden>
         </div>
-        ${runtimeFeatures().youtube ? `<p class="flow-muted" style="margin:10px 0 0">${esc(T("s6_yt_tip"))}</p>` : ""}
+        ${customListHtml}
+        ${runtimeFeatures().youtube ? `<p class="flow-muted" style="margin:10px 0 0;font-size:12.5px">${esc(T("s6_yt_tip"))}</p>` : ""}
         <div class="flow-job" data-music-upload hidden>
           <div class="flow-job-top"><span data-music-upload-label></span><b data-music-upload-pct>0%</b></div>
           <div class="flow-progress"><i data-music-upload-bar></i></div>
         </div>
       </div>
-      <div class="flow-panel">
-        <div class="flow-field"><span>${esc(T("s6_vol_label"))}</span><div class="flow-pills">${vols}</div></div>
-        <p class="flow-muted" style="margin:0 0 12px">${esc(runtimeFeatures().server_render ? T("s6_duck_note") : T("web_mix_note"))}</p>
-        ${runtimeFeatures().server_render ? `<button type="button" class="flow-btn flow-btn-ghost" data-action="mix-preview" ${m.track_id && !S.busy ? "" : "disabled"}>${esc(T("s6_test_mix"))}</button>` : ""}
-        ${S.mixUrl ? `<audio controls class="flow-audio" src="${S.mixUrl}"></audio>` : ""}
-      </div>`;
-    }
-    return `<div class="flow-step flow-w-780">
-      ${stepHead(6, "s6_title", "s6_sub")}
-      <div class="flow-opts flow-opts-2">
-        <button type="button" class="flow-opt${!m.enabled ? " is-active" : ""}" data-pick-path="background_music.enabled" data-pick-value="false" data-pick-type="bool">
-          ${iconBadge("volumeX", { indigo: false })}<strong>${esc(T("s6_no"))}</strong><small>${esc(T("s6_no_sub"))}</small>
-        </button>
-        <button type="button" class="flow-opt${m.enabled ? " is-active" : ""}" data-pick-path="background_music.enabled" data-pick-value="true" data-pick-type="bool">
-          ${iconBadge("music")}<strong>${esc(T("s6_yes"))}</strong><small>${esc(T("s6_yes_sub"))}</small>
-        </button>
-      </div>
-      ${details}
     </div>`;
   }
-  async function togglePlayTrack(id) {
-    if (S.playingTrack === id && !musicPreviewAudio.paused) { musicPreviewAudio.pause(); S.playingTrack = null; renderSurvey(); return; }
-    S.playingTrack = id;
-    if (isWebMode()) {
-      const tr = S.tracks.find((x) => x.id === id);
-      let file = tr && tr.file ? tr.file : null;
-      if (!file && tr && tr.fileHandle && typeof tr.fileHandle.getFile === "function") {
-        try { file = await tr.fileHandle.getFile(); } catch { file = null; }
-      }
-      if (!file) { S.playingTrack = null; renderSurvey(); return; }
-      if (S.webMusicObjectUrl) {
-        try { URL.revokeObjectURL(S.webMusicObjectUrl); } catch { /* ignore */ }
-      }
-      S.webMusicObjectUrl = URL.createObjectURL(file);
-      musicPreviewAudio.src = S.webMusicObjectUrl;
-    } else {
-      musicPreviewAudio.src = `/api/music/${encodeURIComponent(id)}/stream`;
-    }
-    musicPreviewAudio.play().catch(() => { S.playingTrack = null; renderSurvey(); });
-    renderSurvey();
+
+  function step6Music() {
+    return `<div class="flow-step flow-w-1160">
+      ${stepHead(6, "s6_title", "s6_sub")}
+      <div class="flow-split">
+        <div class="flow-split-l" data-step-controls>${step6LeftColumnHtml()}</div>
+        <div class="flow-split-r">${stageHtml()}</div>
+      </div>
+    </div>`;
   }
-  musicPreviewAudio.addEventListener("ended", () => { S.playingTrack = null; if (S.view === "survey" && S.step === 6) renderSurvey(); });
+
+  async function togglePlayTrack(id) {
+    const tr = findTrackById(id);
+    if (!tr) return;
+    const volPct = gainToMusicPercent(S.settings?.background_music?.music_volume);
+    await exclusiveMusicPreview.toggleTrack(tr, {
+      resolveUrl: resolveTrackPlaybackUrl,
+      volumePercent: volPct,
+    });
+  }
+  musicPreviewAudio.addEventListener("ended", () => {
+    exclusiveMusicPreview.stopPreview({ notify: true });
+  });
 
   async function uploadMusicFile(file) {
     const box = document.querySelector("[data-music-upload]");
@@ -6859,7 +7253,9 @@
         if (found && dur) found.duration_seconds = dur;
         S.settings.background_music.track_id = saved.id;
         S.settings.background_music.enabled = true;
-        saveSettings(); renderSurvey();
+        saveSettings();
+        syncStageMusicState({ forceSeek: true });
+        patchStepControls();
         toast(T("toast_music_ready"), true);
         return;
       }
@@ -6874,7 +7270,9 @@
       await loadTracks();
       S.settings.background_music.track_id = track.id;
       S.settings.background_music.enabled = true;
-      saveSettings(); renderSurvey();
+      saveSettings();
+      syncStageMusicState({ forceSeek: true });
+      patchStepControls();
       toast(T("toast_music_ready"), true);
     } catch (err) {
       if (box) box.hidden = true;
@@ -7042,6 +7440,10 @@
     const full = st.output_mode === "full";
     const title = st.title_overlay;
     const music = st.background_music;
+    const selectedMusicTrack = music.enabled && music.track_id ? findTrackById(music.track_id) : null;
+    const serverMusicPayload = selectedMusicTrack && !selectedMusicTrack.isPreset && Number(music.music_volume) > 0
+      ? music
+      : null;
     return {
       source_media_id: S.mediaId,
       aspect_ratio: st.aspect_ratio,
@@ -7054,7 +7456,7 @@
       trim_start_seconds: full ? null : st.trim_start_seconds,
       trim_end_seconds: full ? null : st.trim_end_seconds,
       title_overlay: title.enabled && String(title.text).trim() ? { ...title, text: String(title.text).trim() } : null,
-      background_music: music.enabled && music.track_id ? music : null,
+      background_music: serverMusicPayload,
       ...extra,
     };
   }
@@ -7130,12 +7532,17 @@
 
       // NEVER pass Whisper 32 kbps compressed audio to MP4 export!
       // BrowserRenderer extracts/passthroughs original uncompressed audio directly from sourceFile.
+      const musicActive = Boolean(music.enabled && music.track_id && Number(music.music_volume) > 0);
       let musicBlob = null;
-      if (music.enabled && music.track_id) {
-        const tr = S.tracks.find((x) => x.id === music.track_id);
+      let musicUrl = null;
+      if (musicActive) {
+        const tr = findTrackById(music.track_id);
         if (tr) {
-          if (tr.file) musicBlob = tr.file;
-          else if (tr.fileHandle && typeof tr.fileHandle.getFile === "function") {
+          if (tr.isPreset && tr.url) {
+            musicUrl = tr.url;
+          } else if (tr.file) {
+            musicBlob = tr.file;
+          } else if (tr.fileHandle && typeof tr.fileHandle.getFile === "function") {
             musicBlob = await tr.fileHandle.getFile().catch(() => null);
           }
         }
@@ -7147,6 +7554,7 @@
       renderOpts = {
         sourceFile,
         musicBlob,
+        musicUrl,
         writableStream: streamSpec ? streamSpec.writable : null,
         outputFilename: streamSpec ? streamSpec.filename : targetFilename,
         aspectRatio: st.aspect_ratio,
@@ -7156,7 +7564,7 @@
         qualityPreset: "high",
         styleOptions: st.subtitle_style,
         titleOverlay: title.enabled && String(title.text).trim() ? { ...title, text: String(title.text).trim() } : null,
-        backgroundMusic: music.enabled && music.track_id ? music : null,
+        backgroundMusic: musicActive ? { ...music, fade_in_seconds: music.fade_in_seconds ?? 1.2, fade_out_seconds: music.fade_out_seconds ?? 1.5 } : null,
         segments: (S.textsDoc && S.textsDoc.segments) || [],
         trimStart,
         trimEnd,
@@ -7164,11 +7572,16 @@
         filenameBase: S.project ? S.project.name : "clipflow-video",
       };
     } else {
+      const musicActive = Boolean(music.enabled && music.track_id && Number(music.music_volume) > 0);
+      const tr = musicActive ? findTrackById(music.track_id) : null;
+      const musicUrl = musicActive
+        ? (tr && tr.isPreset && tr.url ? tr.url : `/api/music/${encodeURIComponent(music.track_id)}/stream`)
+        : null;
       renderOpts = {
         videoUrl: `/api/projects/${S.projectId}/source-media/${S.mediaId}/stream`,
         localFile: S.localFile,
         audioUrl: `/api/projects/${S.projectId}/source-media/${S.mediaId}/audio`,
-        musicUrl: music.enabled && music.track_id ? `/api/music/${encodeURIComponent(music.track_id)}/stream` : null,
+        musicUrl,
         aspectRatio: st.aspect_ratio,
         cropPosition: st.crop_position,
         cropOffsetPercent: st.crop_offset_percent,
@@ -7176,7 +7589,7 @@
         qualityPreset: "high",
         styleOptions: st.subtitle_style,
         titleOverlay: title.enabled && String(title.text).trim() ? { ...title, text: String(title.text).trim() } : null,
-        backgroundMusic: music.enabled && music.track_id ? music : null,
+        backgroundMusic: musicActive ? { ...music, fade_in_seconds: music.fade_in_seconds ?? 1.2, fade_out_seconds: music.fade_out_seconds ?? 1.5 } : null,
         segments: (S.textsDoc && S.textsDoc.segments) || [],
         trimStart,
         trimEnd,
@@ -7523,9 +7936,15 @@
       fullRerender = true;
     }
     if (path === "background_music.enabled" && st.background_music.enabled) {
-      Object.assign(st.background_music, { ducking_enabled: true, ducking_strength: "medium", fade_in_seconds: 1, fade_out_seconds: 2 });
-      loadTracks().then(() => S.view === "survey" && S.step === 6 && renderSurvey());
-      fullRerender = true;
+      Object.assign(st.background_music, {
+        ducking_enabled: true,
+        ducking_strength: "medium",
+        fade_in_seconds: 1.2,
+        fade_out_seconds: 1.5,
+      });
+      loadTracks().then(() => S.view === "survey" && S.step === 6 && patchStepControls());
+      syncStageMusicState({ forceSeek: true });
+      patchControls = true;
     }
     if (path === "subtitle_style.language_mode") {
       st.translate_enabled = st.subtitle_style.language_mode !== "ar_only";
@@ -8053,6 +8472,7 @@
     "stage-mute": () => {
       if (!stageVideo) return;
       stageVideo.muted = !stageVideo.muted;
+      stageMusicAudio.muted = stageVideo.muted;
       const b = document.querySelector("[data-stage-mute-btn]");
       if (b) b.textContent = stageVideo.muted ? "🔇" : "🔊";
     },
@@ -8060,6 +8480,28 @@
     "clear-ffmpeg-check": () => { clearFfmpegCheck(); renderSurvey(); },
     "choose-music": () => { const i = document.querySelector("[data-file-music]"); if (i) i.click(); },
     "play-track": (el) => togglePlayTrack(el.dataset.id),
+    "select-music-none": () => {
+      if (!S.settings) return;
+      S.settings.background_music.enabled = false;
+      S.settings.background_music.track_id = null;
+      stopStageMusic();
+      exclusiveMusicPreview.stopPreview({ notify: true });
+      saveSettings();
+      patchStepControls();
+    },
+    "select-music-track": (el) => {
+      if (!S.settings || !el.dataset.id) return;
+      S.settings.background_music.enabled = true;
+      S.settings.background_music.track_id = el.dataset.id;
+      S.settings.background_music.fade_in_seconds = 1.2;
+      S.settings.background_music.fade_out_seconds = 1.5;
+      if (!Number.isFinite(Number(S.settings.background_music.music_volume))) {
+        S.settings.background_music.music_volume = musicPercentToGain(MUSIC_DEFAULT_VOLUME_PCT);
+      }
+      saveSettings();
+      syncStageMusicState({ forceSeek: true });
+      patchStepControls();
+    },
     "mix-preview": () => generateMixPreview(),
     "pick-crop-preset": (el) => {
       if (!S.settings) return;
@@ -8216,6 +8658,17 @@
         if (hint) hint.hidden = ok;
         updateWhere();
         updateNextButtonState();
+      } else if (el.matches("[data-music-vol-slider]") && S.settings) {
+        const pct = clampMusicVolumePercent(el.value);
+        const gain = musicPercentToGain(pct);
+        S.settings.background_music.music_volume = gain;
+        const out = document.querySelector("[data-music-vol-val]");
+        if (out) out.textContent = `${pct}%`;
+        exclusiveMusicPreview.setVolumePercent(pct);
+        stageMusicAudio.volume = gain;
+        if (pct === 0) stopStageMusic();
+        else if (stageVideo && !stageVideo.paused) syncStageMusicState({ forceSeek: false });
+        saveSettings();
       } else if (el.matches("[data-pan-slider]") && S.settings) {
         const pct = Math.min(100, Math.max(0, Math.round(Number(el.value) || 0)));
         S.settings.crop_offset_percent = pct;
@@ -8459,6 +8912,7 @@
       await checkWebAuthStatus();
     }
     await loadPreferencesFromDisk();
+    loadAudioPresets().catch(() => {});
     applyTheme(S.theme, { persist: false });
     applyStaticLabels();
     // Probe browser WebCodecs capability in parallel with deterministic state restore

@@ -1,0 +1,162 @@
+[
+  {
+    "id": "piano-meditation",
+    "title": {
+      "ar": "بيانو للتأمل",
+      "it": "Piano Meditazione",
+      "en": "Piano Meditation"
+    },
+    "mood": "piano",
+    "file": "01-piano-meditation.mp3",
+    "url": "/static/audio/presets/01-piano-meditation.mp3",
+    "durationSec": 68.0,
+    "previewStartSec": 9.0,
+    "license": "CC0",
+    "composer": "Johann Sebastian Bach",
+    "work": "Goldberg Variations, BWV 988 — Aria"
+  },
+  {
+    "id": "silent-prayer",
+    "title": {
+      "ar": "صلاة هادئة",
+      "it": "Preghiera Silenziosa",
+      "en": "Silent Prayer"
+    },
+    "mood": "contemplative",
+    "file": "02-silent-prayer.mp3",
+    "url": "/static/audio/presets/02-silent-prayer.mp3",
+    "durationSec": 68.0,
+    "previewStartSec": 22.0,
+    "license": "CC0",
+    "composer": "Johann Sebastian Bach (arr. Alexander Siloti)",
+    "work": "Prelude in B minor (after BWV 855a)"
+  },
+  {
+    "id": "calm-nocturne",
+    "title": {
+      "ar": "نوتورنو هادئ",
+      "it": "Notturno Calmo",
+      "en": "Calm Nocturne"
+    },
+    "mood": "warm_piano",
+    "file": "03-calm-nocturne.mp3",
+    "url": "/static/audio/presets/03-calm-nocturne.mp3",
+    "durationSec": 70.0,
+    "previewStartSec": 9.0,
+    "license": "Public Domain",
+    "composer": "Frédéric Chopin",
+    "work": "Nocturne in E-flat major, Op. 9 No. 2"
+  },
+  {
+    "id": "slow-reflection",
+    "title": {
+      "ar": "تأمل عميق",
+      "it": "Riflessione Lenta",
+      "en": "Slow Reflection"
+    },
+    "mood": "deep_piano",
+    "file": "04-slow-reflection.mp3",
+    "url": "/static/audio/presets/04-slow-reflection.mp3",
+    "durationSec": 70.0,
+    "previewStartSec": 9.0,
+    "license": "Public domain",
+    "composer": "Ludwig van Beethoven",
+    "work": "Piano Sonata No. 14 'Moonlight', Op. 27 No. 2 — I. Adagio sostenuto"
+  },
+  {
+    "id": "inner-peace",
+    "title": {
+      "ar": "سلام داخلي",
+      "it": "Pace Interiore",
+      "en": "Inner Peace"
+    },
+    "mood": "gentle_piano",
+    "file": "05-inner-peace.mp3",
+    "url": "/static/audio/presets/05-inner-peace.mp3",
+    "durationSec": 68.0,
+    "previewStartSec": 22.0,
+    "license": "CC0",
+    "composer": "Frédéric Chopin",
+    "work": "Prelude in D-flat major, Op. 28 No. 15 ('Raindrop')"
+  },
+  {
+    "id": "spiritual-dawn",
+    "title": {
+      "ar": "فجر روحي",
+      "it": "Alba Spirituale",
+      "en": "Spiritual Dawn"
+    },
+    "mood": "hopeful_piano",
+    "file": "06-spiritual-dawn.mp3",
+    "url": "/static/audio/presets/06-spiritual-dawn.mp3",
+    "durationSec": 68.0,
+    "previewStartSec": 9.0,
+    "license": "CC0",
+    "composer": "Ludwig van Beethoven",
+    "work": "Piano Sonata No. 8 'Pathétique', Op. 13 — II. Adagio cantabile"
+  },
+  {
+    "id": "evening-contemplation",
+    "title": {
+      "ar": "سكون المساء",
+      "it": "Quiete della Sera",
+      "en": "Evening Quiet"
+    },
+    "mood": "intimate_piano",
+    "file": "07-evening-contemplation.mp3",
+    "url": "/static/audio/presets/07-evening-contemplation.mp3",
+    "durationSec": 66.0,
+    "previewStartSec": 22.0,
+    "license": "CC0",
+    "composer": "Frédéric Chopin",
+    "work": "Nocturne in C-sharp minor, Op. posth. (B. 49)"
+  },
+  {
+    "id": "gentle-strings",
+    "title": {
+      "ar": "وتريات ناعمة",
+      "it": "Archi Leggeri",
+      "en": "Gentle Strings"
+    },
+    "mood": "strings",
+    "file": "08-gentle-strings.mp3",
+    "url": "/static/audio/presets/08-gentle-strings.mp3",
+    "durationSec": 70.0,
+    "previewStartSec": 6.0,
+    "license": "Public domain",
+    "composer": "Johann Sebastian Bach",
+    "work": "Air on the G String (Orchestral Suite No. 3, BWV 1068)"
+  },
+  {
+    "id": "sacred-joy",
+    "title": {
+      "ar": "فرح روحي",
+      "it": "Gioia Spirituale",
+      "en": "Sacred Joy"
+    },
+    "mood": "sacred",
+    "file": "09-sacred-joy.mp3",
+    "url": "/static/audio/presets/09-sacred-joy.mp3",
+    "durationSec": 68.0,
+    "previewStartSec": 22.0,
+    "license": "CC0",
+    "composer": "Johann Sebastian Bach",
+    "work": "Jesu, Joy of Man's Desiring (Cantata BWV 147, No. 10)"
+  },
+  {
+    "id": "warm-intermezzo",
+    "title": {
+      "ar": "همس البيانو",
+      "it": "Sussurro di Piano",
+      "en": "Warm Piano Whisper"
+    },
+    "mood": "warm_piano",
+    "file": "10-warm-intermezzo.mp3",
+    "url": "/static/audio/presets/10-warm-intermezzo.mp3",
+    "durationSec": 68.0,
+    "previewStartSec": 15.0,
+    "license": "Public domain",
+    "composer": "Johannes Brahms",
+    "work": "Six Pieces for Piano, Op. 118 — II. Intermezzo in A major"
+  }
+]
