@@ -14,13 +14,15 @@ from urllib.parse import urlparse
 
 COOKIE_NAME = "clipflow_session"
 SESSION_TTL_SECONDS = 30 * 24 * 60 * 60  # 30 days
-DEFAULT_WHISPER_MODEL = "whisper-large-v3-turbo"
+DEFAULT_COHERE_ASR_MODEL = "cohere-transcribe-2.0"
+DEFAULT_WHISPER_MODEL = "whisper-large-v3"
 DEFAULT_LLM_CHAIN = (
     "groq:openai/gpt-oss-120b,"
     "groq:qwen/qwen3.8-27b,"
     "groq:openai/gpt-oss-20b,"
     "openrouter:openrouter/free"
 )
+COHERE_TRANSCRIPTIONS_URL = "https://api.cohere.com/v2/audio/transcriptions"
 GROQ_TRANSCRIPTIONS_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
 GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
 OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -41,6 +43,14 @@ def get_password() -> str:
 
 def get_session_secret() -> str:
     return os.environ.get("SESSION_SECRET", "").strip()
+
+
+def get_cohere_api_key() -> str:
+    return os.environ.get("COHERE_API_KEY", "").strip()
+
+
+def get_cohere_asr_model() -> str:
+    return os.environ.get("COHERE_ASR_MODEL", "").strip() or DEFAULT_COHERE_ASR_MODEL
 
 
 def get_groq_api_key() -> str:

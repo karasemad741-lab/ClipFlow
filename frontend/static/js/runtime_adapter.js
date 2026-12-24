@@ -39,8 +39,36 @@
     };
   }
 
+  const DEFAULT_ASR_CONFIG = {
+    has_cohere: false,
+    has_groq: false,
+    default_asr_provider: "cohere",
+    cohere_model: "cohere-transcribe-2.0",
+    groq_model: "whisper-large-v3",
+    loaded: false,
+  };
+
+  function mergeAsrConfig(src) {
+    if (!src || typeof src !== "object") return { ...DEFAULT_ASR_CONFIG };
+    const hasCohere = Boolean(src.has_cohere);
+    const hasGroq = Boolean(src.has_groq);
+    const rawDef = String(src.default_asr_provider || "").toLowerCase();
+    const defProv = (rawDef === "cohere" || rawDef === "groq")
+      ? rawDef
+      : (hasCohere ? "cohere" : (hasGroq ? "groq" : "cohere"));
+    return {
+      has_cohere: hasCohere,
+      has_groq: hasGroq,
+      default_asr_provider: defProv,
+      cohere_model: String(src.cohere_model || DEFAULT_ASR_CONFIG.cohere_model),
+      groq_model: String(src.groq_model || DEFAULT_ASR_CONFIG.groq_model),
+      loaded: true,
+    };
+  }
+
   let activeMode = normalizeMode(window.CLIPFLOW_MODE);
   let activeFeatures = mergeFeatures(activeMode, window.CLIPFLOW_FEATURES);
+  let activeAsrConfig = { ...DEFAULT_ASR_CONFIG };
   let detectPromise = null;
   let hasDetected = window.CLIPFLOW_MODE === MODE_WEB || window.CLIPFLOW_MODE === MODE_LOCAL;
 
@@ -69,21 +97,22 @@
     return { ...activeFeatures };
   }
 
-  function setMode(mode, features) {
+  function getAsrConfig() {
+    return { ...activeAsrConfig };
+  }
+
+  function setMode(mode, features, asrConfig) {
     activeMode = normalizeMode(mode);
     activeFeatures = mergeFeatures(activeMode, features);
+    if (asrConfig && typeof asrConfig === "object") {
+      activeAsrConfig = mergeAsrConfig(asrConfig);
+    }
     hasDetected = true;
-    return { mode: activeMode, features: { ...activeFeatures }, detected: true };
+    return { mode: activeMode, features: { ...activeFeatures }, asr: { ...activeAsrConfig }, detected: true };
   }
 
   async function detect({ force = false, fetchImpl } = {}) {
     if (!force && detectPromise) return detectPromise;
-    if (!force && window.CLIPFLOW_MODE === MODE_WEB) {
-      activeMode = MODE_WEB;
-      activeFeatures = mergeFeatures(MODE_WEB, window.CLIPFLOW_FEATURES);
-      hasDetected = true;
-      return { mode: activeMode, features: { ...activeFeatures }, detected: true };
-    }
 
     const doFetch = typeof fetchImpl === "function"
       ? fetchImpl
@@ -91,7 +120,7 @@
 
     if (!doFetch) {
       hasDetected = true;
-      return { mode: getMode(), features: getFeatures(), detected: true };
+      return { mode: getMode(), features: getFeatures(), asr: getAsrConfig(), detected: true };
     }
 
     detectPromise = (async () => {
@@ -106,12 +135,15 @@
           if (data && typeof data === "object" && (data.mode === MODE_WEB || data.mode === MODE_LOCAL)) {
             activeMode = normalizeMode(data.mode);
             activeFeatures = mergeFeatures(activeMode, data.features);
+            if ("has_cohere" in data || "has_groq" in data || "default_asr_provider" in data) {
+              activeAsrConfig = mergeAsrConfig(data);
+            }
             hasDetected = true;
-            return { mode: activeMode, features: { ...activeFeatures }, detected: true };
+            return { mode: activeMode, features: { ...activeFeatures }, asr: { ...activeAsrConfig }, detected: true };
           }
         }
       } catch {
-        // Silent fallback to local-python when /api/runtime-info is absent or unreachable
+        // Silent fallback when /api/runtime-info is absent or unreachable
       }
       if (window.CLIPFLOW_MODE === MODE_WEB) {
         activeMode = MODE_WEB;
@@ -121,7 +153,7 @@
         activeFeatures = mergeFeatures(MODE_LOCAL);
       }
       hasDetected = true;
-      return { mode: activeMode, features: { ...activeFeatures }, detected: true };
+      return { mode: activeMode, features: { ...activeFeatures }, asr: { ...activeAsrConfig }, detected: true };
     })();
 
     try {
@@ -134,6 +166,7 @@
   function resetForTest() {
     activeMode = normalizeMode(window.CLIPFLOW_MODE);
     activeFeatures = mergeFeatures(activeMode, window.CLIPFLOW_FEATURES);
+    activeAsrConfig = { ...DEFAULT_ASR_CONFIG };
     detectPromise = null;
     hasDetected = false;
   }
@@ -147,6 +180,7 @@
     isDetected: () => hasDetected,
     supportsDirectoryPicker,
     getFeatures,
+    getAsrConfig,
     detect,
     setMode,
     resetForTest,

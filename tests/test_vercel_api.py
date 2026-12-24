@@ -127,7 +127,12 @@ class VercelAuthAndRuntimeTests(unittest.TestCase):
         self.now = 1_750_000_000
 
     def test_runtime_info_public_and_secret_free(self) -> None:
-        status, headers, payload = _invoke_base_handler(runtime_info_endpoint.handler, "GET")
+        with mock.patch.dict(
+            os.environ,
+            {"COHERE_API_KEY": "cohere-secret-do-not-leak", "GROQ_API_KEY": "gsk_secret_do_not_leak"},
+            clear=True,
+        ):
+            status, headers, payload = _invoke_base_handler(runtime_info_endpoint.handler, "GET")
         self.assertEqual(status, 200)
         self.assertEqual(payload["mode"], "web-vercel")
         self.assertEqual(
@@ -139,7 +144,23 @@ class VercelAuthAndRuntimeTests(unittest.TestCase):
                 "login_auth": True,
             },
         )
+        self.assertTrue(payload["has_cohere"])
+        self.assertTrue(payload["has_groq"])
+        self.assertEqual(payload["default_asr_provider"], "cohere")
+        self.assertEqual(payload["cohere_model"], "cohere-transcribe-2.0")
+        self.assertEqual(payload["groq_model"], "whisper-large-v3")
+        raw_dump = json.dumps(payload)
+        self.assertNotIn("cohere-secret-do-not-leak", raw_dump)
+        self.assertNotIn("gsk_secret_do_not_leak", raw_dump)
         self.assertEqual(headers.get("Cache-Control"), "no-store")
+
+        # When only GROQ_API_KEY is configured, default_asr_provider reports "groq"
+        with mock.patch.dict(os.environ, {"GROQ_API_KEY": "gsk_only"}, clear=True):
+            st2, _, p2 = _invoke_base_handler(runtime_info_endpoint.handler, "GET")
+        self.assertEqual(st2, 200)
+        self.assertFalse(p2["has_cohere"])
+        self.assertTrue(p2["has_groq"])
+        self.assertEqual(p2["default_asr_provider"], "groq")
 
     def test_username_password_login_30_day_cookie_and_logout(self) -> None:
         with mock.patch.dict(os.environ, self.env, clear=True):
@@ -409,7 +430,7 @@ class VercelTranscribeChunkTests(unittest.TestCase):
 
         body, ctype = _build_multipart_body(
             "test-boundary-123",
-            {"language": "ar"},
+            {"language": "ar", "provider": "groq"},
             {"file": ("chunk-000.m4a", "audio/mp4", b"\x00\x00\x00\x18ftypM4A ")},
         )
         with mock.patch.dict(os.environ, self.env, clear=True):
@@ -423,12 +444,16 @@ class VercelTranscribeChunkTests(unittest.TestCase):
         self.assertEqual(st, 200)
         self.assertEqual(captured["url"], vercel_auth.GROQ_TRANSCRIPTIONS_URL)
         self.assertEqual(captured["auth"], "Bearer gsk_test_fake_key")
-        self.assertIn(b"whisper-large-v3-turbo", captured["body"])
+        self.assertIn(b"whisper-large-v3", captured["body"])
+        self.assertNotIn(b"whisper-large-v3-turbo", captured["body"])
         self.assertIn(b"timestamp_granularities[]", captured["body"])
         self.assertIn(b"verbose_json", captured["body"])
+        self.assertEqual(payload["provider"], "groq")
+        self.assertEqual(payload["model"], "whisper-large-v3")
         self.assertEqual(payload["language"], "ar")
         self.assertEqual(len(payload["segments"]), 1)
         self.assertEqual(payload["segments"][0]["text"], "أهلاً بكم النهاردة")
+        self.assertEqual(len(payload["segments"][0]["words"]), 3)
         self.assertEqual(len(payload["words"]), 3)
         self.assertEqual(payload["words"][2]["word"], "النهاردة")
 
@@ -438,7 +463,7 @@ class VercelTranscribeChunkTests(unittest.TestCase):
 
         body, ctype = _build_multipart_body(
             "b429",
-            {"language": "ar"},
+            {"language": "ar", "provider": "groq"},
             {"file": ("chunk-000.m4a", "audio/mp4", b"FAKEAUDIO")},
         )
         with mock.patch.dict(os.environ, self.env, clear=True):
@@ -451,6 +476,207 @@ class VercelTranscribeChunkTests(unittest.TestCase):
         self.assertEqual(st, 429)
         self.assertEqual(dict(extra).get("Retry-After"), "12")
         self.assertEqual(payload["retry_after_seconds"], 12)
+        self.assertEqual(payload["retry_after"], 12)
+        self.assertEqual(payload["provider"], "groq")
+
+    def test_cohere_v2_multipart_and_word_to_segment_reconstruction(self) -> None:
+        captured: dict[str, Any] = {}
+        env_both = {**self.env, "COHERE_API_KEY": "cohere_test_key_xyz"}
+
+        def fake_cohere_sender(req: Any, timeout: float = 0) -> _FakeHTTPResponse:
+            captured["url"] = req.full_url
+            captured["auth"] = req.get_header("Authorization")
+            captured["body"] = req.data
+            # Real Cohere Transcribe 2.0 v2 response: segments=[] and all timings in words[]
+            cohere_json = {
+                "duration": 6.2,
+                "language": "ar",
+                "text": "أهلاً بكم النهاردة. إزيكم عاملين إيه؟ بخير الحمد لله",
+                "segments": [],
+                "words": [
+                    {"word": "أهلاً", "start": 0.10, "end": 0.45},
+                    {"word": "بكم", "start": 0.48, "end": 0.80},
+                    {"word": "النهاردة.", "start": 0.85, "end": 1.40},
+                    {"word": "إزيكم", "start": 1.60, "end": 2.05},
+                    {"word": "عاملين", "start": 2.10, "end": 2.55},
+                    {"word": "إيه؟", "start": 2.60, "end": 3.00},
+                    {"word": "بخير", "start": 3.85, "end": 4.30},
+                    {"word": "الحمد", "start": 4.35, "end": 4.90},
+                    {"word": "لله", "start": 4.95, "end": 5.50},
+                ],
+            }
+            return _FakeHTTPResponse(
+                json.dumps(cohere_json).encode("utf-8"),
+                headers={"X-RateLimit-Remaining": "18", "X-RateLimit-Limit": "20"},
+            )
+
+        # Omit provider -> MUST default to Cohere when COHERE_API_KEY is present
+        body, ctype = _build_multipart_body(
+            "cohere-b1",
+            {"language": "ar"},
+            {"file": ("chunk-000.wav", "audio/wav", b"RIFF\x24\x00\x00\x00WAVEfmt ")},
+        )
+        with mock.patch.dict(os.environ, env_both, clear=True):
+            st, payload, _ = transcribe_endpoint.handle_transcribe_chunk(
+                {**self.same_origin_headers, "Content-Type": ctype},
+                body,
+                request_sender=fake_cohere_sender,
+                now=self.now,
+            )
+
+        self.assertEqual(st, 200)
+        self.assertEqual(captured["url"], vercel_auth.COHERE_TRANSCRIPTIONS_URL)
+        self.assertEqual(captured["auth"], "Bearer cohere_test_key_xyz")
+        self.assertIn(b'name="model"\r\n\r\ncohere-transcribe-2.0', captured["body"])
+        self.assertIn(b'name="language"\r\n\r\nar', captured["body"])
+        self.assertIn(b'name="response_format"\r\n\r\nverbose_json', captured["body"])
+        self.assertIn(b'name="timestamp_granularities[]"\r\n\r\nword', captured["body"])
+        self.assertNotIn(b'name="timestamp_granularities[]"\r\n\r\nsegment', captured["body"])
+        self.assertIn(b'name="transcript_mode"\r\n\r\nverbatim', captured["body"])
+        self.assertIn(b'name="temperature"\r\n\r\n0', captured["body"])
+        self.assertIn(b"Content-Type: audio/wav", captured["body"])
+
+        self.assertEqual(payload["provider"], "cohere")
+        self.assertEqual(payload["model"], "cohere-transcribe-2.0")
+        self.assertEqual(payload["rate_limit"].get("x-ratelimit-remaining"), 18)
+        self.assertEqual(payload["rate_limit"].get("x-ratelimit-limit"), 20)
+        self.assertEqual(len(payload["segments"]), 3)
+        self.assertEqual(payload["segments"][0]["text"], "أهلاً بكم النهاردة.")
+        self.assertEqual(len(payload["segments"][0]["words"]), 3)
+        self.assertEqual(payload["segments"][0]["words"][0]["start"], 0.10)
+        self.assertEqual(payload["segments"][1]["text"], "إزيكم عاملين إيه؟")
+        self.assertEqual(payload["segments"][2]["text"], "بخير الحمد لله")
+        self.assertEqual(len(payload["words"]), 9)
+
+        # Deterministic pause >= 0.55s and max words split check
+        pause_words = [
+            {"word": "واحد", "start": 0.0, "end": 0.3},
+            {"word": "اتنين", "start": 0.35, "end": 0.7},
+            {"word": "تلاتة", "start": 1.35, "end": 1.7},  # 0.65s pause -> new segment!
+            {"word": "أربعة", "start": 1.75, "end": 2.1},
+        ]
+        rebuilt = transcribe_endpoint.build_segments_from_words(pause_words)
+        self.assertEqual(len(rebuilt), 2)
+        self.assertEqual(rebuilt[0]["text"], "واحد اتنين")
+        self.assertEqual(rebuilt[1]["text"], "تلاتة أربعة")
+        self.assertEqual(len(rebuilt[1]["words"]), 2)
+
+    def test_strict_anti_groq_lock_never_falls_back_on_cohere_errors(self) -> None:
+        """STRICT ANTI-GROQ RULE: When provider='cohere', Groq MUST NEVER be invoked on any error."""
+        env_both = {**self.env, "COHERE_API_KEY": "cohere_test_key_xyz"}
+        body, ctype = _build_multipart_body(
+            "anti-groq",
+            {"language": "ar", "provider": "cohere"},
+            {"file": ("chunk-000.wav", "audio/wav", b"RIFFDATA")},
+        )
+
+        # 1) Missing COHERE_API_KEY with GROQ_API_KEY present -> explicit 503 cohere_not_configured, 0 network calls
+        calls_missing: list[str] = []
+
+        def spy_sender(req: Any, timeout: float = 0) -> Any:
+            calls_missing.append(req.full_url)
+            raise AssertionError("Must not call any remote API when COHERE_API_KEY is missing!")
+
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            st, payload, _ = transcribe_endpoint.handle_transcribe_chunk(
+                {**self.same_origin_headers, "Content-Type": ctype},
+                body,
+                request_sender=spy_sender,
+                now=self.now,
+            )
+        self.assertEqual(st, 503)
+        self.assertEqual(payload.get("code"), "cohere_not_configured")
+        self.assertEqual(payload.get("provider"), "cohere")
+        self.assertEqual(len(calls_missing), 0)
+
+        # 2) Cohere HTTP 429, 500, 503, and TimeoutError -> Groq call_count MUST be 0 every time!
+        failures: list[tuple[Exception, int]] = [
+            (_make_http_error(vercel_auth.COHERE_TRANSCRIPTIONS_URL, 429, {"message": "20 requests per minute limit"}, {"Retry-After": "18"}), 429),
+            (_make_http_error(vercel_auth.COHERE_TRANSCRIPTIONS_URL, 429, {"message": "You have exceeded your monthly trial quota of 1,000 calls"}), 429),
+            (_make_http_error(vercel_auth.COHERE_TRANSCRIPTIONS_URL, 500, {"message": "internal error"}), 502),
+            (TimeoutError("cohere timed out"), 504),
+        ]
+        for exc_to_raise, expected_status in failures:
+            called_urls: list[str] = []
+
+            def failing_sender(req: Any, timeout: float = 0, _exc: Exception = exc_to_raise) -> Any:
+                called_urls.append(req.full_url)
+                raise _exc
+
+            with mock.patch.dict(os.environ, env_both, clear=True):
+                st, payload, _ = transcribe_endpoint.handle_transcribe_chunk(
+                    {**self.same_origin_headers, "Content-Type": ctype},
+                    body,
+                    request_sender=failing_sender,
+                    now=self.now,
+                )
+            self.assertEqual(st, expected_status)
+            self.assertEqual(payload.get("provider"), "cohere")
+            self.assertEqual(len(called_urls), 1)
+            self.assertEqual(called_urls[0], vercel_auth.COHERE_TRANSCRIPTIONS_URL)
+            groq_calls = [u for u in called_urls if "groq.com" in u]
+            self.assertEqual(len(groq_calls), 0, "Groq MUST NEVER be called when provider='cohere' fails!")
+
+    def test_cohere_429_distinguishes_monthly_quota_exhausted_from_rpm(self) -> None:
+        env_both = {**self.env, "COHERE_API_KEY": "cohere_test_key_xyz"}
+        body, ctype = _build_multipart_body(
+            "cohere-429",
+            {"language": "ar", "provider": "cohere"},
+            {"file": ("chunk-000.wav", "audio/wav", b"RIFFDATA")},
+        )
+
+        def rpm_429(req: Any, timeout: float = 0) -> Any:
+            raise _make_http_error(
+                req.full_url,
+                429,
+                {"message": "You have exceeded the rate limit of 20 requests per minute."},
+                {"Retry-After": "14"},
+            )
+
+        with mock.patch.dict(os.environ, env_both, clear=True):
+            st1, p1, extra1 = transcribe_endpoint.handle_transcribe_chunk(
+                {**self.same_origin_headers, "Content-Type": ctype},
+                body,
+                request_sender=rpm_429,
+                now=self.now,
+            )
+        self.assertEqual(st1, 429)
+        self.assertFalse(p1["quota_exhausted"])
+        self.assertEqual(p1["retry_after"], 14)
+        self.assertEqual(p1["retry_after_seconds"], 14)
+        self.assertEqual(dict(extra1).get("Retry-After"), "14")
+
+        def monthly_429(req: Any, timeout: float = 0) -> Any:
+            raise _make_http_error(
+                req.full_url,
+                429,
+                {"message": "Trial key monthly quota of 1,000 requests exceeded."},
+            )
+
+        with mock.patch.dict(os.environ, env_both, clear=True):
+            st2, p2, _ = transcribe_endpoint.handle_transcribe_chunk(
+                {**self.same_origin_headers, "Content-Type": ctype},
+                body,
+                request_sender=monthly_429,
+                now=self.now,
+            )
+        self.assertEqual(st2, 429)
+        self.assertTrue(p2["quota_exhausted"])
+        self.assertEqual(p2["provider"], "cohere")
+
+        # Unknown provider rejected cleanly with 400
+        bad_body, bad_ctype = _build_multipart_body(
+            "bad-prov",
+            {"language": "ar", "provider": "openai"},
+            {"file": ("chunk.wav", "audio/wav", b"RIFFDATA")},
+        )
+        with mock.patch.dict(os.environ, env_both, clear=True):
+            st3, _, _ = transcribe_endpoint.handle_transcribe_chunk(
+                {**self.same_origin_headers, "Content-Type": bad_ctype},
+                bad_body,
+                now=self.now,
+            )
+        self.assertEqual(st3, 400)
 
 
 class VercelTranslateBatchTests(unittest.TestCase):

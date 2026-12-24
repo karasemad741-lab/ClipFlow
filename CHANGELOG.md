@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-24 (`web-vercel` — Cohere Transcribe 2.0 `cohere-transcribe-2.0`, WAV 16 kHz Mono Non Compresso, Blocco Anti-Groq, Pacing 20 req/min, Riallineamento Parola & Contatore Quota Mensile)
+
+- **1. Backend Serverless Vercel (`api/_auth.py`, `api/transcribe_chunk.py`, `api/runtime_info.py`, `vercel.json`):**
+  - Integrato **Cohere Transcribe 2.0 (`cohere-transcribe-2.0`)** come motore ASR primario tramite `COHERE_API_KEY` (`POST https://api.cohere.com/v2/audio/transcriptions` con `model=cohere-transcribe-2.0`, `language` obbligatorio, `response_format=verbose_json`, `timestamp_granularities[]=word`, `transcript_mode=verbatim`, `temperature=0`, `audio/wav`).
+  - **Blocco ferreo anti-Groq:** quando `provider == "cohere"`, `api/transcribe_chunk.py` non chiama **mai** Groq in fallback su alcun errore (`429`, `5xx`, timeout, risposta invalida o chiave mancante `503 cohere_not_configured`). Groq (`whisper-large-v3`) gira solo su richiesta esplicita `provider == "groq"`.
+  - Aggiunta ricostruzione deterministica `build_segments_from_words` per trasformare i `words` di Cohere (`segments: []`) in segmenti naturali (pause `>= 0.55s`, punteggiatura `. ؟ ! ، ? ؛`, max 11 parole / `5.5s`) mantenendo `words: [{word, start, end}]` dentro ogni segmento.
+  - Propagazione completa di `provider`, `model`, `rate_limit` su `200`, e `retry_after` / `retry_after_seconds` + flag `quota_exhausted` (`true` su esaurimento quota mensile 1.000 req/mese vs `false` su limite temporaneo 20 req/min) su `429`.
+  - Esposti `has_cohere`, `has_groq`, `default_asr_provider`, `cohere_model` e `groq_model` (zero segreti) su `GET /api/runtime-info` e alias `/api/config` in `vercel.json`.
+- **2. Estrazione WAV 16 kHz Mono Non Compresso, Pacing 20 req/min & Riallineamento Parola (`browser_audio_extractor.js`, `wasm_media_fallback.js`, `canvas_compositor.js`, `runtime_adapter.js`, `studio_flow.js`):**
+  - Quando Cohere è attivo, `extractAudioChunks` (`outputFormat: "wav"`, `preferUncompressedWav: true`) produce direttamente chunk **WAV 16 kHz Mono 16-bit PCM non compressi** (`<= 3.5 MB`, ~1.80 min netti/chunk, overlap `1.5 s`, zero compressione lossy; supportato anche in Livello 3 `ffmpeg.wasm` con `pcm_s16le`), mantenendo intatto l'audio originale del video in Revisione Testi e Export MP4 (`playbackBlob: null`).
+  - Aggiunti `createCohereQuotaTracker` (contatore mensile persistente `clipflow_cohere_quota_YYYY-MM` con stima minuti `remaining * 1.80` + finestra scorrevole 60s con pacing automatico prima di 20 req/min) e `realignSegmentWords` (allineamento deterministico LCS che preserva i timestamp reali sulle parole invariate quando l'utente corregge una frase).
+  - Aggiornato `canvas_compositor.js` (`buildCanvasCues` + `renderOverlayFrame`) per usare i timestamp reali parola-per-parola (`arWordTimings`) sul Word Box Pill / karaoke con fallback proporzionale pulito.
+- **3. UI Elegante: Badge Motore Attivo & Contatore Quota Mensile (`frontend/templates/index.html`, `frontend/static/css/style.css`, `frontend/static/js/studio_flow.js`):**
+  - Aggiunto `#flow-asr-widget` in topbar accanto a `#flow-bg-pill` (Light + Dark Mode, trilingue `AR | IT | EN` RTL/LTR): badge distinto **`Cohere 2.0 • WAV HQ`** (teal) vs **`Groq Backup`** (ambra), barra sottile + richieste rimanenti (`rem / 1.000`) + minuti video stimati (`~30h`), indicatore live `X/20 req/min`, popover con modifica manuale del contatore mensile e selettore esplicito del motore (default Cohere 2.0; bottone manuale **"Passa a Groq (backup)"** mostrato solo su `quota_exhausted === true`).
+- **4. Test & Verifiche (`tests/test_vercel_api.py`, `tests/test_web_audio_chunking.js`, `tests/test_frontend_sync.js`):**
+  - AUTO: branch `web-vercel`, `node --check` su tutti i 9 JS, DOM 1:1 (`HTML_IDS=46 Duplicate=[] Missing=[]`), `node .\tests\test_frontend_sync.js`, `node .\tests\test_web_audio_chunking.js`, `compileall`, dry-run `scripts\build_vercel_public.py` (`13 static files, 12 font files`) e **158 test unittest Python** (`Ran 158 tests in 61.618s OK`) — tutti PASS.
+
 ## 2026-12-23 (`web-vercel` — Fix Critico `EncodedAudioChunk` / `releaseUsedSamples`, Fallback Lettura Diretta `File`, Diagnostica `L1|L2|L3` & Blob Worker `ffmpeg.wasm`)
 
 - **1. Causa radice risolta (`mp4box.releaseUsedSamples` in-place mutation):**

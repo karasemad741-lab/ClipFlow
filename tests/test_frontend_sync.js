@@ -813,7 +813,7 @@ async function testRuntimeAdapter() {
   assert.equal(probe404.mode, "local-python");
   assert.equal(rt.isWeb(), false);
 
-  // Switch to web-vercel via /api/runtime-info with feature flags
+  // Switch to web-vercel via /api/runtime-info with feature flags & Cohere ASR config
   const probeWeb = await rt.detect({
     force: true,
     fetchImpl: async () => ({
@@ -822,6 +822,11 @@ async function testRuntimeAdapter() {
       json: async () => ({
         mode: "web-vercel",
         features: { youtube: false, server_render: false, open_folder: false, login_auth: true },
+        has_cohere: true,
+        has_groq: true,
+        default_asr_provider: "cohere",
+        cohere_model: "cohere-transcribe-2.0",
+        groq_model: "whisper-large-v3",
       }),
     }),
   });
@@ -833,6 +838,9 @@ async function testRuntimeAdapter() {
     open_folder: false,
     login_auth: true,
   });
+  assert.equal(rt.getAsrConfig().has_cohere, true);
+  assert.equal(rt.getAsrConfig().default_asr_provider, "cohere");
+  assert.equal(rt.getAsrConfig().cohere_model, "cohere-transcribe-2.0");
 
   // Switch via window.CLIPFLOW_MODE = "web-vercel" + showDirectoryPicker support
   const sbGlobal = { window: { CLIPFLOW_MODE: "web-vercel", showDirectoryPicker: async () => ({}) } };
@@ -1276,6 +1284,46 @@ function testWebVercelStudioFlowGuards() {
   assert.match(htmlSource, /id="flow-lang-en"/u, "Topbar must include EN language button.");
   assert.match(htmlSource, /id="flow-theme-btn"/u, "Topbar must include Dark/Light theme toggle button.");
   assert.match(htmlSource, /document\.documentElement\.dataset\.theme/u, "HTML <head> must set initial theme before paint to prevent white flash.");
+
+  // Cohere Transcribe 2.0 UI Widget, Uncompressed WAV & Strict Anti-Groq Guards
+  assert.match(htmlSource, /id="flow-asr-widget"/u, "Topbar must contain #flow-asr-widget next to #flow-bg-pill.");
+  assert.match(htmlSource, /id="flow-asr-toggle"/u, "Topbar must contain #flow-asr-toggle trigger.");
+  assert.match(htmlSource, /id="flow-asr-popover"/u, "Topbar must contain #flow-asr-popover panel.");
+  assert.match(jsSource, /preferUncompressedWav:\s*useUncompressedWav/u, "studio_flow.js must request uncompressed 16 kHz WAV when Cohere is active.");
+  assert.match(jsSource, /createCohereQuotaTracker/u, "studio_flow.js must wire Cohere monthly quota tracker & 20 req/min pacer.");
+  assert.match(jsSource, /realignSegmentWords/u, "studio_flow.js must realign per-word timestamps on sentence edit.");
+  assert.match(jsSource, /switch-asr-groq-retry/u, "UI must offer explicit manual Groq backup button only when Cohere monthly quota is exhausted.");
+  assert.match(jsSource, /fd\.append\("provider",\s*lockedProvider\)/u, "Web transcription must send explicit locked provider field to /api/transcribe-chunk.");
+
+  // Canvas compositor real word-level timestamp karaoke precision
+  const { buildCanvasCues, renderOverlayFrame } = loadCanvasCompositor();
+  const timedCues = buildCanvasCues(
+    [{
+      id: "seg-word-timing",
+      start: 0.0,
+      end: 5.0,
+      ar: "كلمة طويلة جداً",
+      it: "Parola lunga davvero",
+      words: [
+        { word: "كلمة", start: 0.0, end: 0.4 },
+        { word: "طويلة", start: 0.5, end: 4.5 },
+        { word: "جداً", start: 4.6, end: 5.0 },
+      ],
+    }],
+    { max_words_per_cue: 3, strip_punctuation: false },
+  );
+  assert.equal(timedCues.length, 1);
+  assert.equal(timedCues[0].arWordTimings.length, 3, "buildCanvasCues must attach aligned arWordTimings.");
+  const wtCtx = createMockCanvasContext();
+  // At t=4.2s, proportional split would highlight word #2 ("جداً"), but real word timing MUST keep word #1 ("طويلة") active!
+  renderOverlayFrame(wtCtx.ctx, 4.2, {
+    width: 1080,
+    height: 1920,
+    cues: timedCues,
+    style: { language_mode: "ar_only", box_mode: "per_word", box_color: "#B061FF", arabic_font_size: 80, bold: true },
+  });
+  const boxFills = wtCtx.calls.filter((c) => c[0] === "fill" && String(c[1]).startsWith("rgba(176,97,255"));
+  assert.equal(boxFills.length, 1, "Word Box Pill must render active word pill using real Cohere timestamps.");
 }
 
 async function main() {

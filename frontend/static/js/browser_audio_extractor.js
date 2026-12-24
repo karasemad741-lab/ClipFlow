@@ -699,6 +699,7 @@
           chunks: completedChunks,
           playbackBlob: null,
           whisperOnly: true,
+          outputFormat: "aac",
           durationSeconds: Number((totalInputSamples / sampleRate).toFixed(3)),
           sampleRate,
         };
@@ -819,6 +820,7 @@
           chunks: completedChunks,
           playbackBlob: null,
           whisperOnly: true,
+          outputFormat: "wav",
           durationSeconds: Number((totalInputSamples / sr).toFixed(3)),
           sampleRate: sr,
         };
@@ -831,6 +833,7 @@
   }
 
   async function openBestWhisperChunker({
+    outputFormat = "aac",
     targetSampleRate,
     targetBitrate,
     maxChunkBytes,
@@ -838,6 +841,22 @@
     overlapSeconds,
     signal,
   }) {
+    // Cohere Transcribe 2.0 path: ALWAYS produce uncompressed 16 kHz Mono 16-bit PCM WAV (<= 3.5 MB, ~1.80 min/chunk)
+    // without touching lossy AudioEncoder compression.
+    if (String(outputFormat || "").toLowerCase() === "wav") {
+      const wavSr = Math.max(8000, Number(targetSampleRate) || DEFAULT_TARGET_SAMPLE_RATE);
+      return {
+        sampleRate: wavSr,
+        outputFormat: "wav",
+        chunker: createStreamingWavChunker({
+          sampleRate: wavSr,
+          maxChunkBytes,
+          maxChunkSeconds,
+          overlapSeconds,
+          signal,
+        }),
+      };
+    }
     const canMuxAac = Boolean(
       typeof window.AudioEncoder === "function"
       && typeof window.AudioData === "function"
@@ -849,6 +868,7 @@
     if (encCfg) {
       return {
         sampleRate: encCfg.sampleRate,
+        outputFormat: "aac",
         chunker: createStreamingAudioChunker({
           encoderConfig: encCfg,
           maxChunkBytes,
@@ -860,6 +880,7 @@
     }
     return {
       sampleRate: DEFAULT_TARGET_SAMPLE_RATE,
+      outputFormat: "wav",
       chunker: createStreamingWavChunker({
         sampleRate: DEFAULT_TARGET_SAMPLE_RATE,
         maxChunkBytes,
@@ -894,6 +915,8 @@
       overlapSeconds = DEFAULT_OVERLAP_SECONDS,
       targetSampleRate = DEFAULT_TARGET_SAMPLE_RATE,
       targetBitrate = DEFAULT_TARGET_BITRATE,
+      outputFormat: rawOutputFormat = null,
+      preferUncompressedWav = false,
       onProgress = null,
       abortSignal = null,
       demuxChunkSize = DEMUX_CHUNK_BYTES,
@@ -902,6 +925,7 @@
       allowWasmFallback = true,
       wasmOptions = null,
     } = options || {};
+    const outputFormat = (preferUncompressedWav || String(rawOutputFormat || "").toLowerCase() === "wav") ? "wav" : "aac";
 
     checkAborted(abortSignal);
     if (!fileOrBlob || Number(fileOrBlob.size || 0) <= 0) {
@@ -925,6 +949,7 @@
           maxChunkBytes,
           maxChunkSeconds,
           overlapSeconds,
+          outputFormat,
           onProgress,
           abortSignal,
           lang,
@@ -951,6 +976,7 @@
             maxChunkBytes,
             maxChunkSeconds,
             overlapSeconds,
+            outputFormat,
             onProgress,
             abortSignal,
             lang,
@@ -1029,6 +1055,7 @@
     // ---------- LEVEL 1: Native WebCodecs AudioDecoder (Premiere Pro MP4/MOV/M4V) ----------
     if (probe && probe.supported && probe.config) {
       const { sampleRate: outRate, chunker } = await openBestWhisperChunker({
+        outputFormat,
         targetSampleRate,
         targetBitrate,
         maxChunkBytes,
@@ -1202,6 +1229,7 @@
         console.info("[ClipFlowAudioExtractor] Falling back to Level 2 streaming ADTS -> decodeAudioData()");
       }
       const { sampleRate: outRate, chunker } = await openBestWhisperChunker({
+        outputFormat,
         targetSampleRate,
         targetBitrate,
         maxChunkBytes,
@@ -1277,6 +1305,7 @@
           maxChunkBytes,
           maxChunkSeconds,
           overlapSeconds,
+          outputFormat,
           durationSeconds: savedDuration,
           onProgress,
           abortSignal,
@@ -1410,13 +1439,24 @@
         const rawEnd = item?.endOffset ?? item?.end_seconds ?? null;
         const chunkDuration = Number(item?.duration ?? src?.duration ?? 0) || 0;
         const endOffset = rawEnd != null ? Number(rawEnd) : (startOffset + chunkDuration);
+        const segList = Array.isArray(src.segments) ? src.segments : [];
+        let wordList = Array.isArray(src.words) ? src.words : [];
+        if (!wordList.length && segList.length) {
+          const collected = [];
+          for (const seg of segList) {
+            if (seg && Array.isArray(seg.words)) {
+              for (const w of seg.words) collected.push(w);
+            }
+          }
+          wordList = collected;
+        }
         return {
           chunkIndex: item?.index ?? idx,
           startOffset: Math.max(0, startOffset),
           endOffset: Math.max(startOffset, endOffset),
           language: item?.language || src?.language || null,
-          segments: Array.isArray(src.segments) ? src.segments : [],
-          words: Array.isArray(src.words) ? src.words : [],
+          segments: segList,
+          words: wordList,
         };
       })
       .sort((a, b) => (a.startOffset - b.startOffset) || (a.chunkIndex - b.chunkIndex));
@@ -1573,7 +1613,34 @@
         start,
         end,
         text: s.text,
+        words: [],
       });
+    }
+
+    // Attach globally deduplicated word timestamps to their owning segment (1-to-1, strict order)
+    if (segments.length && words.length) {
+      let segCursor = 0;
+      for (const w of words) {
+        const mid = (w.start + w.end) / 2;
+        while (segCursor + 1 < segments.length && mid > segments[segCursor].end + 0.04) {
+          segCursor += 1;
+        }
+        let targetIdx = segCursor;
+        if (segCursor + 1 < segments.length) {
+          const curSeg = segments[segCursor];
+          const nextSeg = segments[segCursor + 1];
+          const dCur = mid < curSeg.start ? (curSeg.start - mid) : (mid > curSeg.end ? (mid - curSeg.end) : 0);
+          const dNext = mid < nextSeg.start ? (nextSeg.start - mid) : (mid > nextSeg.end ? (mid - nextSeg.end) : 0);
+          if (dNext < dCur) {
+            targetIdx = segCursor + 1;
+            segCursor = targetIdx;
+          }
+        }
+        const owner = segments[targetIdx];
+        if (mid >= owner.start - 0.35 && mid <= owner.end + 0.35) {
+          owner.words.push({ word: w.word, start: w.start, end: w.end });
+        }
+      }
     }
 
     const text = segments.map((s) => s.text).join(" ");
@@ -1583,6 +1650,316 @@
       text,
       language: detectedLanguage,
       duration: roundTs(maxDuration),
+    };
+  }
+
+  /* ---------- 8. Deterministic Word-Timestamp Realignment After Sentence Edit ---------- */
+  function distributeWordsAcrossWindow(tokens, winStart, winEnd) {
+    const list = Array.isArray(tokens) ? tokens : [];
+    if (!list.length) return [];
+    const t0 = Math.max(0, Number(winStart) || 0);
+    const t1 = Math.max(t0 + Math.max(0.02, list.length * 0.02), Number(winEnd) || (t0 + 0.2));
+    const span = t1 - t0;
+    const weights = list.map((tok) => Math.max(1, String(tok || "").replace(/\s+/gu, "").length));
+    const totalWeight = weights.reduce((acc, w) => acc + w, 0) || list.length;
+    const out = [];
+    let acc = 0;
+    for (let i = 0; i < list.length; i += 1) {
+      const s = roundTs(t0 + (span * acc) / totalWeight);
+      acc += weights[i];
+      const e = roundTs(Math.max(s + 0.01, t0 + (span * acc) / totalWeight));
+      out.push({ word: list[i], start: s, end: e });
+    }
+    return out;
+  }
+
+  /**
+   * Realigns per-word timestamps deterministically when the user edits a segment's sentence:
+   *  - Computes LCS alignment between old words and new tokens.
+   *  - Preserves exact Cohere word timestamps on all unchanged/matched words.
+   *  - Proportionally interpolates modified/inserted words within the exact gap between neighboring anchors.
+   */
+  function realignSegmentWords(oldWords, newText, segStart = 0, segEnd = 0) {
+    const newTokens = tokenizeWords(newText);
+    if (!newTokens.length) return [];
+
+    const s0 = Math.max(0, Number(segStart) || 0);
+    const cleanOld = (Array.isArray(oldWords) ? oldWords : [])
+      .filter((w) => w && typeof w === "object" && String(w.word ?? w.text ?? "").trim())
+      .map((w) => {
+        const ws = Math.max(0, Number(w.start) || 0);
+        const we = Math.max(ws + 0.01, Number(w.end) || ws + 0.05);
+        return { word: String(w.word ?? w.text).trim(), start: roundTs(ws), end: roundTs(we) };
+      })
+      .sort((a, b) => (a.start - b.start) || (a.end - b.end));
+
+    const inferredEnd = cleanOld.length ? cleanOld[cleanOld.length - 1].end : s0 + 0.5;
+    const s1 = Math.max(s0 + 0.05, Number(segEnd) || inferredEnd);
+
+    if (!cleanOld.length) {
+      return distributeWordsAcrossWindow(newTokens, s0, s1);
+    }
+
+    const n = cleanOld.length;
+    const m = newTokens.length;
+    const oldNorms = cleanOld.map((w) => normalizeForMatch(w.word));
+    const newNorms = newTokens.map((w) => normalizeForMatch(w));
+
+    const isMatch = (i, j) => {
+      if (!oldNorms[i] || !newNorms[j]) return false;
+      if (oldNorms[i] === newNorms[j]) return true;
+      return tokenSimilarity(oldNorms[i], newNorms[j]) >= 0.8;
+    };
+
+    // Standard LCS DP table
+    const dp = Array.from({ length: n + 1 }, () => new Int32Array(m + 1));
+    for (let i = n - 1; i >= 0; i -= 1) {
+      for (let j = m - 1; j >= 0; j -= 1) {
+        if (isMatch(i, j)) {
+          dp[i][j] = 1 + dp[i + 1][j + 1];
+        } else {
+          dp[i][j] = dp[i + 1][j] >= dp[i][j + 1] ? dp[i + 1][j] : dp[i][j + 1];
+        }
+      }
+    }
+
+    // Backtrack anchored (oldIdx, newIdx) pairs
+    const anchors = [];
+    let i = 0;
+    let j = 0;
+    while (i < n && j < m) {
+      if (isMatch(i, j) && dp[i][j] === 1 + dp[i + 1][j + 1]) {
+        anchors.push({ oldIdx: i, newIdx: j });
+        i += 1;
+        j += 1;
+      } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+        i += 1;
+      } else {
+        j += 1;
+      }
+    }
+
+    if (!anchors.length) {
+      return distributeWordsAcrossWindow(newTokens, s0, s1);
+    }
+
+    const result = new Array(m);
+    for (const a of anchors) {
+      result[a.newIdx] = {
+        word: newTokens[a.newIdx],
+        start: cleanOld[a.oldIdx].start,
+        end: cleanOld[a.oldIdx].end,
+      };
+    }
+
+    // Fill unmatched gaps between anchors (plus leading & trailing gaps)
+    const sentinels = [
+      { oldIdx: -1, newIdx: -1 },
+      ...anchors,
+      { oldIdx: n, newIdx: m },
+    ];
+    for (let k = 0; k < sentinels.length - 1; k += 1) {
+      const left = sentinels[k];
+      const right = sentinels[k + 1];
+      const gapNewStart = left.newIdx + 1;
+      const gapNewEnd = right.newIdx; // exclusive
+      const gapCount = gapNewEnd - gapNewStart;
+      if (gapCount <= 0) continue;
+
+      const leftBound = left.oldIdx >= 0 ? cleanOld[left.oldIdx].end : s0;
+      const rightBound = right.oldIdx < n ? cleanOld[right.oldIdx].start : s1;
+
+      // If old words were replaced inside this gap, prefer their exact span clamped inside [leftBound, rightBound]
+      const hasOldGap = (right.oldIdx - left.oldIdx) > 1;
+      let winStart = leftBound;
+      let winEnd = rightBound;
+      if (hasOldGap) {
+        const oldFirst = cleanOld[left.oldIdx + 1].start;
+        const oldLast = cleanOld[right.oldIdx - 1].end;
+        winStart = Math.max(leftBound, Math.min(oldFirst, rightBound));
+        winEnd = Math.min(rightBound, Math.max(oldLast, winStart));
+      }
+      if (winEnd - winStart < 0.02 * gapCount) {
+        winStart = leftBound;
+        winEnd = Math.max(leftBound + 0.02 * gapCount, rightBound);
+      }
+      const distributed = distributeWordsAcrossWindow(
+        newTokens.slice(gapNewStart, gapNewEnd),
+        winStart,
+        winEnd,
+      );
+      for (let g = 0; g < gapCount; g += 1) {
+        result[gapNewStart + g] = distributed[g];
+      }
+    }
+
+    // Enforce strict monotonic non-decreasing timestamps
+    for (let idx = 0; idx < result.length; idx += 1) {
+      const cur = result[idx];
+      if (idx > 0 && cur.start < result[idx - 1].start) {
+        cur.start = result[idx - 1].start;
+      }
+      cur.end = roundTs(Math.max(cur.start + 0.01, cur.end));
+    }
+    return result;
+  }
+
+  /* ---------- 9. Cohere Monthly Quota Tracker (1,000 req/month) & 20 req/min Pacer ---------- */
+  const COHERE_MONTHLY_LIMIT = 1000;
+  const COHERE_RPM_LIMIT = 20;
+  const COHERE_RPM_SAFE_CAP = 19;
+  const COHERE_MINUTES_PER_WAV_REQ = 1.80;
+
+  function getCohereQuotaMonthKey(nowMs = Date.now()) {
+    const d = new Date(Number(nowMs) || Date.now());
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    return `clipflow_cohere_quota_${yyyy}-${mm}`;
+  }
+
+  function createCohereQuotaTracker({
+    storage = null,
+    monthlyLimit = COHERE_MONTHLY_LIMIT,
+    rpmLimit = COHERE_RPM_LIMIT,
+    rpmSafeCap = COHERE_RPM_SAFE_CAP,
+    minutesPerRequest = COHERE_MINUTES_PER_WAV_REQ,
+    nowFn = () => Date.now(),
+  } = {}) {
+    const limit = Math.max(1, Math.round(Number(monthlyLimit) || COHERE_MONTHLY_LIMIT));
+    const rpmMax = Math.max(1, Math.round(Number(rpmLimit) || COHERE_RPM_LIMIT));
+    const rpmCap = Math.max(1, Math.min(rpmMax, Math.round(Number(rpmSafeCap) || COHERE_RPM_SAFE_CAP)));
+    const minPerReq = Math.max(0.1, Number(minutesPerRequest) || COHERE_MINUTES_PER_WAV_REQ);
+    const store = storage || (typeof window !== "undefined" && window.localStorage ? window.localStorage : null);
+
+    let memoryMap = Object.create(null);
+    let recentTimestamps = [];
+
+    function pruneRpmWindow(now) {
+      const cutoff = now - 60_000;
+      if (recentTimestamps.length && recentTimestamps[0] <= cutoff) {
+        recentTimestamps = recentTimestamps.filter((ts) => ts > cutoff);
+      }
+      return recentTimestamps;
+    }
+
+    function readMonthRecord(monthKey) {
+      try {
+        const raw = store && typeof store.getItem === "function"
+          ? store.getItem(monthKey)
+          : memoryMap[monthKey];
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === "object") {
+            const used = Math.max(0, Math.min(limit, Math.round(Number(parsed.used) || 0)));
+            return {
+              used,
+              serverRemaining: Number.isFinite(Number(parsed.serverRemaining)) ? Number(parsed.serverRemaining) : null,
+              updatedAt: parsed.updatedAt || null,
+            };
+          }
+        }
+      } catch { /* fallback to fresh month */ }
+      return { used: 0, serverRemaining: null, updatedAt: null };
+    }
+
+    function writeMonthRecord(monthKey, rec) {
+      const payload = JSON.stringify({
+        used: Math.max(0, Math.min(limit, Math.round(Number(rec.used) || 0))),
+        serverRemaining: rec.serverRemaining ?? null,
+        updatedAt: new Date(nowFn()).toISOString(),
+      });
+      memoryMap[monthKey] = payload;
+      try {
+        if (store && typeof store.setItem === "function") {
+          store.setItem(monthKey, payload);
+        }
+      } catch { /* ignore storage quota errors */ }
+    }
+
+    function getSnapshot() {
+      const now = nowFn();
+      const monthKey = getCohereQuotaMonthKey(now);
+      const rec = readMonthRecord(monthKey);
+      const remaining = Math.max(0, limit - rec.used);
+      const estRemainingMinutes = Math.round(remaining * minPerReq);
+      const rpmUsed = pruneRpmWindow(now).length;
+      return {
+        monthKey,
+        limit,
+        used: rec.used,
+        remaining,
+        pctUsed: Math.min(100, Math.round((rec.used / limit) * 100)),
+        pctRemaining: Math.max(0, Math.round((remaining / limit) * 100)),
+        estRemainingMinutes,
+        minutesPerRequest: minPerReq,
+        rpmUsed,
+        rpmLimit: rpmMax,
+        rpmSafeCap: rpmCap,
+        serverRemaining: rec.serverRemaining,
+        updatedAt: rec.updatedAt,
+      };
+    }
+
+    function getPacingWaitMs() {
+      const now = nowFn();
+      const windowTs = pruneRpmWindow(now);
+      if (windowTs.length < rpmCap) return 0;
+      const oldest = windowTs[0];
+      return Math.max(1000, (oldest + 60_500) - now);
+    }
+
+    function recordRequest({ rateLimit = null } = {}) {
+      const now = nowFn();
+      const monthKey = getCohereQuotaMonthKey(now);
+      const rec = readMonthRecord(monthKey);
+      pruneRpmWindow(now);
+      recentTimestamps.push(now);
+
+      let nextUsed = Math.min(limit, rec.used + 1);
+      let serverRemaining = rec.serverRemaining;
+      if (rateLimit && typeof rateLimit === "object") {
+        const trialRem = Number(rateLimit["x-trial-endpoint-call-remaining"]);
+        const monthLim = Number(rateLimit["x-endpoint-monthly-call-limit"]);
+        if (Number.isFinite(trialRem) && trialRem >= 0) {
+          serverRemaining = trialRem;
+          if (Number.isFinite(monthLim) && monthLim > 0) {
+            nextUsed = Math.max(0, Math.min(limit, Math.round(monthLim - trialRem)));
+          }
+        }
+      }
+      writeMonthRecord(monthKey, { used: nextUsed, serverRemaining });
+      return getSnapshot();
+    }
+
+    function setUsed(newUsed) {
+      const now = nowFn();
+      const monthKey = getCohereQuotaMonthKey(now);
+      const clamped = Math.max(0, Math.min(limit, Math.round(Number(newUsed) || 0)));
+      writeMonthRecord(monthKey, { used: clamped, serverRemaining: null });
+      return getSnapshot();
+    }
+
+    function setRemaining(newRemaining) {
+      const rem = Math.max(0, Math.min(limit, Math.round(Number(newRemaining) || 0)));
+      return setUsed(limit - rem);
+    }
+
+    function markExhausted() {
+      return setUsed(limit);
+    }
+
+    function resetRpmWindow() {
+      recentTimestamps = [];
+    }
+
+    return {
+      getSnapshot,
+      getPacingWaitMs,
+      recordRequest,
+      setUsed,
+      setRemaining,
+      markExhausted,
+      resetRpmWindow,
     };
   }
 
@@ -1596,8 +1973,15 @@
     DEMUX_CHUNK_BYTES,
     FALLBACK_MAX_FILE_BYTES,
     FALLBACK_MAX_DURATION_SECONDS,
+    COHERE_MONTHLY_LIMIT,
+    COHERE_RPM_LIMIT,
+    COHERE_RPM_SAFE_CAP,
+    COHERE_MINUTES_PER_WAV_REQ,
     demuxAudioTrackInChunks,
     pickMonoAacEncoderConfig,
+    realignSegmentWords,
+    getCohereQuotaMonthKey,
+    createCohereQuotaTracker,
     createMonoResampler,
     planChunkBoundaries,
     createStreamingAudioChunker,

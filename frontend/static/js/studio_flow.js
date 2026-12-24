@@ -64,6 +64,7 @@
   const PRESET_KEY = "clipflow.flow.presets";
   const DEFAULT_PRESET_KEY = "clipflow.flow.default_preset";
   const CHANNEL_KEY = "clipflow.preview.channel";
+  const ASR_PROVIDER_KEY = "clipflow.web.asr.provider";
   const NAV_SESSION_KEY = "clipflow.nav.v1";
   const NAV_STORAGE_KEY = "clipflow.nav.persisted.v2";
   const DEFAULT_CHANNEL_NAME = "Chiesa di San Atanasio BO";
@@ -462,6 +463,33 @@
       web_wasm_transcode_notice: "هذا الملف يحتاج تحويل فيديو H.264 محلياً داخل المتصفح (قد يستغرق بضع دقائق)…",
       web_wasm_ready_remux: "تم تحويل الصيغة إلى MP4 متوافق بسرعة بدون فقدان الجودة!",
       web_wasm_ready_transcode: "تم تجهيز ملف MP4 متوافق بنجاح!",
+
+      asr_widget_title: "محرك التفريغ الصوتي والحصة الشهرية",
+      asr_badge_cohere: "Cohere 2.0 • WAV HQ",
+      asr_badge_groq: "Groq Backup",
+      asr_quota_label: "المتبقي هذا الشهر (Cohere)",
+      asr_quota_of: (rem, lim) => `${rem} / ${lim} طلب`,
+      asr_quota_est: (dur) => `≈ ${dur} فيديو (WAV 16kHz)`,
+      asr_quota_rpm: (used, lim) => `السرعة الحالية: ${used}/${lim} طلب/دقيقة`,
+      asr_quota_edit_btn: "تعديل الرصيد",
+      asr_quota_edit_lbl: "الطلبات المستخدمة هذا الشهر:",
+      asr_quota_save_btn: "حفظ",
+      asr_quota_saved: "تم تحديث عداد الحصة الشهرية.",
+      asr_engine_section: "محرك التفريغ النشط",
+      asr_opt_cohere_title: "Cohere 2.0 (الرئيسي)",
+      asr_opt_cohere_sub: "صوت WAV 16 kHz غير مضغوط • أدق تفريغ للعربية",
+      asr_opt_cohere_tag: "WAV HQ",
+      asr_opt_groq_title: "Groq (للطوارئ فقط)",
+      asr_opt_groq_sub: "بديل يدوي فقط (whisper-large-v3) • لا يعمل تلقائياً أبداً",
+      asr_opt_groq_tag: "احتياطي",
+      asr_opt_not_configured: "غير مُعدّ",
+      asr_lock_note: "قفل حماية مُفعّل: لن يتم التحويل إلى Groq تلقائياً أبداً عند أي خطأ.",
+      asr_pacing_wait: (s) => `انتظار تلقائي لحد Cohere (${s} ث)…`,
+      asr_retry_wait: (s, a, max) => `إعادة المحاولة مع Cohere بعد ${s} ث (${a}/${max})…`,
+      asr_quota_exhausted_msg: "انتهت حصة Cohere الشهرية المجانية (1,000 طلب/شهر). لم يتم التحويل تلقائياً إلى Groq. يمكنك التبديل يدوياً إلى Groq الاحتياطي إذا أردت المتابعة الآن.",
+      asr_switch_groq_btn: "التبديل إلى Groq (احتياطي)",
+      asr_switched_cohere: "تم اختيار Cohere 2.0 (WAV HQ) كمحرك تفريغ رئيسي.",
+      asr_switched_groq: "تم التبديل يدوياً إلى Groq Backup (whisper-large-v3).",
     },
     it: {
       dir: "ltr",
@@ -856,6 +884,33 @@
       web_wasm_transcode_notice: "Questo formato richiede ricodifica H.264 nel browser (può richiedere qualche minuto)…",
       web_wasm_ready_remux: "Video convertito rapidamente in MP4 compatibile senza perdita di qualità!",
       web_wasm_ready_transcode: "Video convertito in MP4 compatibile!",
+
+      asr_widget_title: "Motore Trascrizione & Quota Mensile",
+      asr_badge_cohere: "Cohere 2.0 • WAV HQ",
+      asr_badge_groq: "Groq Backup",
+      asr_quota_label: "Richieste rimanenti (mese)",
+      asr_quota_of: (rem, lim) => `${rem} / ${lim} req`,
+      asr_quota_est: (dur) => `≈ ${dur} di video (WAV 16kHz)`,
+      asr_quota_rpm: (used, lim) => `Finestra live: ${used}/${lim} req/min`,
+      asr_quota_edit_btn: "Sincronizza",
+      asr_quota_edit_lbl: "Richieste già usate questo mese:",
+      asr_quota_save_btn: "Salva",
+      asr_quota_saved: "Contatore mensile Cohere aggiornato.",
+      asr_engine_section: "Motore di trascrizione",
+      asr_opt_cohere_title: "Cohere 2.0 (Principale)",
+      asr_opt_cohere_sub: "Audio WAV 16 kHz non compresso • massima qualità",
+      asr_opt_cohere_tag: "WAV HQ",
+      asr_opt_groq_title: "Groq (Solo emergenza)",
+      asr_opt_groq_sub: "Backup manuale (whisper-large-v3) • mai automatico",
+      asr_opt_groq_tag: "Backup",
+      asr_opt_not_configured: "Non configurato",
+      asr_lock_note: "Blocco anti-Groq attivo: nessun fallback silenzioso verso Groq in caso di errore.",
+      asr_pacing_wait: (s) => `Pausa limite Cohere (${s}s)…`,
+      asr_retry_wait: (s, a, max) => `Nuovo tentativo Cohere tra ${s}s (${a}/${max})…`,
+      asr_quota_exhausted_msg: "Quota mensile Cohere esaurita (1.000 richieste/mese). Nessun passaggio automatico a Groq: clicca qui sotto solo se desideri usare Groq come backup manuale.",
+      asr_switch_groq_btn: "Passa a Groq (backup)",
+      asr_switched_cohere: "Motore impostato su Cohere 2.0 (WAV HQ).",
+      asr_switched_groq: "Passato manualmente a Groq Backup (whisper-large-v3).",
     },
     en: {
       dir: "ltr",
@@ -1250,6 +1305,33 @@
       web_wasm_transcode_notice: "This format requires local H.264 video transcoding in the browser (may take a few minutes)…",
       web_wasm_ready_remux: "Fast lossless remux into compatible MP4 completed!",
       web_wasm_ready_transcode: "Compatible MP4 ready!",
+
+      asr_widget_title: "Transcription Engine & Monthly Quota",
+      asr_badge_cohere: "Cohere 2.0 • WAV HQ",
+      asr_badge_groq: "Groq Backup",
+      asr_quota_label: "Remaining this month (Cohere)",
+      asr_quota_of: (rem, lim) => `${rem} / ${lim} req`,
+      asr_quota_est: (dur) => `≈ ${dur} video (WAV 16kHz)`,
+      asr_quota_rpm: (used, lim) => `Live window: ${used}/${lim} req/min`,
+      asr_quota_edit_btn: "Sync count",
+      asr_quota_edit_lbl: "Requests already used this month:",
+      asr_quota_save_btn: "Save",
+      asr_quota_saved: "Monthly Cohere quota counter updated.",
+      asr_engine_section: "Active transcription engine",
+      asr_opt_cohere_title: "Cohere 2.0 (Primary)",
+      asr_opt_cohere_sub: "Uncompressed 16 kHz Mono WAV • highest Arabic accuracy",
+      asr_opt_cohere_tag: "WAV HQ",
+      asr_opt_groq_title: "Groq (Emergency backup)",
+      asr_opt_groq_sub: "Manual backup only (whisper-large-v3) • never auto-enabled",
+      asr_opt_groq_tag: "Backup",
+      asr_opt_not_configured: "Not configured",
+      asr_lock_note: "Strict anti-Groq lock: ClipFlow will NEVER silently switch to Groq on errors.",
+      asr_pacing_wait: (s) => `Cohere rate pacing (${s}s)…`,
+      asr_retry_wait: (s, a, max) => `Retrying Cohere in ${s}s (${a}/${max})…`,
+      asr_quota_exhausted_msg: "Monthly Cohere quota exhausted (1,000 requests/month). ClipFlow did not auto-switch to Groq. Click below only if you want to switch manually to Groq Backup.",
+      asr_switch_groq_btn: "Switch to Groq (backup)",
+      asr_switched_cohere: "Engine set to Cohere 2.0 (WAV HQ).",
+      asr_switched_groq: "Manually switched to Groq Backup (whisper-large-v3).",
     },
   };
 
@@ -1502,7 +1584,46 @@
     webReviewObjectUrl: null,
     webMusicObjectUrl: null,
     webPreferredModel: null,
+    asrProvider: "cohere",
+    lastUsedAsrProvider: null,
+    lastUsedAsrModel: null,
+    asrPopoverOpen: false,
+    asrQuotaEditing: false,
+    asrConfig: { has_cohere: true, has_groq: false, default_asr_provider: "cohere", cohere_model: "cohere-transcribe-2.0", groq_model: "whisper-large-v3", loaded: false },
   };
+
+  let cohereQuotaTracker = null;
+  function getCohereQuota() {
+    if (!cohereQuotaTracker && AudioExtractor() && typeof AudioExtractor().createCohereQuotaTracker === "function") {
+      cohereQuotaTracker = AudioExtractor().createCohereQuotaTracker();
+    }
+    return cohereQuotaTracker;
+  }
+
+  function getSavedAsrProvider() {
+    try {
+      const v = window.localStorage.getItem(ASR_PROVIDER_KEY);
+      return v === "groq" || v === "cohere" ? v : null;
+    } catch { return null; }
+  }
+
+  function setActiveAsrProvider(provider, { persist = true, notify = false } = {}) {
+    const clean = provider === "groq" ? "groq" : "cohere";
+    S.asrProvider = clean;
+    if (persist) {
+      try { window.localStorage.setItem(ASR_PROVIDER_KEY, clean); } catch { /* ignore */ }
+    }
+    renderAsrWidget();
+    if (notify) toast(T(clean === "cohere" ? "asr_switched_cohere" : "asr_switched_groq"), true);
+  }
+
+  function fmtQuotaMinutes(totalMinutes) {
+    const mins = Math.max(0, Math.round(Number(totalMinutes) || 0));
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    if (h > 0) return m ? `${h}${T("hr_short")} ${m}${T("min_short")}` : `${h}${T("hr_short")}`;
+    return `${m} ${T("min_short")}`;
+  }
 
   const musicPreviewAudio = new Audio();
   let stageVideo = null;
@@ -1989,7 +2110,7 @@
     if (!BG_JOBS.has(key)) {
       BG_JOBS.set(key, {
         key, projectId, mediaId,
-        trStatus: "idle", trPhase: "transcribing", trPct: 0, trEta: "", trJobId: null, trError: "",
+        trStatus: "idle", trPhase: "transcribing", trPct: 0, trEta: "", trJobId: null, trError: "", trQuotaExhausted: false,
         tlStatus: "idle", tlPct: 0, tlEta: "", tlJobId: null, tlError: "",
         ready: false, readyMode: null, wantAction: null, trimStart: null, trimEnd: null,
         trPromise: null, tlPromise: null,
@@ -2125,8 +2246,96 @@
     return S.webAuth;
   }
 
+  function renderAsrWidget() {
+    const widget = $("flow-asr-widget");
+    const toggleBtn = $("flow-asr-toggle");
+    const pop = $("flow-asr-popover");
+    if (!widget || !toggleBtn || !pop) return;
+    if (!isWebMode()) {
+      widget.hidden = true;
+      pop.hidden = true;
+      return;
+    }
+    widget.hidden = false;
+    const quota = getCohereQuota();
+    const snap = quota ? quota.getSnapshot() : {
+      limit: 1000, used: 0, remaining: 1000, pctUsed: 0, pctRemaining: 100,
+      estRemainingMinutes: 1800, rpmUsed: 0, rpmLimit: 20, rpmSafeCap: 19,
+    };
+    const displayProv = S.asrProvider === "groq" ? "groq" : "cohere";
+    const isCohere = displayProv === "cohere";
+    const remTone = snap.remaining <= 0 ? " is-low" : snap.remaining <= 150 ? " is-warn" : "";
+    const badgeCls = isCohere ? "is-cohere" : "is-groq";
+    const badgeLbl = isCohere ? T("asr_badge_cohere") : T("asr_badge_groq");
+    const estShort = fmtQuotaMinutes(snap.estRemainingMinutes);
+    const rpmHtml = snap.rpmUsed > 0
+      ? `<span class="flow-asr-rpm-chip">${snap.rpmUsed}/${snap.rpmLimit}</span>`
+      : "";
+
+    toggleBtn.setAttribute("aria-expanded", String(Boolean(S.asrPopoverOpen)));
+    toggleBtn.innerHTML = `<span class="flow-asr-badge ${badgeCls}"><i class="flow-asr-dot" aria-hidden="true"></i>${esc(badgeLbl)}</span>`
+      + `<span class="flow-quota-chip${remTone}"><b>${snap.remaining}</b><span>/${snap.limit}</span>`
+      + `<span class="flow-quota-mini-bar" aria-hidden="true"><i style="width:${snap.pctRemaining}%"></i></span>`
+      + `<span class="flow-quota-est-hide">~${esc(estShort)}</span></span>${rpmHtml}`;
+
+    pop.hidden = !S.asrPopoverOpen;
+    if (!S.asrPopoverOpen) return;
+
+    const cfg = S.asrConfig || {};
+    const cohereConfigured = cfg.loaded ? Boolean(cfg.has_cohere) : true;
+    const groqConfigured = cfg.loaded ? Boolean(cfg.has_groq) : true;
+
+    const editRow = S.asrQuotaEditing
+      ? `<div class="flow-quota-edit-row">
+          <label class="flow-quota-sub" style="flex:1">${esc(T("asr_quota_edit_lbl"))}</label>
+          <input type="number" min="0" max="${snap.limit}" step="1" value="${snap.used}" data-asr-used-input>
+          <button type="button" class="flow-btn flow-btn-primary flow-btn-sm" data-action="asr-quota-save">${esc(T("asr_quota_save_btn"))}</button>
+        </div>`
+      : "";
+
+    pop.innerHTML = `<div class="flow-asr-pop-head">
+        <h3 class="flow-asr-pop-title">${esc(T("asr_widget_title"))}</h3>
+        <button type="button" class="flow-asr-pop-close" data-action="asr-pop-close" aria-label="×">×</button>
+      </div>
+      <div class="flow-quota-card">
+        <div class="flow-quota-row">
+          <span class="flow-quota-sub">${esc(T("asr_quota_label"))}</span>
+          <span class="flow-quota-big">${esc(T("asr_quota_of", snap.remaining, snap.limit))}</span>
+        </div>
+        <div class="flow-quota-track${remTone}"><i style="width:${snap.pctRemaining}%"></i></div>
+        <div class="flow-quota-row">
+          <span class="flow-quota-sub">${esc(T("asr_quota_est", estShort))}</span>
+          <span class="flow-quota-sub">${esc(T("asr_quota_rpm", snap.rpmUsed, snap.rpmLimit))}</span>
+        </div>
+        <div class="flow-quota-meta">
+          <span>${esc((snap.monthKey || "").replace("clipflow_cohere_quota_", ""))}</span>
+          <button type="button" class="flow-quota-sync-btn" data-action="asr-quota-edit-toggle">${ICONS.edit}<span>${esc(T("asr_quota_edit_btn"))}</span></button>
+        </div>
+        ${editRow}
+      </div>
+      <div class="flow-asr-engines">
+        <span class="flow-asr-engines-lbl">${esc(T("asr_engine_section"))}</span>
+        <button type="button" class="flow-asr-eng-opt${isCohere ? " is-active" : ""}" data-action="asr-pick-provider" data-provider="cohere">
+          <div>
+            <strong>${esc(T("asr_opt_cohere_title"))}</strong>
+            <small>${esc(T("asr_opt_cohere_sub"))}</small>
+          </div>
+          <span class="flow-asr-eng-tag is-cohere">${esc(cohereConfigured ? T("asr_opt_cohere_tag") : T("asr_opt_not_configured"))}</span>
+        </button>
+        <button type="button" class="flow-asr-eng-opt${!isCohere ? " is-active is-groq" : ""}" data-action="asr-pick-provider" data-provider="groq">
+          <div>
+            <strong>${esc(T("asr_opt_groq_title"))}</strong>
+            <small>${esc(T("asr_opt_groq_sub"))}</small>
+          </div>
+          <span class="flow-asr-eng-tag is-groq">${esc(groqConfigured ? T("asr_opt_groq_tag") : T("asr_opt_not_configured"))}</span>
+        </button>
+      </div>
+      <p class="flow-asr-lock-note">${esc(T("asr_lock_note"))}</p>`;
+  }
+
   function renderWebTopbarControls() {
-    const rightEl = document.querySelector(".flow-topbar-r");
+    renderAsrWidget();
+    const rightEl = document.querySelector(".flow-topbar-end") || document.querySelector(".flow-topbar-r");
     if (!rightEl) return;
     let btn = rightEl.querySelector("[data-web-logout-btn]");
     const showLogout = isWebMode() && runtimeFeatures().login_auth && S.webAuth.authenticated;
@@ -2436,12 +2645,119 @@
   function attachWordsToSegments(segments, words) {
     const wordList = Array.isArray(words) ? words : [];
     return (segments || []).map((seg) => {
+      if (Array.isArray(seg.words) && seg.words.length) {
+        return { ...seg, words: seg.words.map((w) => ({ word: w.word, start: w.start, end: w.end })) };
+      }
       const segWords = wordList.filter((w) => {
         const mid = ((Number(w.start) || 0) + (Number(w.end) || 0)) / 2;
         return mid >= (Number(seg.start) || 0) - 0.08 && mid <= (Number(seg.end) || 0) + 0.08;
       });
       return { ...seg, words: segWords };
     });
+  }
+
+  async function waitWithLiveCountdown(totalSeconds, onTick) {
+    let rem = Math.max(1, Math.ceil(Number(totalSeconds) || 1));
+    while (rem > 0) {
+      if (typeof onTick === "function") onTick(rem);
+      await sleep(1000);
+      rem -= 1;
+    }
+  }
+
+  /**
+   * Sends ONE audio chunk to /api/transcribe-chunk with EXPLICIT provider lock.
+   * STRICT ANTI-GROQ RULE: When provider === "cohere", NEVER falls back to Groq on ANY error
+   * (429 temp rate limit, 429 monthly quota_exhausted, 503, 5xx, timeout).
+   */
+  async function postWebAsrChunk(chunk, { provider, language = "ar", entry = null } = {}) {
+    const lockedProvider = provider === "groq" ? "groq" : "cohere";
+    const quota = lockedProvider === "cohere" ? getCohereQuota() : null;
+    const maxAttempts = 3;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      // Automatic 20 req/min sliding-window pacing on Cohere (pauses before hitting 20/min)
+      if (lockedProvider === "cohere" && quota) {
+        let waitMs = quota.getPacingWaitMs();
+        while (waitMs > 0) {
+          const secs = Math.max(1, Math.ceil(waitMs / 1000));
+          await waitWithLiveCountdown(secs, (s) => {
+            if (entry) {
+              entry.trEta = T("asr_pacing_wait", s);
+              updateBgUi();
+            }
+            renderAsrWidget();
+          });
+          waitMs = quota.getPacingWaitMs();
+        }
+      }
+
+      const fd = new FormData();
+      const defaultName = lockedProvider === "cohere" ? "chunk.wav" : "chunk.m4a";
+      fd.append("file", chunk.blob, chunk.filename || defaultName);
+      fd.append("language", language || "ar");
+      fd.append("provider", lockedProvider);
+
+      const res = await fetch("/api/transcribe-chunk", {
+        method: "POST",
+        body: fd,
+        credentials: "same-origin",
+      });
+
+      if (res.status === 401) {
+        S.webAuth = { checked: true, authenticated: false, username: "" };
+        renderWebTopbarControls();
+        showWebLoginModal();
+        throw await errorFrom(res);
+      }
+
+      const data = await res.json().catch(() => ({}));
+
+      if (res.ok) {
+        if (lockedProvider === "cohere" && quota) {
+          quota.recordRequest({ rateLimit: data.rate_limit || null });
+        }
+        S.lastUsedAsrProvider = data.provider || lockedProvider;
+        S.lastUsedAsrModel = data.model || null;
+        renderAsrWidget();
+        return data;
+      }
+
+      if (res.status === 429) {
+        if (lockedProvider === "cohere" && data && data.quota_exhausted === true) {
+          if (quota) quota.markExhausted();
+          renderAsrWidget();
+          const err = new Error(T("asr_quota_exhausted_msg"));
+          err.status = 429;
+          err.quotaExhausted = true;
+          err.provider = "cohere";
+          throw err;
+        }
+        if (attempt < maxAttempts) {
+          const hdr = res.headers.get("Retry-After");
+          const rawWait = Number(data?.retry_after ?? data?.retry_after_seconds ?? hdr);
+          const waitSec = Number.isFinite(rawWait) && rawWait > 0
+            ? Math.max(2, Math.min(65, Math.ceil(rawWait)))
+            : (10 + attempt * 5);
+          await waitWithLiveCountdown(waitSec, (s) => {
+            if (entry) {
+              entry.trEta = T("asr_retry_wait", s, attempt + 1, maxAttempts);
+              updateBgUi();
+            }
+            renderAsrWidget();
+          });
+          continue;
+        }
+      }
+
+      const err = new Error((data && data.detail) || `HTTP ${res.status}`);
+      err.status = res.status;
+      err.provider = lockedProvider;
+      err.code = data?.code || null;
+      throw err;
+    }
+
+    throw new Error(T("asr_quota_exhausted_msg"));
   }
 
   async function startWebBackgroundTranscription(projectId, mediaId, entry) {
@@ -2454,8 +2770,12 @@
       entry.trStatus = "completed";
       entry.trPct = 100;
       entry.trEta = "";
+      entry.trQuotaExhausted = false;
+      if (existing.asr_provider) S.lastUsedAsrProvider = existing.asr_provider;
+      if (existing.asr_model) S.lastUsedAsrModel = existing.asr_model;
       preloadReviewAudio(projectId, mediaId);
       updateBgUi();
+      renderAsrWidget();
       return;
     }
 
@@ -2466,14 +2786,22 @@
       throw new Error(T("web_reselect_video"));
     }
 
+    const activeProvider = S.asrProvider === "groq" ? "groq" : "cohere";
+    const useUncompressedWav = activeProvider === "cohere";
+
     entry.trStatus = "running";
     entry.trPhase = "extracting_audio";
     entry.trPct = 3;
     entry.trEta = "";
+    entry.trQuotaExhausted = false;
     updateBgUi();
+    renderAsrWidget();
 
     const extracted = await AudioExtractor().extractAudioChunks(sourceFile, {
       lang: S.lang,
+      outputFormat: useUncompressedWav ? "wav" : "aac",
+      preferUncompressedWav: useUncompressedWav,
+      targetSampleRate: 16000,
       maxChunkBytes: AudioExtractor().DEFAULT_MAX_CHUNK_BYTES,
       overlapSeconds: AudioExtractor().DEFAULT_OVERLAP_SECONDS,
       onProgress: (p) => {
@@ -2490,6 +2818,11 @@
     }
 
     const chunkResults = [];
+    let resolvedProvider = activeProvider;
+    let resolvedModel = activeProvider === "cohere"
+      ? (S.asrConfig?.cohere_model || "cohere-transcribe-2.0")
+      : (S.asrConfig?.groq_model || "whisper-large-v3");
+
     try {
       for (let i = 0; i < chunks.length; i += 1) {
         const ch = chunks[i];
@@ -2498,10 +2831,13 @@
         entry.trEta = T("web_tr_chunk", i + 1, chunks.length);
         updateBgUi();
 
-        const fd = new FormData();
-        fd.append("file", ch.blob, ch.filename || `chunk-${i}.m4a`);
-        fd.append("language", "ar");
-        const resp = await webFetchJson("/api/transcribe-chunk", { method: "POST", body: fd });
+        const resp = await postWebAsrChunk(ch, {
+          provider: activeProvider,
+          language: "ar",
+          entry,
+        });
+        if (resp.provider) resolvedProvider = resp.provider;
+        if (resp.model) resolvedModel = resp.model;
         chunkResults.push({
           startOffset: ch.startOffset,
           endOffset: ch.endOffset,
@@ -2510,9 +2846,14 @@
           language: resp.language || "ar",
           duration: resp.duration || ch.duration,
         });
-        // Release temporary 32 kbps Whisper chunk immediately — NEVER saved or reused!
+        // Release temporary ASR chunk immediately — NEVER saved or reused for playback/export!
         ch.blob = null;
       }
+    } catch (err) {
+      if (err && err.quotaExhausted) {
+        entry.trQuotaExhausted = true;
+      }
+      throw err;
     } finally {
       for (const ch of chunks) ch.blob = null;
       extracted.chunks = [];
@@ -2526,6 +2867,8 @@
     );
     const originalDoc = {
       media_id: mediaId,
+      asr_provider: resolvedProvider,
+      asr_model: resolvedModel,
       language: merged.language || "ar",
       duration_seconds: merged.duration || (S.media ? Number(S.media.duration_seconds) || 0 : 0),
       text: merged.text || "",
@@ -2539,7 +2882,9 @@
     entry.trStatus = "completed";
     entry.trPct = 100;
     entry.trEta = "";
+    entry.trQuotaExhausted = false;
     updateBgUi();
+    renderAsrWidget();
   }
 
   async function ensureWebTextsReady(projectId, mediaId, entry, { translate = true, trimStart = null, trimEnd = null } = {}) {
@@ -2739,6 +3084,10 @@
       if (origDoc && Array.isArray(origDoc.segments) && origDoc.segments.length) {
         entry.trStatus = "completed";
         entry.trPct = 100;
+        if (origDoc.asr_provider) {
+          S.lastUsedAsrProvider = origDoc.asr_provider;
+          S.lastUsedAsrModel = origDoc.asr_model || null;
+        }
       }
       if (trDoc && Array.isArray(trDoc.segments) && trDoc.segments.length) {
         entry.tlStatus = "completed";
@@ -5622,6 +5971,7 @@
   function step4Style() {
     const entry = activeBg();
     const isErr = entry && (entry.trStatus === "error" || entry.tlStatus === "error");
+    const quotaExhausted = Boolean(entry && entry.trQuotaExhausted);
     if (!entry || !entry.ready || !S.textsDoc) {
       return `<div class="flow-step flow-w-680">
         <div class="flow-q-head">
@@ -5630,7 +5980,7 @@
         </div>
         <div class="flow-panel">
           ${isErr
-            ? `<p class="flow-error">${esc(entry.tlError || entry.trError)}</p><button type="button" class="flow-btn flow-btn-primary" data-action="retry-bg">${esc(T("s4_retry"))}</button>`
+            ? `${quotaExhausted ? `<div class="flow-asr-exhausted-box"><p>${esc(T("asr_quota_exhausted_msg"))}</p><div class="flow-asr-error-actions"><button type="button" class="flow-btn flow-btn-primary" data-action="switch-asr-groq-retry">${esc(T("asr_switch_groq_btn"))}</button><button type="button" class="flow-btn flow-btn-ghost" data-action="retry-bg">${esc(T("s4_retry"))}</button></div></div>` : `<p class="flow-error">${esc(entry.tlError || entry.trError)}</p><button type="button" class="flow-btn flow-btn-primary" data-action="retry-bg">${esc(T("s4_retry"))}</button>`}`
             : `<div class="flow-job" data-bg-wait style="margin-top:0">
                 <div class="flow-job-top"><span data-bg-wait-label>${esc(T("s4_wait_title"))}</span><b data-bg-wait-pct>0%</b></div>
                 <div class="flow-progress"><i data-bg-wait-bar></i></div>
@@ -5763,8 +6113,15 @@
       try {
         if (isWebMode() && FSStore()) {
           S.textsDoc.updated_at = new Date().toISOString();
-          await FSStore().writeJson(pid, `_dati_app/transcripts/${mid}/translated.json`, S.textsDoc);
-          await writeWebReadableTextExports(pid, S.textsDoc);
+          const cleanDoc = {
+            ...S.textsDoc,
+            segments: (S.textsDoc.segments || []).map((seg) => {
+              const { _baseWords, ...rest } = seg;
+              return rest;
+            }),
+          };
+          await FSStore().writeJson(pid, `_dati_app/transcripts/${mid}/translated.json`, cleanDoc);
+          await writeWebReadableTextExports(pid, cleanDoc);
           if (S.projectId === pid && S.mediaId === mid) {
             S.textSaveState = "saved";
             rebuildCanvasCues();
@@ -6888,7 +7245,7 @@
     "retry-bg": () => {
       const entry = activeBg();
       if (entry) {
-        if (entry.trStatus === "error") { entry.trStatus = "idle"; entry.trError = ""; }
+        if (entry.trStatus === "error") { entry.trStatus = "idle"; entry.trError = ""; entry.trQuotaExhausted = false; }
         if (entry.tlStatus === "error") { entry.tlStatus = "idle"; entry.tlError = ""; }
         entry.ready = false;
       }
@@ -6899,6 +7256,48 @@
         trimEnd,
       }).catch(() => {});
       renderSurvey();
+    },
+    "switch-asr-groq-retry": () => {
+      setActiveAsrProvider("groq", { persist: true, notify: true });
+      const entry = activeBg();
+      if (entry) {
+        entry.trStatus = "idle";
+        entry.trError = "";
+        entry.trQuotaExhausted = false;
+        entry.tlStatus = "idle";
+        entry.tlError = "";
+        entry.ready = false;
+      }
+      const { trimStart, trimEnd } = activeTrimBounds();
+      ensureTextsReady(S.projectId, S.mediaId, {
+        translate: Boolean(S.settings.translate_enabled),
+        trimStart,
+        trimEnd,
+      }).catch(() => {});
+      renderSurvey();
+    },
+    "asr-pop-close": () => {
+      S.asrPopoverOpen = false;
+      S.asrQuotaEditing = false;
+      renderAsrWidget();
+    },
+    "asr-pick-provider": (el) => {
+      const p = el.dataset.provider === "groq" ? "groq" : "cohere";
+      setActiveAsrProvider(p, { persist: true, notify: true });
+    },
+    "asr-quota-edit-toggle": () => {
+      S.asrQuotaEditing = !S.asrQuotaEditing;
+      renderAsrWidget();
+    },
+    "asr-quota-save": () => {
+      const inp = document.querySelector("[data-asr-used-input]");
+      const quota = getCohereQuota();
+      if (inp && quota) {
+        quota.setUsed(Number(inp.value) || 0);
+        S.asrQuotaEditing = false;
+        renderAsrWidget();
+        toast(T("asr_quota_saved"), true);
+      }
     },
     "step4-mode": (el) => {
       stopReviewAudio();
@@ -7281,6 +7680,12 @@
       } else if (el.matches("[data-seg-id]")) {
         const seg = S.textsDoc && S.textsDoc.segments.find((x) => x.id === el.dataset.segId);
         if (seg) {
+          if (el.dataset.segField === "ar" && AudioExtractor() && typeof AudioExtractor().realignSegmentWords === "function") {
+            if (!Array.isArray(seg._baseWords)) {
+              seg._baseWords = Array.isArray(seg.words) ? seg.words.map((w) => ({ ...w })) : [];
+            }
+            seg.words = AudioExtractor().realignSegmentWords(seg._baseWords, el.value, seg.start, seg.end);
+          }
           seg[el.dataset.segField] = el.value;
           rebuildCanvasCues();
           scheduleTextAutosave();
@@ -7358,6 +7763,28 @@
     $("flow-lang-it").addEventListener("click", () => setLanguage("it"));
     $("flow-lang-en").addEventListener("click", () => setLanguage("en"));
     $("flow-theme-btn").addEventListener("click", () => toggleTheme());
+    $("flow-asr-toggle").addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      S.asrPopoverOpen = !S.asrPopoverOpen;
+      if (!S.asrPopoverOpen) S.asrQuotaEditing = false;
+      renderAsrWidget();
+    });
+    document.addEventListener("click", (ev) => {
+      if (!S.asrPopoverOpen) return;
+      const widget = $("flow-asr-widget");
+      if (widget && !widget.contains(ev.target)) {
+        S.asrPopoverOpen = false;
+        S.asrQuotaEditing = false;
+        renderAsrWidget();
+      }
+    });
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape" && S.asrPopoverOpen) {
+        S.asrPopoverOpen = false;
+        S.asrQuotaEditing = false;
+        renderAsrWidget();
+      }
+    });
     $("flow-survey-back").addEventListener("click", () => gotoStep(S.step - 1));
     $("flow-survey-next").addEventListener("click", () => gotoStep(S.step + 1));
     $("flow-yt-paste").addEventListener("click", ytPaste);
@@ -7391,6 +7818,11 @@
     }
     const web = isWebMode();
     document.body.classList.toggle("mode-web-vercel", web);
+    if (web && Runtime() && typeof Runtime().getAsrConfig === "function") {
+      S.asrConfig = Runtime().getAsrConfig();
+      const savedProv = getSavedAsrProvider();
+      S.asrProvider = savedProv || (S.asrConfig.default_asr_provider === "groq" ? "groq" : "cohere");
+    }
     if (!runtimeFeatures().youtube) {
       $("flow-yt-dock").hidden = true;
     }

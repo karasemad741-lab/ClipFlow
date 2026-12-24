@@ -56,6 +56,25 @@
         .split(/\s+/)
         .map((w) => stripPunctuationWord(w, strip))
         .filter(Boolean);
+
+      // Extract real word-level timestamps when present and aligned with seg.ar (e.g. Cohere Transcribe 2.0)
+      let segWordTimings = null;
+      if (Array.isArray(seg.words) && seg.words.length && rawAr.length) {
+        const cleaned = [];
+        for (const w of seg.words) {
+          if (!w || typeof w !== "object") continue;
+          const wt = stripPunctuationWord(w.word ?? w.text ?? "", strip);
+          if (!wt) continue;
+          const ws = finiteNum(w.start, -1);
+          const we = finiteNum(w.end, -1);
+          if (ws < 0 || we < 0) continue;
+          cleaned.push({ word: wt, start: ws, end: Math.max(ws + 0.01, we) });
+        }
+        if (cleaned.length === rawAr.length) {
+          segWordTimings = cleaned;
+        }
+      }
+
       const arList = rawAr;
       const baseCount = Math.max(1, arList.length || rawIt.length);
       const limit = maxWords || baseCount;
@@ -66,14 +85,37 @@
       const segDur = Math.max(0.05, segEnd - segStart);
       for (let ci = 0; ci < chunks.length; ci += 1) {
         const [a0, a1] = chunks[ci];
-        const cueStart = maxWords ? segStart + segDur * (a0 / baseCount) : segStart;
-        const cueEnd = maxWords ? segStart + segDur * (a1 / baseCount) : segEnd;
+        const chunkWordTimings = segWordTimings ? segWordTimings.slice(a0, a1) : null;
+        let cueStart;
+        let cueEnd;
+        if (chunkWordTimings && chunkWordTimings.length) {
+          cueStart = ci === 0 ? Math.min(segStart, chunkWordTimings[0].start) : chunkWordTimings[0].start;
+          const nextFirstStart = (ci + 1 < chunks.length && segWordTimings[a1]) ? segWordTimings[a1].start : null;
+          const lastWordEnd = chunkWordTimings[chunkWordTimings.length - 1].end;
+          if (nextFirstStart !== null && nextFirstStart > lastWordEnd && (nextFirstStart - lastWordEnd) <= 0.45) {
+            cueEnd = nextFirstStart;
+          } else if (ci === chunks.length - 1) {
+            cueEnd = Math.max(lastWordEnd, segEnd);
+          } else {
+            cueEnd = lastWordEnd;
+          }
+        } else {
+          cueStart = maxWords ? segStart + segDur * (a0 / baseCount) : segStart;
+          cueEnd = maxWords ? segStart + segDur * (a1 / baseCount) : segEnd;
+        }
         const i0 = Math.round((ci * rawIt.length) / chunks.length);
         const i1 = Math.round(((ci + 1) * rawIt.length) / chunks.length);
         const arWords = arList.length ? arList.slice(a0, a1) : [];
         const itWords = rawIt.slice(i0, i1);
         if (!arWords.length && !itWords.length) continue;
-        cues.push({ segId: seg.id, start: cueStart, end: Math.max(cueStart + 0.05, cueEnd), arWords, itWords });
+        cues.push({
+          segId: seg.id,
+          start: cueStart,
+          end: Math.max(cueStart + 0.05, cueEnd),
+          arWords,
+          itWords,
+          ...(chunkWordTimings ? { arWordTimings: chunkWordTimings } : {}),
+        });
       }
     }
     return cues;
@@ -540,7 +582,19 @@
         const mode = style.language_mode || "both_it_top";
         const cueDur = Math.max(0.05, activeCue.end - activeCue.start);
         const frac = Math.min(0.9999, Math.max(0, (curTime - activeCue.start) / cueDur));
-        const arIdx = activeCue.arWords.length ? Math.min(activeCue.arWords.length - 1, Math.floor(frac * activeCue.arWords.length)) : -1;
+        let arIdx = -1;
+        if (activeCue.arWords.length) {
+          const wt = activeCue.arWordTimings;
+          if (Array.isArray(wt) && wt.length === activeCue.arWords.length) {
+            arIdx = 0;
+            for (let wi = 0; wi < wt.length; wi += 1) {
+              if (curTime >= wt[wi].start - 0.015) arIdx = wi;
+              else break;
+            }
+          } else {
+            arIdx = Math.min(activeCue.arWords.length - 1, Math.floor(frac * activeCue.arWords.length));
+          }
+        }
         const itIdx = activeCue.itWords.length ? Math.min(activeCue.itWords.length - 1, Math.floor(frac * activeCue.itWords.length)) : -1;
 
         const hlMode = style.highlight_mode || "none";

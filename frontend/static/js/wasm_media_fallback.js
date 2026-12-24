@@ -361,8 +361,10 @@
   }
 
   /**
-   * Level 3 Whisper audio extractor using single-thread ffmpeg.wasm + WORKERFS.
-   * Produces <= 3.5 MB 16 kHz mono 32 kbps AAC .m4a chunks with 1.5s overlap,
+   * Level 3 Whisper/Cohere audio extractor using single-thread ffmpeg.wasm + WORKERFS.
+   * Supports:
+   *  - outputFormat === "wav": uncompressed 16 kHz Mono 16-bit PCM WAV (<= 3.5 MB, ~108s/chunk, 1.5s overlap) for Cohere Transcribe 2.0
+   *  - outputFormat === "aac" (default): 16 kHz Mono 32 kbps AAC .m4a chunks for Groq backup
    * NEVER saved or reused for Text Review or MP4 export (playbackBlob: null).
    */
   async function extractWhisperChunksWithWasm(file, options = {}) {
@@ -370,12 +372,19 @@
       maxChunkBytes = DEFAULT_MAX_CHUNK_BYTES,
       maxChunkSeconds = DEFAULT_MAX_CHUNK_SECONDS,
       overlapSeconds = DEFAULT_OVERLAP_SECONDS,
+      outputFormat = "aac",
       durationSeconds = 0,
       onProgress = null,
       abortSignal = null,
       lang = null,
       ffmpegFactory = null,
     } = options || {};
+    const wantWav = String(outputFormat || "").toLowerCase() === "wav";
+    // Uncompressed 16 kHz mono 16-bit PCM = 256 kbps (32,000 bytes/sec -> ~108s per 3.5 MB chunk)
+    const effectiveBitrate = wantWav ? (16000 * 16) : 32000;
+    const effectiveMaxSec = wantWav
+      ? Math.min(maxChunkSeconds, Math.max(30, Math.floor((maxChunkBytes - 8192) / 32000)))
+      : maxChunkSeconds;
 
     if (abortSignal && abortSignal.aborted) {
       const err = new Error(msg("aborted", "", lang));
@@ -401,7 +410,12 @@
       }
 
       const plans = totalDur > 0
-        ? computeChunkPlans(totalDur, { maxChunkBytes, maxChunkSeconds, overlapSeconds, targetBitrate: 32000 })
+        ? computeChunkPlans(totalDur, {
+            maxChunkBytes,
+            maxChunkSeconds: effectiveMaxSec,
+            overlapSeconds,
+            targetBitrate: effectiveBitrate,
+          })
         : [{ index: 0, startOffset: 0, endOffset: 0, duration: 0 }];
 
       for (let i = 0; i < plans.length; i += 1) {
@@ -411,21 +425,33 @@
           throw err;
         }
         const plan = plans[i];
-        const fname = `chunk-${String(i).padStart(3, "0")}.m4a`;
+        const ext = wantWav ? "wav" : "m4a";
+        const mimeType = wantWav ? "audio/wav" : "audio/mp4";
+        const fname = `chunk-${String(i).padStart(3, "0")}.${ext}`;
         const outPath = `${session.outDir}/${fname}`;
         const args = ["-hide_banner", "-y"];
         if (plan.startOffset > 0) args.push("-ss", String(plan.startOffset));
         args.push("-i", session.inputPath);
         if (plan.duration > 0) args.push("-t", String(plan.duration));
-        args.push(
-          "-vn",
-          "-ac", "1",
-          "-ar", "16000",
-          "-c:a", "aac",
-          "-b:a", "32k",
-          "-movflags", "+faststart",
-          outPath,
-        );
+        if (wantWav) {
+          args.push(
+            "-vn",
+            "-ac", "1",
+            "-ar", "16000",
+            "-c:a", "pcm_s16le",
+            outPath,
+          );
+        } else {
+          args.push(
+            "-vn",
+            "-ac", "1",
+            "-ar", "16000",
+            "-c:a", "aac",
+            "-b:a", "32k",
+            "-movflags", "+faststart",
+            outPath,
+          );
+        }
 
         emit(15 + Math.round((i / Math.max(1, plans.length)) * 78), "wasm_extracting", {
           message: msg("extracting_whisper", `${i + 1}/${plans.length}`, lang),
@@ -440,7 +466,7 @@
         try { await ffmpeg.deleteFile(outPath); } catch { /* ignore */ }
         const bytes = rawData instanceof Uint8Array ? rawData : new Uint8Array(rawData);
         const blob = new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)], {
-          type: "audio/mp4",
+          type: mimeType,
         });
 
         chunks.push({
@@ -450,7 +476,7 @@
           duration: plan.duration,
           blob,
           sizeBytes: blob.size,
-          mimeType: "audio/mp4",
+          mimeType,
           filename: fname,
         });
       }
@@ -460,6 +486,7 @@
         chunks,
         playbackBlob: null,
         whisperOnly: true,
+        outputFormat: wantWav ? "wav" : "aac",
         durationSeconds: totalDur,
         sampleRate: 16000,
         engine: "ffmpeg-wasm",

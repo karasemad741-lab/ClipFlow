@@ -1209,6 +1209,229 @@ async function testRealMp4BoxMoovAtEndByteParity() {
   }
 }
 
+/* ---------- 15. Cohere Transcribe 2.0: Uncompressed 16 kHz Mono WAV Extraction ---------- */
+async function testCohereUncompressedWav16kSelection() {
+  const mp4boxFactory = () => {
+    let seen = 0;
+    const inst = {
+      onReady: null,
+      onSamples: null,
+      onError: null,
+      setExtractionOptions() {},
+      start() {},
+      releaseUsedSamples() {},
+      getTrackById() { return null; },
+      appendBuffer(buf) {
+        seen += 1;
+        if (seen === 1 && inst.onReady) {
+          inst.onReady({
+            audioTracks: [{
+              id: 2,
+              codec: "mp4a.40.2",
+              nb_samples: 45,
+              timescale: 48000,
+              duration: 48000,
+              audio: { sample_rate: 48000, channel_count: 2 },
+            }],
+          });
+        }
+        if (inst.onSamples && seen === 1) {
+          const batch = [];
+          for (let j = 0; j < 45; j += 1) {
+            batch.push({ number: j, cts: j * 1024, duration: 1024, is_sync: true, data: new Uint8Array(64) });
+          }
+          inst.onSamples(2, null, batch);
+        }
+        return buf.fileStart + buf.byteLength;
+      },
+      flush() {},
+    };
+    return inst;
+  };
+
+  const { ext, stats } = buildSandbox({ mp4boxFactory });
+  const mockVideo = {
+    name: "cohere-source.mp4",
+    size: 128 * 1024,
+    slice(s, e) {
+      const len = Math.max(0, e - s);
+      return { size: len, async arrayBuffer() { return new ArrayBuffer(len); } };
+    },
+  };
+
+  const out = await ext.extractAudioChunks(mockVideo, {
+    outputFormat: "wav",
+    preferUncompressedWav: true,
+    targetSampleRate: 16000,
+    maxChunkBytes: 3_500_000,
+    overlapSeconds: 1.5,
+  });
+
+  assert.equal(out.outputFormat, "wav", "Cohere mode must output uncompressed WAV.");
+  assert.equal(out.sampleRate, 16000, "Cohere WAV must be 16 kHz.");
+  assert.equal(out.playbackBlob, null, "Cohere WAV chunks must NEVER be reused as playbackBlob.");
+  assert.equal(out.whisperOnly, true);
+  assert.equal(out.chunks.length, 1);
+  const ch = out.chunks[0];
+  assert.equal(ch.mimeType, "audio/wav");
+  assert.equal(ch.filename, "chunk-000.wav");
+  assert.ok(ch.blob.size > 44 && ch.blob.size <= 3_500_000);
+
+  // Verify real RIFF/WAVE 16 kHz Mono 16-bit PCM header bytes
+  const hdr = new DataView(await ch.blob.slice(0, 44).arrayBuffer());
+  assert.equal(Buffer.from(hdr.buffer, 0, 4).toString("ascii"), "RIFF");
+  assert.equal(Buffer.from(hdr.buffer, 8, 4).toString("ascii"), "WAVE");
+  assert.equal(hdr.getUint16(20, true), 1, "PCM format tag must be 1.");
+  assert.equal(hdr.getUint16(22, true), 1, "WAV must be mono (1 channel).");
+  assert.equal(hdr.getUint32(24, true), 16000, "WAV sample rate must be 16000 Hz.");
+  assert.equal(hdr.getUint16(34, true), 16, "WAV bit depth must be 16-bit.");
+
+  // Lossy AudioEncoder MUST NOT be invoked at all in Cohere WAV mode!
+  assert.equal(stats().encoderClosedCount, 0, "AudioEncoder must be bypassed completely in uncompressed WAV mode.");
+}
+
+/* ---------- 16. Cohere Monthly Quota Tracker (1,000 req/month) & 20 req/min Sliding-Window Pacer ---------- */
+function testCohereQuotaTrackerAnd20RpmPacing() {
+  const { ext } = buildSandbox();
+  const backing = new Map();
+  const fakeStorage = {
+    getItem(k) { return backing.has(k) ? backing.get(k) : null; },
+    setItem(k, v) { backing.set(k, String(v)); },
+  };
+  let now = Date.UTC(2026, 4, 15, 10, 0, 0); // May 2026
+  const tracker = ext.createCohereQuotaTracker({
+    storage: fakeStorage,
+    nowFn: () => now,
+  });
+
+  const s0 = tracker.getSnapshot();
+  assert.equal(s0.monthKey, "clipflow_cohere_quota_2026-05");
+  assert.equal(s0.limit, 1000);
+  assert.equal(s0.remaining, 1000);
+  assert.equal(s0.estRemainingMinutes, 1800); // 1000 * 1.80 min
+  assert.equal(tracker.getPacingWaitMs(), 0);
+
+  // Send 18 requests within 18 seconds -> still under safe cap 19
+  for (let i = 0; i < 18; i += 1) {
+    now += 1000;
+    tracker.recordRequest();
+  }
+  assert.equal(tracker.getPacingWaitMs(), 0, "18 requests in 60s must not trigger pacing wait.");
+  assert.equal(tracker.getSnapshot().remaining, 982);
+  assert.equal(tracker.getSnapshot().rpmUsed, 18);
+
+  // 19th request hits safe cap -> automatic pacing wait kicks in before hitting 20/min!
+  now += 1000;
+  tracker.recordRequest();
+  const waitMs = tracker.getPacingWaitMs();
+  assert.ok(waitMs >= 40_000 && waitMs <= 45_000, `Expected ~42s pacing wait on 19th req, got ${waitMs}ms.`);
+
+  // After oldest request ages past 60s, wait drops to 0
+  now += 45_000;
+  assert.equal(tracker.getPacingWaitMs(), 0, "Pacing wait must clear once sliding 60s window opens.");
+
+  // Manual sync adjustment (e.g. used on another PC)
+  const adjusted = tracker.setUsed(120);
+  assert.equal(adjusted.used, 120);
+  assert.equal(adjusted.remaining, 880);
+  assert.equal(adjusted.estRemainingMinutes, Math.round(880 * 1.80));
+
+  // Calendar month rollover resets counter automatically to 1,000 remaining
+  now = Date.UTC(2026, 5, 1, 8, 0, 0); // June 2026
+  const june = tracker.getSnapshot();
+  assert.equal(june.monthKey, "clipflow_cohere_quota_2026-06");
+  assert.equal(june.used, 0);
+  assert.equal(june.remaining, 1000);
+}
+
+/* ---------- 17. Per-Segment Words Merge + Deterministic Word Realignment After Sentence Edit ---------- */
+function testMergePerSegmentWordsAndRealign() {
+  const { ext } = buildSandbox();
+  const merged = ext.mergeChunkTranscripts([
+    {
+      index: 0,
+      startOffset: 0,
+      endOffset: 10,
+      segments: [
+        {
+          start: 0.2,
+          end: 4.5,
+          text: "أهلاً بكم النهاردة",
+          words: [
+            { word: "أهلاً", start: 0.2, end: 1.1 },
+            { word: "بكم", start: 1.2, end: 2.3 },
+            { word: "النهاردة", start: 2.5, end: 4.5 },
+          ],
+        },
+        {
+          start: 8.6,
+          end: 9.9,
+          text: "كلام مهم جداً",
+          words: [
+            { word: "كلام", start: 8.6, end: 9.0 },
+            { word: "مهم", start: 9.1, end: 9.5 },
+            { word: "جداً", start: 9.55, end: 9.9 },
+          ],
+        },
+      ],
+      words: [],
+    },
+    {
+      index: 1,
+      startOffset: 8.5,
+      endOffset: 16,
+      segments: [
+        {
+          start: 0.1,
+          end: 1.4,
+          text: "كلام مهم جداً",
+          words: [
+            { word: "كلام", start: 0.1, end: 0.5 },
+            { word: "مهم", start: 0.6, end: 1.0 },
+            { word: "جداً", start: 1.05, end: 1.4 },
+          ],
+        },
+        {
+          start: 1.8,
+          end: 4.2,
+          text: "في الفيديو ده",
+          words: [
+            { word: "في", start: 1.8, end: 2.2 },
+            { word: "الفيديو", start: 2.3, end: 3.3 },
+            { word: "ده", start: 3.4, end: 4.2 },
+          ],
+        },
+      ],
+      words: [],
+    },
+  ], 1.5);
+
+  assert.equal(merged.segments.length, 3, "Overlap segment must deduplicate into 3 total segments.");
+  assert.equal(merged.segments[0].words.length, 3);
+  assert.equal(merged.segments[1].words.length, 3, "Boundary segment must retain 3 deduplicated words.");
+  assert.equal(merged.segments[2].words.length, 3);
+  assert.equal(merged.segments[2].words[0].start, 10.3, "Chunk 1 word timestamps must shift by startOffset=8.5.");
+
+  // Sentence edit: replace middle word & insert a new word -> untouched anchor timestamps MUST stay exact!
+  const originalWords = [
+    { word: "أهلاً", start: 0.2, end: 1.1 },
+    { word: "بكم", start: 1.2, end: 2.3 },
+    { word: "النهاردة", start: 2.5, end: 4.5 },
+  ];
+  const edited = ext.realignSegmentWords(originalWords, "أهلاً وسهلاً فيكم النهاردة", 0.2, 4.5);
+  assert.equal(edited.length, 4);
+  assert.equal(edited[0].word, "أهلاً");
+  assert.equal(edited[0].start, 0.2, "First anchored word must preserve exact start.");
+  assert.equal(edited[0].end, 1.1, "First anchored word must preserve exact end.");
+  assert.equal(edited[3].word, "النهاردة");
+  assert.equal(edited[3].start, 2.5, "Last anchored word must preserve exact start.");
+  assert.equal(edited[3].end, 4.5, "Last anchored word must preserve exact end.");
+  assert.ok(edited[1].start >= 1.1 && edited[2].end <= 2.5, "Inserted words must fit cleanly inside [1.1, 2.5] gap.");
+  for (let i = 1; i < edited.length; i += 1) {
+    assert.ok(edited[i].start >= edited[i - 1].start, "Realigned words must be strictly monotonic.");
+  }
+}
+
 async function main() {
   testChunkBoundaryPlanner();
   await testStreamingChunkerByteLimitAndOverlap();
@@ -1224,7 +1447,10 @@ async function main() {
   testMultiChannel51Downmix();
   await testSampleDataValidationAndDirectFileFallback();
   await testRealMp4BoxMoovAtEndByteParity();
-  process.stdout.write("Web audio extractor, Premiere esds/ADTS/moov scanner, sample hydration, lazy WASM WORKERFS & transcript merge tests passed.\n");
+  await testCohereUncompressedWav16kSelection();
+  testCohereQuotaTrackerAnd20RpmPacing();
+  testMergePerSegmentWordsAndRealign();
+  process.stdout.write("Web audio extractor, Cohere WAV/pacing/realign, Premiere esds/ADTS/moov scanner, sample hydration, lazy WASM WORKERFS & transcript merge tests passed.\n");
 }
 
 main().catch((err) => {
