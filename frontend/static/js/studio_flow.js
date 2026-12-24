@@ -2261,6 +2261,28 @@
     return S.webAuth;
   }
 
+  function positionAsrPopover() {
+    const toggleBtn = $("flow-asr-toggle");
+    const pop = $("flow-asr-popover");
+    if (!toggleBtn || !pop || pop.hidden) return;
+    if (typeof toggleBtn.getBoundingClientRect !== "function") return;
+    const rect = toggleBtn.getBoundingClientRect();
+    const vw = window.innerWidth || 1280;
+    const vh = window.innerHeight || 800;
+    const margin = 12;
+    const popW = Math.min(352, Math.max(260, vw - margin * 2));
+    const isRtl = document.documentElement.dir === "rtl";
+    // Align popover's trailing edge with trigger button, then clamp strictly inside viewport
+    let left = isRtl ? rect.left : (rect.right - popW);
+    left = Math.max(margin, Math.min(vw - popW - margin, left));
+    const top = Math.max(margin, Math.min(vh - 140, rect.bottom + 8));
+    pop.style.width = `${Math.round(popW)}px`;
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.right = "auto";
+    pop.style.top = `${Math.round(top)}px`;
+    pop.style.maxHeight = `${Math.max(220, Math.round(vh - top - margin))}px`;
+  }
+
   function renderAsrWidget() {
     const widget = $("flow-asr-widget");
     const toggleBtn = $("flow-asr-toggle");
@@ -2281,17 +2303,19 @@
     const isCohere = displayProv === "cohere";
     const remTone = snap.remaining <= 0 ? " is-low" : snap.remaining <= 150 ? " is-warn" : "";
     const badgeCls = isCohere ? "is-cohere" : "is-groq";
+    const shortName = isCohere ? "Cohere 2.0" : "Groq";
     const badgeLbl = isCohere ? T("asr_badge_cohere") : T("asr_badge_groq");
     const estShort = fmtQuotaMinutes(snap.estRemainingMinutes);
-    const rpmHtml = snap.rpmUsed > 0
-      ? `<span class="flow-asr-rpm-chip">${snap.rpmUsed}/${snap.rpmLimit}</span>`
-      : "";
 
+    // Ultra-compact single-row pill in the topbar (zero overflow/overlap);
+    // full WAV HQ badge, progress bar, estimated hours, live RPM & engine controls live inside the popover.
+    toggleBtn.classList.toggle("is-cohere", isCohere);
+    toggleBtn.classList.toggle("is-groq", !isCohere);
     toggleBtn.setAttribute("aria-expanded", String(Boolean(S.asrPopoverOpen)));
-    toggleBtn.innerHTML = `<span class="flow-asr-badge ${badgeCls}"><i class="flow-asr-dot" aria-hidden="true"></i>${esc(badgeLbl)}</span>`
-      + `<span class="flow-quota-chip${remTone}"><b>${snap.remaining}</b><span>/${snap.limit}</span>`
-      + `<span class="flow-quota-mini-bar" aria-hidden="true"><i style="width:${snap.pctRemaining}%"></i></span>`
-      + `<span class="flow-quota-est-hide">~${esc(estShort)}</span></span>${rpmHtml}`;
+    toggleBtn.title = `${badgeLbl} · ${snap.remaining}/${snap.limit} (~${estShort})`;
+    toggleBtn.innerHTML = `<span class="flow-asr-pill-eng ${badgeCls}"><i class="flow-asr-dot" aria-hidden="true"></i><span>${esc(shortName)}</span></span>`
+      + `<span class="flow-asr-sep" aria-hidden="true"></span>`
+      + `<span class="flow-quota-chip${remTone}"><b>${snap.remaining}</b><span>/${snap.limit}</span></span>`;
 
     pop.hidden = !S.asrPopoverOpen;
     if (!S.asrPopoverOpen) return;
@@ -2309,7 +2333,10 @@
       : "";
 
     pop.innerHTML = `<div class="flow-asr-pop-head">
-        <h3 class="flow-asr-pop-title">${esc(T("asr_widget_title"))}</h3>
+        <div class="flow-asr-pop-head-meta">
+          <h3 class="flow-asr-pop-title">${esc(T("asr_widget_title"))}</h3>
+          <span class="flow-asr-badge ${badgeCls}"><i class="flow-asr-dot" aria-hidden="true"></i>${esc(badgeLbl)}</span>
+        </div>
         <button type="button" class="flow-asr-pop-close" data-action="asr-pop-close" aria-label="×">×</button>
       </div>
       <div class="flow-quota-card">
@@ -2320,7 +2347,7 @@
         <div class="flow-quota-track${remTone}"><i style="width:${snap.pctRemaining}%"></i></div>
         <div class="flow-quota-row">
           <span class="flow-quota-sub">${esc(T("asr_quota_est", estShort))}</span>
-          <span class="flow-quota-sub">${esc(T("asr_quota_rpm", snap.rpmUsed, snap.rpmLimit))}</span>
+          <span class="flow-asr-rpm-chip">${esc(T("asr_quota_rpm", snap.rpmUsed, snap.rpmLimit))}</span>
         </div>
         <div class="flow-quota-meta">
           <span>${esc((snap.monthKey || "").replace("clipflow_cohere_quota_", ""))}</span>
@@ -2349,11 +2376,12 @@
         </button>
       </div>
       <p class="flow-asr-lock-note">${esc(T("asr_lock_note"))}</p>`;
+    positionAsrPopover();
   }
 
   function renderWebTopbarControls() {
     renderAsrWidget();
-    const rightEl = document.querySelector(".flow-topbar-end") || document.querySelector(".flow-topbar-r");
+    const rightEl = document.querySelector(".flow-topbar-controls") || document.querySelector(".flow-topbar-end");
     if (!rightEl) return;
     let btn = rightEl.querySelector("[data-web-logout-btn]");
     const showLogout = isWebMode() && runtimeFeatures().login_auth && S.webAuth.authenticated;
@@ -2369,7 +2397,7 @@
       btn.dataset.action = "web-logout";
       rightEl.appendChild(btn);
     }
-    btn.innerHTML = `${ICONS.logOut}<span>${esc(T("login_logout"))}</span>`;
+    btn.innerHTML = `${ICONS.logOut}<span class="flow-logout-lbl">${esc(T("login_logout"))}</span>`;
     btn.title = S.webAuth.username ? `${T("login_logout")} (${S.webAuth.username})` : T("login_logout");
   }
 
@@ -8069,6 +8097,9 @@
         S.asrQuotaEditing = false;
         renderAsrWidget();
       }
+    });
+    window.addEventListener("resize", () => {
+      if (S.asrPopoverOpen) positionAsrPopover();
     });
     $("flow-survey-back").addEventListener("click", () => gotoStep(S.step - 1));
     $("flow-survey-next").addEventListener("click", () => gotoStep(S.step + 1));

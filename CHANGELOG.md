@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-24 (`web-vercel` — Fix Topbar Zero-Sovrapposizioni, Pillola ASR Ultra-Compatta & Restyling Studio UI)
+
+- **1. Topbar sticky Flexbox a 3 zone senza sovrapposizioni (`frontend/templates/index.html`, `frontend/static/css/style.css`, `frontend/static/js/studio_flow.js`):**
+  - Ristrutturata `.flow-topbar` da grid rigido `1fr auto 1fr` (che faceva collidere `.flow-topbar-end` sui pallini degli step) a Flexbox `sticky` traslucido (`backdrop-filter: blur(12px)`) con sottogruppi `.flow-topbar-status` e `.flow-topbar-controls` ad altezza uniforme `32px`, `min-width: 0` e cascata responsive pulita (`<= 1280px` nasconde progress bar ridondante e testo logout; `<= 1080px` sposta lo stepper su una seconda riga centrata ordinata senza mai sovrapporre testi o tagliare controlli).
+  - Resa ultra-compatta la pillola `#flow-asr-toggle` (solo pallino stato + `Cohere 2.0`/`Groq` + contatore `rem/1000` su singola riga `32px`), spostando `WAV HQ`, barra mensile, stima ore, finestra live `X/20 req/min`, ripristino/modifica manuale e selettore emergenza Groq dentro `#flow-asr-popover` (`position: fixed; z-index: 150`) con ancoraggio dinamico `positionAsrPopover()` sicuro contro overflow sia in RTL arabo sia in LTR.
+- **2. Restyling visivo coerente & Editor Revisione Testi (`frontend/static/css/style.css`):**
+  - Armonizzate variabili CSS (`--surface-1/2/3`, `--radius-sm/lg/pill`, `--border`, `--shadow-sm/md`) in Light & Dark Mode; raffinate gerarchia CTA primaria/secondaria, dropzone upload, pannelli e layout split desktop (`max-width: 1200px`, anteprima sticky `top: 76px`).
+  - Migliorate le card di Revisione Testi: header con separatore pulito, accento laterale sul segmento attivo, Arabo `18.5px` leggibile con focus ring chiaro, sezione Italiano ben separata con `.flow-seg-field-head` a `min-height: 26px` per impedire salti di layout durante la ri-traduzione `AR -> IT`.
+- **3. Verifiche:**
+  - AUTO: branch `web-vercel`, `node --check` su tutti i 9 JS, controllo DOM 1:1 (`HTML_IDS=46 Duplicate=[] Missing=[]`), `node .\tests\test_frontend_sync.js`, `node .\tests\test_web_audio_chunking.js` e dry-run `scripts\build_vercel_public.py` (`13 static_files, 12 font_files`) — tutti PASS.
+
 ## 2026-12-24 (`web-vercel` — Fix Contatore Quota Mensile Cohere `1000->99` & Ri-traduzione Automatica a Senso Unico `AR -> IT` per Singolo Timestamp)
 
 - **1. Fix bug contatore quota mensile Cohere (`browser_audio_extractor.js`, `api/transcribe_chunk.py`, `studio_flow.js`, `style.css`):**
