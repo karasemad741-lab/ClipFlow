@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler
@@ -295,8 +296,12 @@ def handle_find_short(
         if not isinstance(seg, dict):
             continue
         try:
-            start = max(0.0, float(seg.get("start") or 0.0))
-            end = max(start + 0.05, float(seg.get("end") or start + 0.05))
+            raw_start = float(seg.get("start") or 0.0)
+            raw_end = float(seg.get("end") or raw_start + 0.05)
+            if not (math.isfinite(raw_start) and math.isfinite(raw_end)):
+                continue
+            start = max(0.0, raw_start)
+            end = max(start + 0.05, raw_end)
         except (TypeError, ValueError):
             continue
         label_text = str(seg.get("it") or seg.get("text") or seg.get("ar") or "").strip()
@@ -322,7 +327,7 @@ def handle_find_short(
             try:
                 u_s = float(clip.get("start_seconds") or 0.0)
                 u_e = float(clip.get("end_seconds") or 0.0)
-                if u_e > u_s:
+                if math.isfinite(u_s) and math.isfinite(u_e) and u_e > u_s:
                     used_clips.append((u_s, u_e))
             except (TypeError, ValueError):
                 continue
@@ -335,6 +340,8 @@ def handle_find_short(
 
     try:
         total_duration = float(data.get("total_duration_seconds") or max_end)
+        if not math.isfinite(total_duration):
+            total_duration = max_end
     except (TypeError, ValueError):
         total_duration = max_end
     total_duration = max(max_end, total_duration, 1.0)

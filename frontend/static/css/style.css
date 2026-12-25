@@ -171,6 +171,7 @@
   --border: var(--f-border);
   --radius-sm: 8px;
   --radius: 12px;
+  --radius-md: 12px;
   --radius-lg: 16px;
   --radius-pill: 999px;
   --shadow-sm: var(--f-shadow);
@@ -228,6 +229,7 @@ body {
   margin: 0;
   padding: 0;
   min-height: 100%;
+  overflow-x: clip;
   background: var(--f-bg-mica);
   background-attachment: fixed;
   color: var(--f-text);
@@ -2007,7 +2009,7 @@ html[lang="en"] {
   border-radius: 10px;
   border: 0;
   background: var(--f-primary);
-  color: #ffffff;
+  color: var(--f-primary-text);
   font: inherit;
   font-size: 15px;
   font-weight: 700;
@@ -4389,8 +4391,443 @@ textarea[data-seg-field="ar"],
   color: var(--f-green-text);
   border-color: color-mix(in srgb, var(--f-green) 35%, var(--f-border));
 }
+.flow-music-tag.is-top-used {
+  background: var(--f-amber-soft);
+  color: var(--f-amber-text);
+  border-color: color-mix(in srgb, var(--f-amber-text) 32%, var(--f-border));
+}
+.flow-music-tag.is-used {
+  background: var(--f-accent-soft);
+  color: var(--f-accent);
+  border-color: var(--f-accent-border);
+}
 .flow-music-card.is-active .flow-music-tag {
   background: var(--f-card);
+}
+.flow-music-card.is-active .flow-music-tag.is-top-used {
+  background: var(--f-amber-soft);
+}
+
+.flow-music-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+}
+.flow-music-search-wrap {
+  position: relative;
+  flex: 1 1 200px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+.flow-music-search-wrap .flow-ico {
+  position: absolute;
+  inset-inline-start: 11px;
+  width: 15px;
+  height: 15px;
+  color: var(--f-muted);
+  pointer-events: none;
+}
+.flow-music-search {
+  width: 100%;
+  height: 36px;
+  padding-block: 6px;
+  padding-inline: 34px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--f-input-border);
+  background: var(--f-input-bg);
+  color: var(--f-text);
+  font: inherit;
+  font-size: 13.5px;
+  transition: border-color 0.14s, box-shadow 0.14s;
+}
+.flow-music-search:focus {
+  outline: none;
+  border-color: var(--f-accent);
+  box-shadow: var(--f-ring);
+}
+.flow-music-sort-hint {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--f-amber-text);
+  white-space: nowrap;
+}
+.flow-music-list-scroll {
+  max-height: 430px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-inline-end: 4px;
+  scrollbar-width: thin;
+}
+.flow-music-empty {
+  margin: 12px 0 4px;
+  text-align: center;
+  font-size: 13px;
+}
+
+/* ---------- Accessible Focus Rings (Light & Dark) ---------- */
+.flow-btn:focus-visible,
+.flow-opt:focus-visible,
+.flow-dot:focus-visible,
+.flow-music-none-card:focus-visible,
+.flow-music-play:focus-visible,
+.flow-music-select:focus-visible,
+.flow-play-btn:focus-visible,
+.flow-skip-btn:focus-visible,
+.flow-font-card:focus-visible,
+.flow-mini-retranslate:focus-visible,
+.flow-lang-switch button:focus-visible,
+.flow-icon-toggle:focus-visible,
+.flow-asr-trigger:focus-visible,
+.flow-web-logout-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--f-ring);
+}
+
+/* =====================================================================
+   Smartphone & Tablet Responsive Adaptation (<= 768px and <= 480px)
+   Preserves ALL desktop tabs, steps & features (> 1080px untouched).
+   ===================================================================== */
+@media (max-width: 768px) {
+  .flow-root,
+  .flow-main,
+  .flow-step,
+  .flow-panel,
+  .flow-split,
+  .flow-split-l,
+  .flow-split-r,
+  .flow-stage-col {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .flow-main {
+    padding: 16px 12px calc(108px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Compact Topbar + Smooth Horizontally Scrollable Stepper */
+  .flow-topbar {
+    padding: 8px 12px;
+    gap: 6px 10px;
+  }
+  .flow-topbar-start {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .flow-topbar-end {
+    flex: 1 1 auto;
+    justify-content: flex-end;
+    gap: 6px;
+    min-width: 0;
+  }
+  .flow-topbar-status,
+  .flow-topbar-controls {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .flow-topbar-center {
+    flex: 1 0 100%;
+    max-width: 100%;
+    overflow: hidden;
+    padding-top: 6px;
+    gap: 6px;
+  }
+  .flow-dots {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 2px 2px 4px;
+  }
+  .flow-dots::-webkit-scrollbar {
+    display: none;
+  }
+  .flow-dot {
+    flex: 0 0 auto;
+    min-width: 44px;
+    height: 36px;
+    padding-inline: 10px;
+    font-size: 12px;
+    gap: 5px;
+  }
+  .flow-survey-label {
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  /* Centered & Viewport-Contained ASR Popover */
+  #flow-asr-popover,
+  .flow-asr-popover {
+    max-width: calc(100vw - 20px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  /* Single-Column Stacked Split Steps: Video + Canvas Preview on Top */
+  .flow-split {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .flow-split-r {
+    position: static;
+    order: -1;
+  }
+  .flow-stage {
+    width: auto;
+    height: min(46dvh, 400px);
+    max-width: 100%;
+    aspect-ratio: 9 / 16;
+  }
+  .flow-stage.is-wide {
+    width: min(100%, calc(34dvh * 16 / 9));
+    height: auto;
+    max-width: 100%;
+    aspect-ratio: 16 / 9;
+  }
+
+  /* Panels, Grids & 16-Font Mobile Grid (2 Columns) */
+  .flow-panel {
+    padding: 14px;
+    border-radius: 14px;
+  }
+  .flow-q-head h1 {
+    font-size: 20px;
+  }
+  .flow-font-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .flow-font-card {
+    padding: 10px;
+    min-height: 76px;
+  }
+  .flow-font-sample {
+    font-size: 19px;
+  }
+  .flow-font-sample.is-latin {
+    font-size: 17px;
+  }
+
+  /* Step 6 Music List & Cards */
+  .flow-music-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .flow-music-list-scroll {
+    max-height: 360px;
+  }
+  .flow-music-card {
+    padding: 9px 10px;
+  }
+  .flow-music-play {
+    width: 42px;
+    height: 42px;
+    font-size: 15px;
+  }
+  .flow-music-none-card {
+    min-height: 54px;
+    padding: 12px;
+  }
+  .flow-music-sort-hint {
+    white-space: normal;
+  }
+
+  /* Revisione Testi: Easy Touch Reset (↺) & Retranslate (↻) + Strict LTR/RTL */
+  .flow-seg-card {
+    padding: 12px;
+  }
+  .flow-mini-retranslate {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+    font-size: 16px;
+    border-radius: 10px;
+  }
+  .flow-seg-field-head {
+    flex-wrap: wrap;
+    min-height: 40px;
+  }
+
+  /* Touch-Friendly Targets (>= 40-44px) & Prevent iOS Safari Auto-Zoom (font-size >= 16px) */
+  .flow-btn {
+    min-height: 42px;
+    padding-inline: 14px;
+  }
+  .flow-btn-sm {
+    min-height: 40px;
+    padding-inline: 12px;
+  }
+  .flow-play-btn {
+    min-width: 48px;
+    height: 42px;
+  }
+  .flow-skip-btn {
+    min-width: 42px;
+    height: 40px;
+    padding-inline: 10px;
+  }
+  .flow-pill,
+  .flow-seg-ctl button,
+  .flow-tpl-icon-btn,
+  .flow-lang-switch button,
+  .flow-icon-toggle,
+  .flow-asr-trigger,
+  .flow-web-logout-btn {
+    min-height: 40px;
+  }
+  .flow-icon-toggle {
+    min-width: 40px;
+  }
+  .flow-tpl-icon-btn {
+    min-width: 40px;
+  }
+  .flow-seek-wrap {
+    padding-block: 10px;
+  }
+  input[type="range"] {
+    min-height: 36px;
+    touch-action: pan-y;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    width: 22px;
+    height: 22px;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 22px;
+    height: 22px;
+  }
+  input[type="text"],
+  input[type="search"],
+  input[type="number"],
+  input[type="password"],
+  input[type="url"],
+  textarea,
+  select {
+    font-size: 16px;
+  }
+  .flow-seg-card textarea.flow-ar {
+    font-size: 18px;
+  }
+
+  /* Safe-Area Fixed Footer & Toast */
+  .flow-survey-foot {
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+  .flow-survey-foot-inner {
+    gap: 8px;
+  }
+  .flow-survey-foot .flow-btn-primary {
+    min-width: 132px;
+  }
+  .flow-toast {
+    bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+    max-width: calc(100vw - 24px);
+  }
+  .flow-row {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .flow-row-actions {
+    flex-wrap: wrap;
+  }
+  .flow-ov-top-row {
+    flex-wrap: wrap;
+  }
+  .flow-ov-meta-row {
+    flex-wrap: wrap;
+  }
+  .flow-login-card {
+    width: calc(100vw - 24px);
+    max-width: 420px;
+    padding: 20px 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .flow-main {
+    padding: 12px 10px calc(104px + env(safe-area-inset-bottom, 0px));
+  }
+  .flow-topbar {
+    padding: 7px 10px;
+  }
+  .flow-logo {
+    font-size: 15px;
+    gap: 6px;
+  }
+  .flow-stage {
+    height: min(42dvh, 350px);
+  }
+  .flow-player-bar {
+    padding: 8px 10px 10px;
+  }
+  .flow-transport {
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: space-between;
+  }
+  .flow-transport-group {
+    gap: 5px;
+  }
+  .flow-stage-time {
+    font-size: 11.5px;
+  }
+  .flow-survey-foot-inner {
+    flex-wrap: nowrap;
+  }
+  .flow-survey-foot .flow-btn-primary {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .flow-survey-status {
+    display: none;
+  }
+  .flow-font-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .flow-font-card-top {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .flow-opt {
+    padding: 16px 12px;
+  }
+  .flow-row-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .flow-home-head {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .flow-home-head .flow-btn {
+    width: 100%;
+  }
+  .flow-grid {
+    grid-template-columns: 1fr;
+  }
+  .flow-hub-head {
+    flex-wrap: wrap;
+  }
+  .flow-ws-banner {
+    padding: 14px;
+  }
+  .flow-ws-banner-actions {
+    width: 100%;
+  }
+  .flow-ws-banner-actions .flow-btn {
+    width: 100%;
+  }
 }
 
 

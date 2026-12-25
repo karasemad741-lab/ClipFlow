@@ -365,6 +365,8 @@ def send_json(
     handler.send_response(int(status_code))
     handler.send_header("Content-Type", "application/json; charset=utf-8")
     handler.send_header("Cache-Control", "no-store")
+    handler.send_header("X-Content-Type-Options", "nosniff")
+    handler.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
     handler.send_header("Content-Length", str(len(encoded)))
     if extra_headers:
         for k, v in extra_headers:

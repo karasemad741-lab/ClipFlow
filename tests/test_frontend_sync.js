@@ -1627,9 +1627,10 @@ async function testAudioPresetsVolumeAndPcmMixer() {
   const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
   const creditsMd = fs.readFileSync(creditsPath, "utf8");
   assert.equal(Array.isArray(manifest), true);
-  assert.ok(manifest.length >= 8, `Expected >= 8 audio presets, got ${manifest.length}.`);
+  assert.ok(manifest.length >= 20, `Expected >= 20 audio presets, got ${manifest.length}.`);
 
   const seenIds = new Set();
+  let totalPresetBytes = 0;
   for (const item of manifest) {
     assert.ok(item.id && !seenIds.has(item.id), `Duplicate or missing preset id: ${item.id}`);
     seenIds.add(item.id);
@@ -1641,6 +1642,7 @@ async function testAudioPresetsVolumeAndPcmMixer() {
     const mp3Path = path.join(presetsDir, item.file);
     assert.equal(fs.existsSync(mp3Path), true, `Missing preset MP3 file on disk: ${item.file}`);
     const stat = fs.statSync(mp3Path);
+    totalPresetBytes += stat.size;
     assert.ok(stat.size >= 100_000 && stat.size <= 1_500_000, `Preset ${item.file} size out of expected lightweight range: ${stat.size}B`);
     const hdr = fs.readFileSync(mp3Path).subarray(0, 3);
     const validMp3 = (
@@ -1650,17 +1652,82 @@ async function testAudioPresetsVolumeAndPcmMixer() {
     assert.equal(validMp3, true, `Preset ${item.file} must have a valid MP3/ID3 header.`);
     assert.ok(creditsMd.includes(item.file), `CREDITS_CC0.md must document ${item.file}.`);
   }
+  assert.ok(
+    totalPresetBytes <= 14 * 1024 * 1024,
+    `Total audio preset catalog size must remain compact (<= 14 MB), got ${(totalPresetBytes / (1024 * 1024)).toFixed(2)} MB.`,
+  );
 
-  // Extract calibrated volume & exclusive preview helpers from studio_flow.js
+  // Extract calibrated volume, exclusive preview & Most Used tracker helpers from studio_flow.js
   const mStart = jsSource.indexOf("const MUSIC_DEFAULT_VOLUME_PCT = 8;");
   const mEnd = jsSource.indexOf("const DEFAULT_TITLE =", mStart);
   assert.notEqual(mStart, -1, "MUSIC_DEFAULT_VOLUME_PCT helpers must exist in studio_flow.js.");
   assert.notEqual(mEnd, -1, "DEFAULT_TITLE boundary not found.");
   const mSb = {};
   vm.runInNewContext(
-    `${jsSource.slice(mStart, mEnd)}\nthis.MUSIC_DEFAULT_VOLUME_PCT = MUSIC_DEFAULT_VOLUME_PCT;\nthis.MUSIC_MIN_VOLUME_PCT = MUSIC_MIN_VOLUME_PCT;\nthis.MUSIC_MAX_VOLUME_PCT = MUSIC_MAX_VOLUME_PCT;\nthis.clampMusicVolumePercent = clampMusicVolumePercent;\nthis.musicPercentToGain = musicPercentToGain;\nthis.gainToMusicPercent = gainToMusicPercent;\nthis.createExclusiveAudioPreviewController = createExclusiveAudioPreviewController;`,
+    `${jsSource.slice(mStart, mEnd)}\nthis.MUSIC_DEFAULT_VOLUME_PCT = MUSIC_DEFAULT_VOLUME_PCT;\nthis.MUSIC_MIN_VOLUME_PCT = MUSIC_MIN_VOLUME_PCT;\nthis.MUSIC_MAX_VOLUME_PCT = MUSIC_MAX_VOLUME_PCT;\nthis.clampMusicVolumePercent = clampMusicVolumePercent;\nthis.musicPercentToGain = musicPercentToGain;\nthis.gainToMusicPercent = gainToMusicPercent;\nthis.createExclusiveAudioPreviewController = createExclusiveAudioPreviewController;\nthis.createMusicUsageTracker = createMusicUsageTracker;`,
     mSb,
   );
+
+  // Verify Most Used preset tracker (localStorage clipflow.music.usage.v1, session dedup, export bump, deterministic sorting)
+  const memStore = new Map();
+  const fakeStorage = {
+    getItem(k) { return memStore.has(k) ? memStore.get(k) : null; },
+    setItem(k, v) { memStore.set(k, String(v)); },
+  };
+  let fakeNow = 1_700_000_000_000;
+  const tracker = mSb.createMusicUsageTracker({
+    storage: fakeStorage,
+    storageKey: "clipflow.music.usage.v1",
+    nowFn: () => { fakeNow += 1000; return fakeNow; },
+  });
+  // Before any usage, manifest order is preserved verbatim
+  assert.deepEqual(
+    tracker.sortPresetTracks(manifest).map((t) => t.id),
+    manifest.map((t) => t.id),
+    "With zero usage, preset tracks must preserve manifest.json order.",
+  );
+  assert.equal(tracker.getTopTrackId(manifest), null);
+
+  // Clicking same track repeatedly in the same project session counts ONLY ONCE
+  const track15 = manifest[14];
+  const track5 = manifest[4];
+  const track19 = manifest[18];
+  tracker.recordSelection(track15.id, "proj1:media1");
+  tracker.recordSelection(track15.id, "proj1:media1");
+  tracker.recordSelection(track15.id, "proj1:media1");
+  assert.equal(tracker.getUsage(track15.id).count, 1, "Repeated clicks in same session must not double-count.");
+
+  // Selecting track5 later in same session gives count=1 with newer lastUsedAt -> sorts ahead of track15!
+  tracker.recordSelection(track5.id, "proj1:media1");
+  const sortedTie = tracker.sortPresetTracks(manifest);
+  assert.equal(sortedTie[0].id, track5.id, "Tie-break on equal count must put more recent lastUsedAt first.");
+  assert.equal(sortedTie[1].id, track15.id);
+  assert.equal(sortedTie[2].id, manifest[0].id, "Unused tracks must preserve original manifest.json order.");
+
+  // Completing an export with track19 increments its count; exporting again puts track19 firmly #1 (count=2)
+  tracker.recordSelection(track19.id, "proj2:media2");
+  tracker.recordExport(track19.id);
+  assert.equal(tracker.getUsage(track19.id).count, 2);
+  const sortedAfterExport = tracker.sortPresetTracks(manifest);
+  assert.equal(sortedAfterExport[0].id, track19.id, "Highest usage count must sort first.");
+  assert.equal(tracker.getTopTrackId(manifest), track19.id);
+
+  // Persistence round-trip via clipflow.music.usage.v1
+  const persistedRaw = memStore.get("clipflow.music.usage.v1");
+  assert.ok(persistedRaw, "Usage map must persist under clipflow.music.usage.v1.");
+  const reloadedTracker = mSb.createMusicUsageTracker({ storage: fakeStorage, storageKey: "clipflow.music.usage.v1" });
+  assert.equal(reloadedTracker.getUsage(track19.id).count, 2);
+  assert.equal(reloadedTracker.sortPresetTracks(manifest)[0].id, track19.id);
+
+  // Step 6 markup must ALWAYS keep "Nessuna musica" card pinned BEFORE the preset tracks list
+  const s6Start = jsSource.indexOf("function step6LeftColumnHtml()");
+  const s6End = jsSource.indexOf("function step6Music()", s6Start);
+  assert.notEqual(s6Start, -1);
+  const s6Body = jsSource.slice(s6Start, s6End);
+  const idxNoneCard = s6Body.indexOf('class="flow-music-none-card');
+  const idxPresetsRender = s6Body.indexOf("${presetCardsHtml}");
+  assert.ok(idxNoneCard !== -1 && idxPresetsRender !== -1 && idxNoneCard < idxPresetsRender, "Step 6 must keep 'Nessuna musica' pinned above preset tracks.");
+  assert.match(s6Body, /musicUsageTracker\.sortPresetTracks\(/u, "Step 6 must sort presets with musicUsageTracker.sortPresetTracks.");
 
   // Verify default 8% & strict [0, 35] clamping
   assert.equal(mSb.MUSIC_DEFAULT_VOLUME_PCT, 8);
@@ -1967,6 +2034,62 @@ function testLocalizationSyncNotranslateAndBidiFields() {
   );
 }
 
+/* ---------- 14. Smartphone Responsive CSS & Security/UI Audit Regressions ---------- */
+function testMobileResponsiveAndSecurityAuditRegressions() {
+  // 1. Mobile responsive @media breakpoints (<= 768px and <= 480px)
+  assert.match(cssSource, /@media\s*\(max-width:\s*768px\)/u, "style.css must define @media (max-width: 768px) responsive block.");
+  assert.match(cssSource, /@media\s*\(max-width:\s*480px\)/u, "style.css must define @media (max-width: 480px) responsive block.");
+  assert.match(cssSource, /overflow-x:\s*clip;/u, "html/body must prevent horizontal overflow with overflow-x: clip.");
+  assert.match(cssSource, /overflow-x:\s*auto;[\s\S]*?-webkit-overflow-scrolling:\s*touch;[\s\S]*?scrollbar-width:\s*none;/u, "Mobile stepper (.flow-dots) must scroll horizontally smoothly without scrollbar.");
+  assert.match(cssSource, /env\(safe-area-inset-bottom/u, "Mobile footer and main area must respect safe-area-inset-bottom.");
+  assert.match(cssSource, /@media\s*\(max-width:\s*768px\)[\s\S]*?\.flow-font-grid\s*\{[\s\S]*?repeat\(2,\s*minmax\(0,\s*1fr\)\)/u, "Mobile font grid must render 2 columns on <= 768px.");
+  assert.match(cssSource, /@media\s*\(max-width:\s*768px\)[\s\S]*?textarea,[\s\S]*?font-size:\s*16px;/u, "Mobile inputs/textareas must enforce font-size >= 16px to prevent iOS Safari auto-zoom.");
+
+  // 2. CSS audit fixes: --radius-md defined & .flow-play-btn dark-mode readable color
+  assert.match(cssSource, /--radius-md:\s*12px;/u, ":root must define --radius-md.");
+  assert.match(cssSource, /\.flow-play-btn\s*\{[\s\S]*?color:\s*var\(--f-primary-text\);/u, ".flow-play-btn must use var(--f-primary-text) so Play/Pause icon stays visible in Dark Mode.");
+
+  // 3. JS audit fixes: safeCssFont/safeCssColor sanitization, defined pause/square icons, valid toast keys
+  const helperStart = jsSource.indexOf("const esc = (v) =>");
+  const helperEnd = jsSource.indexOf("const setPath =", helperStart);
+  assert.notEqual(helperStart, -1);
+  assert.notEqual(helperEnd, -1);
+  const secSb = {};
+  vm.runInNewContext(
+    `${jsSource.slice(helperStart, helperEnd)}\nthis.esc = esc;\nthis.safeCssFont = safeCssFont;\nthis.safeCssColor = safeCssColor;`,
+    secSb,
+  );
+  assert.equal(secSb.safeCssFont("Cairo';background:url(javascript:alert(1))"), "Cairobackground:urljavascript:alert1");
+  assert.equal(secSb.safeCssFont("''\";{}"), "Cairo");
+  assert.equal(secSb.safeCssColor("#B061FF"), "#B061FF");
+  assert.equal(secSb.safeCssColor("transparent"), "transparent");
+  assert.equal(secSb.safeCssColor("red;background:url(x)", "#FFFFFF"), "#FFFFFF");
+
+  const iconsStart = jsSource.indexOf("const ICONS = {");
+  const iconsEnd = jsSource.indexOf("const ICO = ICONS;", iconsStart);
+  assert.notEqual(iconsStart, -1);
+  const iconsSlice = jsSource.slice(iconsStart, iconsEnd);
+  assert.match(iconsSlice, /\bpause:\s*ico\(/u, "ICONS.pause must be defined.");
+  assert.match(iconsSlice, /\bsquare:\s*ico\(/u, "ICONS.square must be defined.");
+  assert.equal((iconsSlice.match(/\brefresh:\s*ico\(/gu) || []).length, 1, "ICONS.refresh must not be duplicated.");
+
+  for (const badKey of ["toast_preset_deleted", "toast_preset_updated", "toast_preset_default"]) {
+    assert.equal(jsSource.includes(badKey), false, `Undefined i18n key '${badKey}' must not appear in studio_flow.js.`);
+  }
+  assert.match(jsSource, /window\.addEventListener\("beforeunload"/u, "studio_flow.js must clean up object URLs on beforeunload.");
+
+  // 4. Security headers in vercel.json (safe for WebCodecs/ffmpeg.wasm, zero COEP)
+  const vercelCfg = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8"));
+  const globalHeadersEntry = (vercelCfg.headers || []).find((h) => h.source === "/(.*)");
+  assert.ok(globalHeadersEntry, "vercel.json must define global security headers on /(.*).");
+  const hdrMap = Object.fromEntries((globalHeadersEntry.headers || []).map((h) => [h.key, h.value]));
+  assert.equal(hdrMap["X-Content-Type-Options"], "nosniff");
+  assert.equal(hdrMap["Referrer-Policy"], "strict-origin-when-cross-origin");
+  assert.equal(hdrMap["X-Frame-Options"], "DENY");
+  assert.ok(hdrMap["Permissions-Policy"], "vercel.json must define Permissions-Policy.");
+  assert.equal(JSON.stringify(vercelCfg).includes("Cross-Origin-Embedder-Policy"), false, "vercel.json must never set COEP.");
+}
+
 async function main() {
   testLegacyRemovalAndDomParity();
   testBilingualI18nParity();
@@ -1981,7 +2104,8 @@ async function main() {
   await testDistinctFontSetsAndCanvasPreload();
   await testAudioPresetsVolumeAndPcmMixer();
   testLocalizationSyncNotranslateAndBidiFields();
-  process.stdout.write("Unified trilingual frontend, Canvas compositor, WebCodecs streaming, CC0 audio presets & PCM mixer, i18n/notranslate/BiDi isolation, one-way AR->IT retranslation, per-segment reset, 16-font catalog & Web/Vercel storage tests passed.\n");
+  testMobileResponsiveAndSecurityAuditRegressions();
+  process.stdout.write("Unified trilingual frontend, Canvas compositor, WebCodecs streaming, 22 CC0 audio presets & Most Used sorting, smartphone responsive CSS, security/UI audit fixes, i18n/notranslate/BiDi isolation, one-way AR->IT retranslation, per-segment reset, 16-font catalog & Web/Vercel storage tests passed.\n");
 }
 
 main().catch((error) => {

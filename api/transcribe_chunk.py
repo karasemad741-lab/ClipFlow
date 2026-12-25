@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 import urllib.error
 import urllib.request
@@ -55,6 +56,8 @@ SEGMENT_MAX_DURATION_SECONDS = 5.5
 _SENTENCE_END_RE = re.compile(r"[.؟!،?؛…]+$")
 _LANG_RE = re.compile(r"^[a-zA-Z]{2,5}$")
 _SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
+_SAFE_MIME_RE = re.compile(r"^[A-Za-z0-9.+_-]+/[A-Za-z0-9.+_-]+$")
+_ALLOWED_AUDIO_MIME_PREFIXES = ("audio/", "video/mp4", "video/webm", "application/ogg", "application/octet-stream")
 
 _MONTHLY_QUOTA_PATTERNS = (
     "monthly",
@@ -102,6 +105,15 @@ def _sanitize_audio_filename(raw_name: str, *, default_ext: str = "wav") -> str:
     if "." not in cleaned:
         return f"{cleaned}.{default_ext}"
     return cleaned[:80]
+
+
+def _sanitize_audio_mime(raw_mime: str, *, default_mime: str = "audio/wav") -> str:
+    cand = (raw_mime or "").split(";", 1)[0].strip().lower()
+    if not cand or not _SAFE_MIME_RE.fullmatch(cand):
+        return default_mime
+    if not any(cand == p or (p.endswith("/") and cand.startswith(p)) for p in _ALLOWED_AUDIO_MIME_PREFIXES):
+        return default_mime
+    return cand
 
 
 def _extract_rate_limit_headers(headers: Any) -> dict[str, Any]:
@@ -159,8 +171,15 @@ def _normalize_word_list(raw_words: Any) -> list[dict[str, Any]]:
         word_text = str(w.get("word") if w.get("word") is not None else (w.get("text") or "")).strip()
         if not word_text:
             continue
-        start = max(0.0, round(float(w.get("start") or 0.0), 3))
-        end = max(start + 0.01, round(float(w.get("end") or start), 3))
+        try:
+            raw_start = float(w.get("start") or 0.0)
+            raw_end = float(w.get("end") or raw_start)
+        except (TypeError, ValueError):
+            continue
+        if not (math.isfinite(raw_start) and math.isfinite(raw_end)):
+            continue
+        start = max(0.0, round(raw_start, 3))
+        end = max(start + 0.01, round(raw_end, 3))
         words.append(
             {
                 "word": word_text,
@@ -275,7 +294,8 @@ def _build_multipart_body(
         )
 
     safe_fn = _sanitize_audio_filename(filename, default_ext=default_ext)
-    safe_mime = (mime_type or "audio/wav").split(";")[0].strip() or "audio/wav"
+    default_mime = "audio/wav" if default_ext == "wav" else "audio/mp4"
+    safe_mime = _sanitize_audio_mime(mime_type, default_mime=default_mime)
     parts.append(
         (
             f"--{boundary}\r\n"

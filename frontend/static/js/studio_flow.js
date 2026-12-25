@@ -9,6 +9,15 @@
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => (
     { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
   ));
+  const safeCssFont = (v, fallback = "Cairo") => {
+    const cleaned = String(v ?? "").replace(/['"\\;{}<>()\r\n]/g, "").trim();
+    return cleaned || fallback;
+  };
+  const safeCssColor = (v, fallback = "#FFFFFF") => {
+    const s = String(v ?? "").trim();
+    if (s === "transparent" || /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(s)) return s;
+    return fallback;
+  };
   const setPath = (obj, path, val) => {
     const keys = path.split(".");
     const last = keys.pop();
@@ -67,6 +76,7 @@
   const ASR_PROVIDER_KEY = "clipflow.web.asr.provider";
   const NAV_SESSION_KEY = "clipflow.nav.v1";
   const NAV_STORAGE_KEY = "clipflow.nav.persisted.v2";
+  const MUSIC_USAGE_KEY = "clipflow.music.usage.v1";
   const DEFAULT_CHANNEL_NAME = "Chiesa di San Atanasio BO";
 
   const I18N = {
@@ -500,6 +510,13 @@
       s6_mood_intimate_piano: "سكون",
       s6_mood_strings: "وتريات",
       s6_mood_sacred: "روحي",
+      s6_mood_acoustic: "أوتار هادئة",
+      s6_mood_cello: "تشيللو",
+      s6_most_used: "الأكثر استخداماً",
+      s6_used_count: (n) => `استُخدمت ${n}×`,
+      s6_search_ph: "ابحث باسم المقطوعة أو النمط…",
+      s6_no_match: "لا توجد مقطوعة مطابقة للبحث.",
+      s6_sorted_hint: "مرتّبة تلقائياً حسب الأكثر استخداماً",
       font_group_ar: "الخطوط العربية (8 خطوط مختلفة)",
       font_group_it: "الخطوط الإيطالية واللاتينية (8 خطوط مختلفة)",
       font_group_custom: "خطوطك المضافة",
@@ -960,6 +977,13 @@
       s6_mood_intimate_piano: "Intimo",
       s6_mood_strings: "Archi",
       s6_mood_sacred: "Spirituale",
+      s6_mood_acoustic: "Acustica",
+      s6_mood_cello: "Violoncello",
+      s6_most_used: "Più usata",
+      s6_used_count: (n) => `Usata ${n}×`,
+      s6_search_ph: "Cerca brano o stile…",
+      s6_no_match: "Nessun brano corrisponde alla ricerca.",
+      s6_sorted_hint: "Ordinate automaticamente per più usate",
       font_group_ar: "Font Arabi (8 stili distinti)",
       font_group_it: "Font Italiani / Latini (8 stili distinti)",
       font_group_custom: "I tuoi font caricati",
@@ -1420,6 +1444,13 @@
       s6_mood_intimate_piano: "Intimate",
       s6_mood_strings: "Strings",
       s6_mood_sacred: "Sacred",
+      s6_mood_acoustic: "Acoustic",
+      s6_mood_cello: "Cello",
+      s6_most_used: "Most used",
+      s6_used_count: (n) => `Used ${n}×`,
+      s6_search_ph: "Search track or mood…",
+      s6_no_match: "No tracks match your search.",
+      s6_sorted_hint: "Automatically sorted by most used",
       font_group_ar: "Arabic Fonts (8 distinct styles)",
       font_group_it: "Italian / Latin Fonts (8 distinct styles)",
       font_group_custom: "Your uploaded fonts",
@@ -1931,6 +1962,111 @@
     };
   }
 
+  function createMusicUsageTracker({
+    storage = null,
+    storageKey = "clipflow.music.usage.v1",
+    nowFn = () => Date.now(),
+  } = {}) {
+    const sessionSelected = new Set();
+
+    function readMap() {
+      const out = {};
+      if (!storage || typeof storage.getItem !== "function") return out;
+      try {
+        const raw = storage.getItem(storageKey);
+        if (!raw) return out;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return out;
+        for (const [k, v] of Object.entries(parsed)) {
+          if (!k || !v || typeof v !== "object") continue;
+          const count = Math.floor(Number(v.count) || 0);
+          const lastUsedAt = Number(v.lastUsedAt) || 0;
+          if (count > 0 && Number.isFinite(count) && Number.isFinite(lastUsedAt) && lastUsedAt >= 0) {
+            out[String(k)] = { count, lastUsedAt };
+          }
+        }
+      } catch { /* ignore corrupted storage */ }
+      return out;
+    }
+
+    let cache = readMap();
+
+    function persist() {
+      if (!storage || typeof storage.setItem !== "function") return;
+      try {
+        storage.setItem(storageKey, JSON.stringify(cache));
+      } catch { /* ignore storage quota errors */ }
+    }
+
+    function bump(trackId) {
+      const id = String(trackId || "").trim();
+      if (!id) return null;
+      const prev = cache[id];
+      const next = {
+        count: (prev ? prev.count : 0) + 1,
+        lastUsedAt: Number(nowFn()) || Date.now(),
+      };
+      cache[id] = next;
+      persist();
+      return { ...next };
+    }
+
+    function recordSelection(trackId, sessionKey = "default") {
+      const id = String(trackId || "").trim();
+      if (!id) return null;
+      const key = `${String(sessionKey || "default")}::${id}`;
+      if (sessionSelected.has(key)) {
+        return cache[id] ? { ...cache[id] } : { count: 0, lastUsedAt: 0 };
+      }
+      sessionSelected.add(key);
+      return bump(id);
+    }
+
+    function recordExport(trackId) {
+      return bump(trackId);
+    }
+
+    function getUsage(trackId) {
+      const id = String(trackId || "").trim();
+      const entry = id ? cache[id] : null;
+      return entry ? { count: entry.count, lastUsedAt: entry.lastUsedAt } : { count: 0, lastUsedAt: 0 };
+    }
+
+    function getAll() {
+      const copy = {};
+      for (const [k, v] of Object.entries(cache)) copy[k] = { ...v };
+      return copy;
+    }
+
+    function sortPresetTracks(tracks) {
+      if (!Array.isArray(tracks) || tracks.length <= 1) return Array.isArray(tracks) ? [...tracks] : [];
+      return tracks
+        .map((tr, index) => ({ tr, index, u: getUsage(tr && tr.id) }))
+        .sort((a, b) => {
+          if (b.u.count !== a.u.count) return b.u.count - a.u.count;
+          if (b.u.lastUsedAt !== a.u.lastUsedAt) return b.u.lastUsedAt - a.u.lastUsedAt;
+          return a.index - b.index;
+        })
+        .map((entry) => entry.tr);
+    }
+
+    function getTopTrackId(tracks) {
+      const sorted = sortPresetTracks(tracks);
+      if (!sorted.length) return null;
+      const top = sorted[0];
+      return getUsage(top && top.id).count > 0 ? String(top.id) : null;
+    }
+
+    return {
+      recordSelection,
+      recordExport,
+      getUsage,
+      getAll,
+      sortPresetTracks,
+      getTopTrackId,
+    };
+  }
+
   const DEFAULT_TITLE = { enabled: false, text: "", preset: "top_banner", duration_seconds: 5, top_margin_percent: 12, title_font_size: 62 };
   const DEFAULT_MUSIC = {
     enabled: false, track_id: null, music_volume: 0.08, ducking_enabled: true,
@@ -1998,6 +2134,7 @@
     fontFiles: [],
     presetTracks: [],
     tracks: [],
+    musicSearch: "",
     previewOverlay: "none", // "none" | "youtube_shorts" | "tiktok"
     channelName: getSavedChannelName(),
     selectedTemplateId: null,
@@ -2047,6 +2184,13 @@
     }
     return cohereQuotaTracker;
   }
+
+  const musicUsageTracker = createMusicUsageTracker({
+    storage: (() => {
+      try { return window.localStorage; } catch { return null; }
+    })(),
+    storageKey: MUSIC_USAGE_KEY,
+  });
 
   function getSavedAsrProvider() {
     try {
@@ -2778,11 +2922,13 @@
     const rect = toggleBtn.getBoundingClientRect();
     const vw = window.innerWidth || 1280;
     const vh = window.innerHeight || 800;
-    const margin = 12;
-    const popW = Math.min(352, Math.max(260, vw - margin * 2));
+    const margin = vw <= 480 ? 10 : 12;
+    const popW = Math.min(352, Math.max(240, vw - margin * 2));
     const isRtl = document.documentElement.dir === "rtl";
-    // Align popover's trailing edge with trigger button, then clamp strictly inside viewport
-    let left = isRtl ? rect.left : (rect.right - popW);
+    // Center on narrow mobile screens; otherwise align trailing edge with trigger button and clamp inside viewport
+    let left = vw <= 540
+      ? (vw - popW) / 2
+      : (isRtl ? rect.left : (rect.right - popW));
     left = Math.max(margin, Math.min(vw - popW - margin, left));
     const top = Math.max(margin, Math.min(vh - 140, rect.bottom + 8));
     pop.style.width = `${Math.round(popW)}px`;
@@ -2996,6 +3142,14 @@
   }
 
   async function webLogout() {
+    CanvasLoop.stop();
+    ShortPreview.stop();
+    stopReviewAudio();
+    stopStageMusic();
+    exclusiveMusicPreview.stopPreview({ notify: false });
+    if (stageVideo && !stageVideo.paused) {
+      try { stageVideo.pause(); } catch { /* ignore */ }
+    }
     try {
       await fetch("/api/auth", {
         method: "POST",
@@ -4042,6 +4196,8 @@
     arrowBack: ico('<path d="M19 12H5M12 19l-7-7 7-7"/>'),
     arrowForward: ico('<path d="M5 12h14M12 5l7 7-7 7"/>'),
     play: ico('<path d="m7 4 13 8-13 8V4z"/>'),
+    pause: ico('<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>'),
+    square: ico('<rect x="5" y="5" width="14" height="14" rx="2"/>'),
     edit: ico('<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>'),
     scissors: ico('<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/>'),
     languages: ico('<path d="M5 8h10M10 5v3M6 18c4-1.5 6.5-5 7.5-10M8 10c1 3 3 5.5 6 7"/><path d="m14 19 3.5-8L21 19M15.2 16.5h4.6"/>'),
@@ -4072,7 +4228,6 @@
     star: ico('<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>'),
     starFill: ico('<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="currentColor"/>'),
     minus: ico('<path d="M5 12h14"/>'),
-    refresh: ico('<path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M8 16H3v5"/>'),
     layers: ico('<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>'),
     thumbsUp: ico('<path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/>'),
     thumbsDown: ico('<path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/>'),
@@ -4382,6 +4537,9 @@
     stopReviewAudio();
     stopStageMusic();
     exclusiveMusicPreview.stopPreview({ notify: false });
+    if (name !== "survey" && stageVideo && !stageVideo.paused) {
+      try { stageVideo.pause(); } catch { /* ignore */ }
+    }
     if (name !== "hub") clearHubBlobUrl();
     if (name === "home") {
       clearRenderResult();
@@ -4491,7 +4649,7 @@
         ? `<span class="flow-badge-ready">${ICONS.film}<span>${esc(countText)}</span></span>`
         : `<span class="flow-badge-draft">${ICONS.clock}<span>${esc(countText)}</span></span>`;
       const shortsChip = p.shorts_count > 0 ? `<span class="flow-meta-item">${ICONS.sparkles}<span>${p.shorts_count}</span></span>` : "";
-      return `<article class="flow-card" data-action="open-project" data-id="${p.id}" tabindex="0">
+      return `<article class="flow-card" data-action="open-project" data-id="${esc(p.id)}" tabindex="0">
         <h3>${esc(p.name)}</h3>
         <div class="flow-meta-row">
           <span class="flow-meta-item">${ICONS.clock}<span>${esc(dur)}</span></span>
@@ -4502,7 +4660,7 @@
         </div>
         <div class="flow-card-foot">
           ${badge}
-          <button type="button" class="flow-btn flow-btn-danger flow-btn-sm" data-action="delete-project" data-id="${p.id}">${ICONS.trash}<span>${esc(T("btn_delete"))}</span></button>
+          <button type="button" class="flow-btn flow-btn-danger flow-btn-sm" data-action="delete-project" data-id="${esc(p.id)}">${ICONS.trash}<span>${esc(T("btn_delete"))}</span></button>
         </div>
       </article>`;
     }).join("");
@@ -4712,8 +4870,8 @@
           return `<div class="flow-row${isPrev ? " is-active" : ""}">
             <div><strong>${fmtClock(c.start_seconds)} – ${fmtClock(c.end_seconds)}</strong> <span class="flow-muted">${esc(c.title_hook)}</span></div>
             <div class="flow-row-actions">
-              <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="preview-short" data-id="${c.id}">${isPrev ? ICONS.square : ICONS.play}<span>${esc(isPrev ? T("sp_close") : T("sp_preview"))}</span></button>
-              <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="hub-social" data-id="${c.id}">${ICONS.tag}<span>${esc(T("hub_show_social"))}</span></button>
+              <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="preview-short" data-id="${esc(c.id)}">${isPrev ? ICONS.square : ICONS.play}<span>${esc(isPrev ? T("sp_close") : T("sp_preview"))}</span></button>
+              <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="hub-social" data-id="${esc(c.id)}">${ICONS.tag}<span>${esc(T("hub_show_social"))}</span></button>
             </div>
           </div>${isPrev ? shortPreviewPlayerHtml(c) : ""}`;
         }).join("")
@@ -5158,16 +5316,36 @@
     },
   });
 
+  function revokeCustomTrackUrls(trackList = S.tracks) {
+    if (!Array.isArray(trackList)) return;
+    for (const tr of trackList) {
+      if (tr && tr._objectUrl) {
+        try { URL.revokeObjectURL(tr._objectUrl); } catch { /* ignore */ }
+        tr._objectUrl = null;
+      }
+    }
+  }
+
   async function loadTracks() {
     await loadAudioPresets();
+    const prevTracks = Array.isArray(S.tracks) ? S.tracks : [];
+    let nextTracks = [];
     if (isWebMode() && FSStore()) {
       try {
         const ws = FSStore().getWorkspaceState();
-        S.tracks = (ws.status === "ready" || ws.status === "fallback") ? await FSStore().listMusic() : [];
-      } catch { S.tracks = []; }
-      return;
+        nextTracks = (ws.status === "ready" || ws.status === "fallback") ? await FSStore().listMusic() : [];
+      } catch { nextTracks = []; }
+    } else {
+      try { nextTracks = await api("/api/music"); } catch { nextTracks = []; }
     }
-    try { S.tracks = await api("/api/music"); } catch { S.tracks = []; }
+    const nextIds = new Set(nextTracks.map((t) => String(t && t.id)));
+    for (const old of prevTracks) {
+      if (old && old._objectUrl && !nextIds.has(String(old.id))) {
+        try { URL.revokeObjectURL(old._objectUrl); } catch { /* ignore */ }
+        old._objectUrl = null;
+      }
+    }
+    S.tracks = nextTracks;
   }
   async function loadShorts() {
     if (!S.projectId || !S.mediaId) { S.shorts = []; return; }
@@ -5230,6 +5408,10 @@
       const dis = n > S.maxStep && n !== S.step ? "disabled" : "";
       return `<button type="button" class="flow-dot ${cls}" data-action="goto-step" data-step="${n}" title="${esc(T("step_of", n))}" ${dis}>${STEP_ICONS[n]}<span>${n}</span></button>`;
     }).join("");
+    const activeDot = $("flow-survey-dots")?.querySelector(".flow-dot.is-active");
+    if (activeDot && typeof activeDot.scrollIntoView === "function") {
+      try { activeDot.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" }); } catch { /* ignore */ }
+    }
     updateWhere();
 
     const steps = [step1Video, step2Mode, step3Language, step4Style, step5Title, step6Music, step7Export];
@@ -5293,12 +5475,17 @@
     if (target > S.step && !validateBeforeAdvance(S.step)) return;
     stopReviewAudio();
     exclusiveMusicPreview.stopPreview({ notify: true });
-    if (target < 4) stopStageMusic();
+    if (target < 4) {
+      stopStageMusic();
+      if (stageVideo && !stageVideo.paused) {
+        try { stageVideo.pause(); } catch { /* ignore */ }
+      }
+    }
     if (S.step === 4 && S.textSaveState === "dirty") {
       saveEditedTexts({ silent: true });
     }
     if (target === 6) {
-      loadTracks().then(() => { if (S.view === "survey" && S.step === 6) patchStepControls(); });
+      loadTracks().then(() => { if (S.view === "survey" && S.step === 6) patchStepControls(); }).catch(() => {});
     }
     if (target >= 4 && S.projectId && S.mediaId) {
       const { trimStart, trimEnd } = activeTrimBounds();
@@ -5479,7 +5666,7 @@
       <div class="flow-stage notranslate${isWide ? " is-wide" : ""}${cropCls}" translate="no" data-stage-box>
         <div data-stage-video-slot></div>
         <canvas data-stage-canvas width="${isWide ? 1920 : 1080}" height="${isWide ? 1080 : 1920}"></canvas>
-        ${S.ffmpegCheckUrl ? `<img class="flow-ffmpeg-img" src="${S.ffmpegCheckUrl}" alt="FFmpeg check">` : ""}
+        ${S.ffmpegCheckUrl ? `<img class="flow-ffmpeg-img" src="${esc(S.ffmpegCheckUrl)}" alt="FFmpeg check">` : ""}
         <div data-preview-ov-slot>${buildPreviewOverlayHtml()}</div>
       </div>
 
@@ -5870,7 +6057,7 @@
     let mediaBlock = "";
     if (S.media) {
       mediaBlock = `<div class="flow-thumb-card">
-        <div class="flow-thumb-media">${S.localThumb ? `<img src="${S.localThumb}" alt="">` : ART.upload}</div>
+        <div class="flow-thumb-media">${S.localThumb ? `<img src="${esc(S.localThumb)}" alt="">` : ART.upload}</div>
         <div class="flow-thumb-info">
           <strong>${esc(S.media.filename)}</strong>
           <p>${esc(T("s1_duration", fmtDuration(S.media.duration_seconds)))}</p>
@@ -5886,7 +6073,7 @@
     }
 
     const others = mediaList.length > 1
-      ? `<div class="flow-panel"><h3>${esc(T("s1_other_videos"))}</h3>${mediaList.map((m) => `<div class="flow-row${m.id === S.mediaId ? " is-active" : ""}"><button type="button" class="flow-pickrow" data-action="pick-media" data-id="${m.id}"><strong>${esc(m.filename)}</strong> <span class="flow-muted">· ${fmtDuration(m.duration_seconds)}</span></button></div>`).join("")}</div>`
+      ? `<div class="flow-panel"><h3>${esc(T("s1_other_videos"))}</h3>${mediaList.map((m) => `<div class="flow-row${m.id === S.mediaId ? " is-active" : ""}"><button type="button" class="flow-pickrow" data-action="pick-media" data-id="${esc(m.id)}"><strong>${esc(m.filename)}</strong> <span class="flow-muted">· ${fmtDuration(m.duration_seconds)}</span></button></div>`).join("")}</div>`
       : "";
 
     return `<div class="flow-step flow-w-680">
@@ -6268,14 +6455,14 @@
             const isSel = S.activeClip && S.activeClip.id === c.id;
             const isPrev = S.shortPreviewClipId === c.id;
             return `<div class="flow-row${isSel ? " is-active" : ""}">
-              <button type="button" class="flow-pickrow" data-action="use-short" data-id="${c.id}">
+              <button type="button" class="flow-pickrow" data-action="use-short" data-id="${esc(c.id)}">
                 <strong>${fmtClock(c.start_seconds)} – ${fmtClock(c.end_seconds)}</strong>
                 <span class="flow-muted"> · ${esc(c.title_hook)}</span>
               </button>
               <div class="flow-row-actions">
-                <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="preview-short" data-id="${c.id}">${isPrev ? ICONS.square : ICONS.play}<span>${esc(isPrev ? T("sp_close") : T("sp_preview"))}</span></button>
-                <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="use-short" data-id="${c.id}">${esc(isSel ? T("s2_selected") : T("s2_use_short"))}</button>
-                <button type="button" class="flow-btn flow-btn-danger flow-btn-sm" data-action="delete-short" data-id="${c.id}">${esc(T("btn_delete"))}</button>
+                <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="preview-short" data-id="${esc(c.id)}">${isPrev ? ICONS.square : ICONS.play}<span>${esc(isPrev ? T("sp_close") : T("sp_preview"))}</span></button>
+                <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="use-short" data-id="${esc(c.id)}">${esc(isSel ? T("s2_selected") : T("s2_use_short"))}</button>
+                <button type="button" class="flow-btn flow-btn-danger flow-btn-sm" data-action="delete-short" data-id="${esc(c.id)}">${esc(T("btn_delete"))}</button>
               </div>
             </div>${isPrev ? shortPreviewPlayerHtml(c) : ""}`;
           }).join("")
@@ -6528,11 +6715,12 @@
       const renderFontCard = (meta) => {
         const fam = meta.family;
         const active = fam === activeFontFam;
+        const isLat = meta.script === "latin";
         const safeFam = esc(fam);
+        const cssFam = safeCssFont(fam, isLat ? "Inter" : "Cairo");
         const safeName = esc(meta.name || fam);
         const kindKey = `font_kind_${meta.kind || "clean"}`;
         const kindLbl = I18N[S.lang]?.[kindKey] ? T(kindKey) : T("font_kind_clean");
-        const isLat = meta.script === "latin";
         const sampleText = isLat ? T("font_sample_it") : T("font_sample_ar");
         const fallbackStack = isLat ? "'Inter',sans-serif" : "'Cairo',sans-serif";
         return `<button type="button" class="flow-font-card${active ? " is-active" : ""}" data-font-family="${safeFam}" data-font-script="${esc(meta.script)}" data-pick-path="subtitle_style.font_family" data-pick-value="${safeFam}" data-pick-type="str">
@@ -6540,7 +6728,7 @@
             <span class="flow-font-name">${safeName}</span>
             <span class="flow-font-kind-tag is-${esc(meta.kind || "clean")}">${esc(kindLbl)}</span>
           </div>
-          <div class="flow-font-sample notranslate${isLat ? " is-latin" : " is-ar"}" dir="${isLat ? "ltr" : "rtl"}" lang="${isLat ? "it" : "ar"}" translate="no" style="font-family:'${safeFam}',${fallbackStack}">${esc(sampleText)}</div>
+          <div class="flow-font-sample notranslate${isLat ? " is-latin" : " is-ar"}" dir="${isLat ? "ltr" : "rtl"}" lang="${isLat ? "it" : "ar"}" translate="no" style="font-family:'${esc(cssFam)}',${fallbackStack}">${esc(sampleText)}</div>
         </button>`;
       };
       const fontGroupsHtml = [
@@ -6557,12 +6745,13 @@
             const cTitleSz = Math.round(Number(c.title?.title_font_size) || DEFAULT_TITLE.title_font_size);
             const isSel = S.selectedTemplateId === c.id;
             const isDef = S.defaultPresetId === c.id;
-            const chipBg = cSt.box_mode && cSt.box_mode !== "none" ? (cSt.box_color || "#B061FF") : "transparent";
-            const chipFg = cSt.highlight_mode && cSt.highlight_mode !== "none" ? (cSt.highlight_color || "#FFE600") : (cSt.text_color || "#FFFFFF");
+            const chipBg = safeCssColor(cSt.box_mode && cSt.box_mode !== "none" ? (cSt.box_color || "#B061FF") : "transparent", "transparent");
+            const chipFg = safeCssColor(cSt.highlight_mode && cSt.highlight_mode !== "none" ? (cSt.highlight_color || "#FFE600") : (cSt.text_color || "#FFFFFF"), "#FFFFFF");
             const safeFam = esc(cSt.font_family || "Cairo");
+            const cssFam = safeCssFont(cSt.font_family || "Cairo", "Cairo");
             return `<div class="flow-tpl-item${isSel ? " is-selected" : ""}">
               <button type="button" class="flow-tpl-main" data-action="apply-custom" data-id="${esc(c.id)}">
-                <div class="flow-tpl-swatch" style="font-family:'${safeFam}','Cairo',sans-serif"><span style="background:${esc(chipBg)};color:${esc(chipFg)}">${S.lang === "ar" ? "أب" : "Aa"}</span></div>
+                <div class="flow-tpl-swatch" style="font-family:'${esc(cssFam)}','Cairo',sans-serif"><span style="background:${esc(chipBg)};color:${esc(chipFg)}">${S.lang === "ar" ? "أب" : "Aa"}</span></div>
                 <div class="flow-tpl-meta">
                   <strong><span>${esc(c.name)}</span>${isDef ? `<span class="flow-tpl-default-tag">${ICONS.starFill}<span>${esc(T("s4_tpl_default_badge"))}</span></span>` : ""}</strong>
                   <small>${safeFam} · ${cSt.arabic_font_size || 100}px · T:${cTitleSz}px</small>
@@ -7318,7 +7507,7 @@
     </div>`;
   }
 
-  /* --- Step 6: Background Music (10 CC0/PD Presets + Calibrated 0–35% Fluent Volume Slider + Live Sync Preview) --- */
+  /* --- Step 6: Background Music (22 CC0/PD Presets + Most Used Auto-Sort + Calibrated 0–35% Volume + Live Sync Preview) --- */
   function step6LeftColumnHtml() {
     const m = S.settings.background_music;
     const volPct = gainToMusicPercent(m.music_volume);
@@ -7328,22 +7517,52 @@
       return I18N[S.lang]?.[k] ? T(k) : T("s6_mood_piano");
     };
 
-    const presetCardsHtml = S.presetTracks.length
-      ? `<div class="flow-music-grid">${S.presetTracks.map((tr) => {
-          const isSel = hasActiveMusic && m.track_id === tr.id;
-          const isPlay = S.playingTrack === tr.id;
-          return `<div class="flow-music-card${isSel ? " is-active" : ""}">
-            <button type="button" class="flow-music-play${isPlay ? " is-playing" : ""}" data-action="play-track" data-id="${esc(tr.id)}" title="${esc(isPlay ? T("s6_pause_btn") : T("s6_preview_btn"))}" aria-label="${esc(isPlay ? T("s6_pause_btn") : T("s6_preview_btn"))}">${isPlay ? "⏸" : "▶"}</button>
-            <button type="button" class="flow-music-select" data-action="select-music-track" data-id="${esc(tr.id)}">
-              <strong>${esc(getPresetTrackTitle(tr))}</strong>
-              <span class="flow-music-sub">
-                <span>${fmtDuration(tr.duration_seconds)}</span>
-                <span class="flow-music-tag">${esc(moodLabel(tr.mood))}</span>
-                <span class="flow-music-tag is-cc0">${esc(T("s6_badge_cc0"))}</span>
-              </span>
-            </button>
-          </div>`;
-        }).join("")}</div>`
+    const sortedPresets = musicUsageTracker.sortPresetTracks(S.presetTracks);
+    const topUsedId = musicUsageTracker.getTopTrackId(sortedPresets);
+    const q = (S.musicSearch || "").trim().toLowerCase();
+    let visiblePresets = 0;
+
+    const presetCardsHtml = sortedPresets.length
+      ? `<div class="flow-music-list-scroll" data-music-preset-list>
+          <div class="flow-music-grid">${sortedPresets.map((tr) => {
+            const isSel = hasActiveMusic && m.track_id === tr.id;
+            const isPlay = S.playingTrack === tr.id;
+            const usage = musicUsageTracker.getUsage(tr.id);
+            const isTop = Boolean(topUsedId && tr.id === topUsedId && usage.count > 0);
+            const moodText = moodLabel(tr.mood);
+            const titleText = getPresetTrackTitle(tr);
+            const haystack = [
+              tr.id,
+              titleText,
+              tr.title?.ar || "",
+              tr.title?.it || "",
+              tr.title?.en || "",
+              moodText,
+              tr.mood || "",
+              tr.composer || "",
+            ].join(" ").toLowerCase();
+            const hiddenAttr = q && !haystack.includes(q) ? " hidden" : "";
+            if (!hiddenAttr) visiblePresets += 1;
+            const usageBadge = isTop
+              ? `<span class="flow-music-tag is-top-used" title="${esc(T("s6_used_count", usage.count))}">★ ${esc(T("s6_most_used"))} · ${usage.count}</span>`
+              : (usage.count > 0
+                ? `<span class="flow-music-tag is-used" title="${esc(T("s6_used_count", usage.count))}">★ ${usage.count}</span>`
+                : "");
+            return `<div class="flow-music-card${isSel ? " is-active" : ""}" data-music-preset-card data-music-haystack="${esc(haystack)}"${hiddenAttr}>
+              <button type="button" class="flow-music-play${isPlay ? " is-playing" : ""}" data-action="play-track" data-id="${esc(tr.id)}" title="${esc(isPlay ? T("s6_pause_btn") : T("s6_preview_btn"))}" aria-label="${esc(isPlay ? T("s6_pause_btn") : T("s6_preview_btn"))}">${isPlay ? "⏸" : "▶"}</button>
+              <button type="button" class="flow-music-select" data-action="select-music-track" data-id="${esc(tr.id)}">
+                <strong>${esc(titleText)}</strong>
+                <span class="flow-music-sub">
+                  <span>${fmtDuration(tr.duration_seconds)}</span>
+                  <span class="flow-music-tag">${esc(moodText)}</span>
+                  ${usageBadge}
+                  <span class="flow-music-tag is-cc0">${esc(T("s6_badge_cc0"))}</span>
+                </span>
+              </button>
+            </div>`;
+          }).join("")}</div>
+          <p class="flow-muted flow-music-empty" data-music-no-match${visiblePresets > 0 ? " hidden" : ""}>${esc(T("s6_no_match"))}</p>
+        </div>`
       : `<p class="flow-muted">${esc(T("boot_loading"))}</p>`;
 
     const customListHtml = S.tracks.length
@@ -7364,7 +7583,7 @@
     const isCustomServerTrack = Boolean(activeTrack && !activeTrack.isPreset && runtimeFeatures().server_render);
 
     return `<div class="flow-flat-stack">
-      <!-- Option: No Music (default) -->
+      <!-- Option: No Music (always pinned first) -->
       <button type="button" class="flow-music-none-card${!hasActiveMusic ? " is-active" : ""}" data-action="select-music-none">
         <div class="flow-music-none-left">
           ${iconBadge("volumeX", { indigo: false })}
@@ -7389,13 +7608,21 @@
         <p class="flow-muted" style="margin:4px 0 0;font-size:12.5px">${esc(T("s6_vol_hint"))}</p>
         <p class="flow-muted" style="margin:0;font-size:12.5px">${esc(T("s6_sync_hint"))}</p>
         ${isCustomServerTrack ? `<div style="margin-top:6px"><button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="mix-preview" ${!S.busy ? "" : "disabled"}>${esc(T("s6_test_mix"))}</button></div>` : ""}
-        ${S.mixUrl ? `<audio controls class="flow-audio" src="${S.mixUrl}"></audio>` : ""}
+        ${S.mixUrl ? `<audio controls class="flow-audio" src="${esc(S.mixUrl)}"></audio>` : ""}
       </div>
 
-      <!-- Built-In 10 CC0 / Public Domain Presets -->
+      <!-- Built-In CC0 / Public Domain Presets (Auto-sorted by Most Used) -->
       <div class="flow-panel">
         <div class="flow-section-head">
           <h3 class="flow-lbl-with-icon">${ICONS.music}<span>${esc(T("s6_presets_title"))}</span></h3>
+          ${sortedPresets.length ? `<span class="flow-val-pill">${sortedPresets.length}</span>` : ""}
+        </div>
+        <div class="flow-music-toolbar">
+          <div class="flow-music-search-wrap">
+            ${ICONS.search}
+            <input type="search" class="flow-music-search" data-music-search value="${esc(S.musicSearch || "")}" placeholder="${esc(T("s6_search_ph"))}" aria-label="${esc(T("s6_search_ph"))}">
+          </div>
+          ${topUsedId ? `<span class="flow-music-sort-hint">★ ${esc(T("s6_sorted_hint"))}</span>` : ""}
         </div>
         ${presetCardsHtml}
       </div>
@@ -7417,6 +7644,19 @@
         </div>
       </div>
     </div>`;
+  }
+
+  function filterMusicCardsInPlace() {
+    const q = (S.musicSearch || "").trim().toLowerCase();
+    let visible = 0;
+    document.querySelectorAll("[data-music-preset-card]").forEach((card) => {
+      const hay = String(card.dataset.musicHaystack || "");
+      const show = !q || hay.includes(q);
+      card.hidden = !show;
+      if (show) visible += 1;
+    });
+    const emptyEl = document.querySelector("[data-music-no-match]");
+    if (emptyEl) emptyEl.hidden = visible > 0;
   }
 
   function step6Music() {
@@ -7610,9 +7850,9 @@
       const dlName = S.renderResult.filename || "clipflow-video.mp4";
       rightCol = `<div class="flow-panel">
         <span class="flow-badge-ready" style="margin-bottom:12px">${ICONS.checkCircle}<span>${esc(T("s7_ready_badge"))}${S.renderResult.sizeBytes ? ` · ${fmtMB(S.renderResult.sizeBytes)}` : ""}</span></span>
-        <video class="flow-video" controls src="${videoSrc}"></video>
+        <video class="flow-video" controls src="${esc(videoSrc)}"></video>
         <div class="flow-btn-row" style="margin-top:8px">
-          <a class="flow-btn flow-btn-success flow-btn-lg" style="flex:1" href="${dlHref}" download="${esc(dlName)}">${ICONS.download}<span>${esc(T("s7_download_mp4"))}</span></a>
+          <a class="flow-btn flow-btn-success flow-btn-lg" style="flex:1" href="${esc(dlHref)}" download="${esc(dlName)}">${ICONS.download}<span>${esc(T("s7_download_mp4"))}</span></a>
           ${runtimeFeatures().open_folder ? `<button type="button" class="flow-btn flow-btn-ghost flow-btn-lg" data-action="open-folder" data-subfolder="renders" title="${esc(T("btn_open_renders_folder"))}">${ICONS.folderOpen}<span>${esc(T("btn_open_folder"))}</span></button>` : ""}
         </div>
         <div class="flow-btn-row" style="justify-content:space-between">
@@ -7975,6 +8215,13 @@
       } else {
         await runServerFfmpegRender();
       }
+      const expMusic = S.settings && S.settings.background_music;
+      if (expMusic && expMusic.enabled && expMusic.track_id && Number(expMusic.music_volume) > 0) {
+        const expTrack = findTrackById(expMusic.track_id);
+        if (expTrack && expTrack.isPreset) {
+          musicUsageTracker.recordExport(expTrack.id);
+        }
+      }
       if (!S.social && S.textsDoc) S.social = socialFromDoc(S.textsDoc);
       if (!isWebMode()) toast(T("toast_render_done"), true);
     } catch (err) {
@@ -8057,12 +8304,12 @@
 
       if (dest === "pc_mp4") {
         triggerBrowserDownload(fileUrl);
-        $("flow-yt-extra").innerHTML = `<a class="flow-link" href="${fileUrl}" download>${esc(T("yt_dl_again"))}</a>`;
+        $("flow-yt-extra").innerHTML = `<a class="flow-link" href="${esc(fileUrl)}" download>${esc(T("yt_dl_again"))}</a>`;
         $("flow-yt-extra").hidden = false;
         toast(T("toast_pc_download_started"), true);
       } else if (dest === "pc_mp3") {
         triggerBrowserDownload(fileUrl);
-        $("flow-yt-extra").innerHTML = `<a class="flow-link" href="${fileUrl}" download>${esc(T("yt_dl_again"))}</a><button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="yt-save-to-music" data-job-id="${done.id}" data-fn="${esc(done.filename || "audio.mp3")}">${esc(T("yt_save_music"))}</button>`;
+        $("flow-yt-extra").innerHTML = `<a class="flow-link" href="${esc(fileUrl)}" download>${esc(T("yt_dl_again"))}</a><button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="yt-save-to-music" data-job-id="${esc(done.id)}" data-fn="${esc(done.filename || "audio.mp3")}">${esc(T("yt_save_music"))}</button>`;
         $("flow-yt-extra").hidden = false;
         toast(T("toast_pc_download_started"), true);
       } else if (dest === "music") {
@@ -8073,7 +8320,7 @@
           S.settings.background_music.enabled = true;
           saveSettings();
         }
-        $("flow-yt-extra").innerHTML = `<a class="flow-link" href="${fileUrl}" download>MP3</a>`;
+        $("flow-yt-extra").innerHTML = `<a class="flow-link" href="${esc(fileUrl)}" download>MP3</a>`;
         $("flow-yt-extra").hidden = false;
         if (S.view === "survey" && S.step === 6) renderSurvey();
         toast(T("toast_music_ready"), true);
@@ -8503,7 +8750,7 @@
       const seg = S.textsDoc && Array.isArray(S.textsDoc.segments)
         ? S.textsDoc.segments.find((x) => x.id === el.dataset.segId)
         : null;
-      if (seg) oneWayArToIt.resetSegment(seg);
+      if (seg) Promise.resolve(oneWayArToIt.resetSegment(seg)).catch(() => {});
     },
     "step4-mode": (el) => {
       stopReviewAudio();
@@ -8550,7 +8797,7 @@
       }
       saveCustom(loadCustom().filter((x) => x.id !== id));
       patchStepControls();
-      toast(T("toast_preset_deleted"), true);
+      toast(T("toast_deleted"), true);
     },
     "tpl-save-new": () => {
       const inp = document.querySelector("[data-tpl-name-input]");
@@ -8596,7 +8843,7 @@
       S.selectedTemplateId = id;
       saveCustom(updated);
       patchStepControls();
-      toast(T("toast_preset_updated", target.name), true);
+      toast(T("toast_template_updated", target.name), true);
     },
     "tpl-set-default": (el) => {
       const id = el.dataset.id;
@@ -8609,7 +8856,7 @@
       } catch { /* ignore */ }
       persistPreferencesToDisk();
       patchStepControls();
-      if (S.defaultPresetId) toast(T("toast_preset_default", target.name), true);
+      if (S.defaultPresetId) toast(T("toast_template_default", target.name), true);
     },
     "title-size-step": (el) => {
       if (!S.settings) return;
@@ -8684,7 +8931,12 @@
     },
     "select-music-track": (el) => {
       if (!S.settings || !el.dataset.id) return;
-      stageMusicSync.selectTrackAndPlay(el.dataset.id);
+      const tr = findTrackById(el.dataset.id);
+      if (tr && tr.isPreset) {
+        const sessionKey = `${S.projectId || "draft"}:${S.mediaId || "none"}`;
+        musicUsageTracker.recordSelection(tr.id, sessionKey);
+      }
+      Promise.resolve(stageMusicSync.selectTrackAndPlay(el.dataset.id)).catch(() => {});
       saveSettings();
       patchStepControls();
     },
@@ -8732,7 +8984,13 @@
       const action = ev.target.closest("[data-action]");
       if (action && !(pick && pick.contains(action) && !action.contains(pick))) {
         const fn = ACTIONS[action.dataset.action];
-        if (fn) { ev.preventDefault(); ev.stopPropagation(); fn(action); }
+        if (fn) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          Promise.resolve(fn(action)).catch((err) => {
+            console.warn("ClipFlow action error:", err);
+          });
+        }
         return;
       }
       if (pick && S.settings) {
@@ -8893,6 +9151,9 @@
       } else if (el.matches("[data-text-search]")) {
         S.textSearch = el.value;
         filterTextCardsInPlace();
+      } else if (el.matches("[data-music-search]")) {
+        S.musicSearch = el.value;
+        filterMusicCardsInPlace();
       } else if (el.matches("[data-sp-vol]")) {
         const vol = Math.max(0, Math.min(1, Number(el.value) || 0));
         S.shortPreviewVol = vol;
@@ -9043,6 +9304,13 @@
     });
     window.addEventListener("resize", () => {
       if (S.asrPopoverOpen) positionAsrPopover();
+    });
+    window.addEventListener("beforeunload", () => {
+      revokeCustomTrackUrls();
+      clearFfmpegCheck();
+      clearRenderResult();
+      clearMixUrl();
+      clearHubBlobUrl();
     });
     $("flow-survey-back").addEventListener("click", () => gotoStep(S.step - 1));
     $("flow-survey-next").addEventListener("click", () => gotoStep(S.step + 1));

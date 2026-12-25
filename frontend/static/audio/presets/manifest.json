@@ -158,5 +158,197 @@
     "license": "Public domain",
     "composer": "Johannes Brahms",
     "work": "Six Pieces for Piano, Op. 118 — II. Intermezzo in A major"
+  },
+  {
+    "id": "still-waters",
+    "title": {
+      "ar": "مياه ساكنة",
+      "it": "Acque Calme",
+      "en": "Still Waters"
+    },
+    "mood": "contemplative",
+    "file": "11-still-waters.mp3",
+    "url": "/static/audio/presets/11-still-waters.mp3",
+    "durationSec": 68.0,
+    "previewStartSec": 9.0,
+    "license": "Public domain",
+    "composer": "Erik Satie",
+    "work": "Trois Gymnopédies — No. 1 (Lent et douloureux)"
+  },
+  {
+    "id": "sacred-prelude",
+    "title": {
+      "ar": "تمهيد مقدس",
+      "it": "Preludio Sacro",
+      "en": "Sacred Prelude"
+    },
+    "mood": "sacred",
+    "file": "12-sacred-prelude.mp3",
+    "url": "/static/audio/presets/12-sacred-prelude.mp3",
+    "durationSec": 68.0,
+    "previewStartSec": 12.0,
+    "license": "CC0",
+    "composer": "Johann Sebastian Bach",
+    "work": "The Well-Tempered Clavier, Book I — Prelude No. 1 in C major, BWV 846"
+  },
+  {
+    "id": "moonlight-reverie",
+    "title": {
+      "ar": "نور القمر",
+      "it": "Chiaro di Luna",
+      "en": "Moonlight Reverie"
+    },
+    "mood": "gentle_piano",
+    "file": "13-moonlight-reverie.mp3",
+    "url": "/static/audio/presets/13-moonlight-reverie.mp3",
+    "durationSec": 68.0,
+    "previewStartSec": 12.0,
+    "license": "Public domain",
+    "composer": "Claude Debussy",
+    "work": "Suite bergamasque, L. 75 — III. Clair de lune"
+  },
+  {
+    "id": "tender-dream",
+    "title": {
+      "ar": "حلم هادئ",
+      "it": "Sogno Gentile",
+      "en": "Tender Dream"
+    },
+    "mood": "warm_piano",
+    "file": "14-tender-dream.mp3",
+    "url": "/static/audio/presets/14-tender-dream.mp3",
+    "durationSec": 68.0,
+    "previewStartSec": 12.0,
+    "license": "Public domain",
+    "composer": "Robert Schumann",
+    "work": "Kinderszenen, Op. 15 — VII. Träumerei (Dreaming)"
+  },
+  {
+    "id": "solemn-vespers",
+    "title": {
+      "ar": "صلاة الغروب",
+      "it": "Vespri Solenni",
+      "en": "Solemn Vespers"
+    },
+    "mood": "deep_piano",
+    "file": "15-solemn-vespers.mp3",
+    "url": "/static/audio/presets/15-solemn-vespers.mp3",
+    "durationSec": 68.0,
+    "previewStartSec": 15.0,
+    "license": "Public domain",
+    "composer": "Johann Sebastian Bach",
+    "work": "The Well-Tempered Clavier, Book I — Prelude No. 8 in E-flat minor, BWV 853"
+  },
+  {
+    "id": "soft-adagio-strings",
+    "title": {
+      "ar": "أداجيو وتريات",
+      "it": "Adagio d'Archi",
+      "en": "Soft Adagio Strings"
+    },
+    "mood": "strings",
+    "file": "16-soft-adagio-strings.mp3",
+    "url": "/static/audio/presets/16-soft-adagio-strings.mp3",
+    "durationSec": 68.0,
+    "previewStartSec": 22.0,
+    "license": "CC0",
+    "composer": "Tomaso Albinoni",
+    "work": "Concerto for Oboe and Strings in D minor, Op. 9 No. 2 — II. Adagio"
+  },
+  {
+    "id": "sacred-meditation",
+    "title": {
+      "ar": "تأمل كنسي",
+      "it": "Meditazione Sacra",
+      "en": "Sacred Meditation"
+    },
+    "mood": "sacred",
+    "file": "17-sacred-meditation.mp3",
+    "url": "/static/audio/presets/17-sacred-meditation.mp3",
+    "durationSec": 68.0,
+    "previewStartSec": 15.0,
+    "license": "Public domain",
+    "composer": "Josef Suk",
+    "work": "Meditation on the Old Czech Chorale 'St. Wenceslas', Op. 35a"
+  },
+  {
+    "id": "winter-serenity",
+    "title": {
+      "ar": "سكينة الشتاء",
+      "it": "Serenità d'Inverno",
+      "en": "Winter Serenity"
+    },
+    "mood": "strings",
+    "file": "18-winter-serenity.mp3",
+    "url": "/static/audio/presets/18-winter-serenity.mp3",
+    "durationSec": 68.0,
+    "previewStartSec": 15.0,
+    "license": "Public Domain",
+    "composer": "Antonio Vivaldi",
+    "work": "The Four Seasons — Winter (RV 297), II. Largo"
+  },
+  {
+    "id": "graceful-romance",
+    "title": {
+      "ar": "أوتار دافئة",
+      "it": "Arpeggio Caldo",
+      "en": "Warm Plucked Strings"
+    },
+    "mood": "acoustic",
+    "file": "19-graceful-romance.mp3",
+    "url": "/static/audio/presets/19-graceful-romance.mp3",
+    "durationSec": 68.0,
+    "previewStartSec": 15.0,
+    "license": "CC0",
+    "composer": "Traditional / Anonymous",
+    "work": "Romance Anónimo (Classical Guitar)"
+  },
+  {
+    "id": "peaceful-largo",
+    "title": {
+      "ar": "لارغو السلام",
+      "it": "Largo di Pace",
+      "en": "Peaceful Largo"
+    },
+    "mood": "strings",
+    "file": "20-peaceful-largo.mp3",
+    "url": "/static/audio/presets/20-peaceful-largo.mp3",
+    "durationSec": 68.0,
+    "previewStartSec": 22.0,
+    "license": "Public domain",
+    "composer": "Antonín Dvořák",
+    "work": "Symphony No. 9 'From the New World', Op. 95 — II. Largo"
+  },
+  {
+    "id": "deep-cello-prayer",
+    "title": {
+      "ar": "تشيلو للتأمل",
+      "it": "Preghiera di Violoncello",
+      "en": "Cello Prayer"
+    },
+    "mood": "cello",
+    "file": "21-deep-cello-prayer.mp3",
+    "url": "/static/audio/presets/21-deep-cello-prayer.mp3",
+    "durationSec": 68.0,
+    "previewStartSec": 22.0,
+    "license": "CC0",
+    "composer": "Frédéric Chopin",
+    "work": "Cello Sonata in G minor, Op. 65 — III. Largo"
+  },
+  {
+    "id": "quiet-andante",
+    "title": {
+      "ar": "أندانتي هادئ",
+      "it": "Andante Silenzioso",
+      "en": "Quiet Andante"
+    },
+    "mood": "intimate_piano",
+    "file": "22-quiet-andante.mp3",
+    "url": "/static/audio/presets/22-quiet-andante.mp3",
+    "durationSec": 68.0,
+    "previewStartSec": 12.0,
+    "license": "Public domain",
+    "composer": "Franz Schubert",
+    "work": "Piano Sonata in B-flat major, D. 960 — II. Andante sostenuto"
   }
 ]

@@ -1120,6 +1120,47 @@ class VercelBuildAndConfigTests(unittest.TestCase):
         # Ensure zero YouTube serverless handlers exist in api/
         api_py_files = [p.name.lower() for p in (ROOT_DIR / "api").glob("*.py")]
         self.assertFalse(any("youtube" in n or "download" in n for n in api_py_files))
+        # Security headers on /(.*) without breaking WebCodecs/ffmpeg.wasm (no COEP)
+        headers_entries = {h["source"]: {x["key"]: x["value"] for x in h.get("headers", [])} for h in cfg.get("headers", [])}
+        self.assertIn("/(.*)", headers_entries)
+        self.assertEqual(headers_entries["/(.*)"].get("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(headers_entries["/(.*)"].get("Referrer-Policy"), "strict-origin-when-cross-origin")
+        self.assertEqual(headers_entries["/(.*)"].get("X-Frame-Options"), "DENY")
+        self.assertTrue(headers_entries["/(.*)"].get("Permissions-Policy"))
+        self.assertNotIn("Cross-Origin-Embedder-Policy", raw)
+
+    def test_api_security_hardening_headers_mime_and_finite_floats(self) -> None:
+        # 1. API JSON responses emit nosniff + Referrer-Policy
+        status, headers, _ = _invoke_base_handler(
+            runtime_info_endpoint.handler,
+            "GET",
+            headers={"Host": "clipflow.vercel.app"},
+        )
+        self.assertEqual(status, 200)
+        hdrs_lower = {k.lower(): v for k, v in headers.items()}
+        self.assertEqual(hdrs_lower.get("x-content-type-options"), "nosniff")
+        self.assertEqual(hdrs_lower.get("referrer-policy"), "strict-origin-when-cross-origin")
+
+        # 2. MIME sanitization blocks CRLF/header injection and invalid values
+        self.assertEqual(transcribe_endpoint._sanitize_audio_mime("audio/wav"), "audio/wav")
+        self.assertEqual(transcribe_endpoint._sanitize_audio_mime("audio/mp4; codecs=mp4a"), "audio/mp4")
+        self.assertEqual(
+            transcribe_endpoint._sanitize_audio_mime("audio/wav\r\nX-Injected: evil"),
+            "audio/wav",
+        )
+        self.assertEqual(
+            transcribe_endpoint._sanitize_audio_mime("text/html", default_mime="application/octet-stream"),
+            "application/octet-stream",
+        )
+
+        # 3. Non-finite floats (NaN/Inf) are safely skipped in word normalization
+        words = transcribe_endpoint._normalize_word_list([
+            {"word": "ok", "start": 1.0, "end": 2.0},
+            {"word": "bad_nan", "start": float("nan"), "end": 3.0},
+            {"word": "bad_inf", "start": 1.0, "end": float("inf")},
+        ])
+        self.assertEqual(len(words), 1)
+        self.assertEqual(words[0]["word"], "ok")
 
 
 if __name__ == "__main__":
