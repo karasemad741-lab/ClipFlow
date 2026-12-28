@@ -77,7 +77,13 @@
   const NAV_SESSION_KEY = "clipflow.nav.v1";
   const NAV_STORAGE_KEY = "clipflow.nav.persisted.v2";
   const MUSIC_USAGE_KEY = "clipflow.music.usage.v1";
+  const LOGO_STORAGE_KEY = "clipflow.logo.v1";
   const DEFAULT_CHANNEL_NAME = "Chiesa di San Atanasio BO";
+
+  const TOTAL_STEPS = 8;
+  const STEP_LOGO = 6;
+  const STEP_MUSIC = 7;
+  const STEP_EXPORT = 8;
 
   const I18N = {
     ar: {
@@ -86,7 +92,7 @@
       boot_loading: "جاري تحميل مشروعك…",
       where_home: "فيديوهاتك",
       where_new: "فيديو جديد",
-      step_of: (x) => `الخطوة ${x} من 7`,
+      step_of: (x) => `الخطوة ${x} من 8`,
       btn_back: "السابق →",
       btn_next: "← التالي",
       btn_new_video: "+ فيديو جديد",
@@ -546,6 +552,73 @@
       asr_switch_groq_btn: "التبديل إلى Groq (احتياطي)",
       asr_switched_cohere: "تم اختيار Cohere 2.0 (WAV HQ) كمحرك تفريغ رئيسي.",
       asr_switched_groq: "تم التبديل يدوياً إلى Groq Backup (whisper-large-v3).",
+      s6_logo_title: "هل تريد إضافة شعارك (اللوجو)؟",
+      s6_logo_sub: "احفظ شعارك مرة واحدة على الموقع وسيبقى جاهزاً للمشاريع القادمة مع معاينة مباشرة فوق الفيديو.",
+      s6_logo_no: "لا، بدون شعار",
+      s6_logo_no_sub: "فيديو نظيف بدون علامة مائية",
+      s6_logo_yes: "نعم، أضف شعاري",
+      s6_logo_yes_sub: "شعار ثابت يُدمج فعلياً في الفيديو",
+      s6_logo_upload_title: "ارفع ملف الشعار",
+      s6_logo_upload_sub: "PNG شفاف، WebP، SVG أو JPG — يُحفظ تلقائياً على الموقع",
+      s6_logo_upload_btn: "اختيار ملف الشعار",
+      s6_logo_saved_badge: "محفوظ على الموقع",
+      s6_logo_change: "تغيير الشعار",
+      s6_logo_remove: "حذف الشعار المحفوظ",
+      s6_logo_pos_label: "مكان الشعار على الفيديو",
+      s6_logo_pos_tl: "أعلى اليسار",
+      s6_logo_pos_tr: "أعلى اليمين",
+      s6_logo_pos_bl: "أسفل اليسار",
+      s6_logo_pos_br: "أسفل اليمين",
+      s6_logo_size_label: "حجم الشعار",
+      s6_logo_opacity_label: "الشفافية",
+      s6_logo_margin_label: "المسافة من الحواف",
+      s6_logo_safezone_warn: "تنبيه: في الفيديوهات العمودية 9:16 قد تغطي أزرار YouTube Shorts أو TikTok الزوايا السفلية.",
+      toast_logo_saved: "تم حفظ شعارك! سيبقى جاهزاً تلقائياً للمشاريع القادمة.",
+      toast_logo_removed: "تم حذف الشعار المحفوظ.",
+      toast_logo_invalid: "اختر صورة صالحة (PNG أو WebP أو SVG أو JPG بحجم أقل من 5 MB).",
+      ed_count_segs: (vis, tot) => `عرض ${vis} من ${tot} جملة`,
+      ed_mod_count: (n) => `${n} معدّلة`,
+      ed_filter_all: "الكل",
+      ed_filter_mod: "المعدّلة فقط",
+      ed_fr_toggle: "بحث واستبدال",
+      ed_fr_find_ph: "ابحث عن كلمة (عربي أو إيطالي)…",
+      ed_fr_replace_ph: "استبدلها بـ…",
+      ed_fr_scope_both: "عربي + إيطالي",
+      ed_fr_scope_ar: "عربي فقط",
+      ed_fr_scope_it: "إيطالي فقط",
+      ed_fr_btn: "استبدال الكل",
+      ed_fr_matches: (n) => `${n} مطابقة`,
+      ed_fr_done: (n) => `تم استبدال ${n} موضع بنجاح.`,
+      ed_fr_none: "لا توجد مطابقات للاستبدال.",
+      player_speed_lbl: "السرعة",
+      player_capture_cover: "حفظ الغلاف HD",
+      toast_cover_saved: "تم حفظ صورة الغلاف بدقة عالية!",
+      s8_summary_title: "ملخص المشروع قبل التصدير",
+      s8_edit_step: "تعديل",
+      s8_lbl_logo: "الشعار (اللوجو)",
+      s8_logo_active: (pos, sz) => `${pos} · ${sz}%`,
+      s8_sub_exports_title: "تحميل ملفات الترجمة والنص فوراً",
+      s8_dl_srt_both: "SRT مزدوج",
+      s8_dl_srt_ar: "SRT عربي",
+      s8_dl_srt_it: "SRT إيطالي",
+      s8_dl_vtt: "VTT",
+      s8_dl_txt: "TXT نص",
+      toast_sub_downloaded: (fn) => `تم تحميل ${fn}`,
+      tags_chars_of: (n) => `${n} / 500 حرف`,
+      tags_add_ph: "أضف وسماً جديداً واضغط Enter…",
+      tags_add_btn: "إضافة",
+      tags_copy_all: "نسخ جميع الوسوم",
+      tags_limit_reached: "وصلت للحد الأقصى 500 حرف للوسوم.",
+      tags_empty: "لا توجد وسوم بعد — أضف وسماً من الحقل أدناه.",
+      old_renders_title: "تحميل الفيديوهات المُصدّرة سابقاً",
+      old_renders_sub: "فيديوهاتك الجاهزة المحفوظة للمعاينة أو التحميل الفوري.",
+      old_renders_empty_title: "لا توجد فيديوهات مُصدّرة بعد",
+      old_renders_empty_sub: "عند تصدير أول فيديو، سيظهر هنا تلقائياً لتحميله في أي وقت.",
+      old_renders_dl_mp4: "تحميل MP4",
+      old_renders_preview: "معاينة",
+      old_renders_close_prev: "إغلاق",
+      old_renders_count: (n) => `${n} فيديو`,
+      old_renders_unnamed: "مشروع ClipFlow",
     },
     it: {
       dir: "ltr",
@@ -553,7 +626,7 @@
       boot_loading: "Caricamento in corso…",
       where_home: "I tuoi video",
       where_new: "Nuovo video",
-      step_of: (x) => `Passo ${x} di 7`,
+      step_of: (x) => `Passo ${x} di 8`,
       btn_back: "← Indietro",
       btn_next: "Avanti →",
       btn_new_video: "+ Nuovo video",
@@ -1013,6 +1086,73 @@
       asr_switch_groq_btn: "Passa a Groq (backup)",
       asr_switched_cohere: "Motore impostato su Cohere 2.0 (WAV HQ).",
       asr_switched_groq: "Passato manualmente a Groq Backup (whisper-large-v3).",
+      s6_logo_title: "Vuoi mettere il tuo logo?",
+      s6_logo_sub: "Caricalo una sola volta: resta salvato sul sito per i progetti futuri, con anteprima live sopra il video.",
+      s6_logo_no: "No, senza logo",
+      s6_logo_no_sub: "Video pulito senza watermark",
+      s6_logo_yes: "Sì, metti il mio logo",
+      s6_logo_yes_sub: "Watermark persistente renderizzato nell'MP4",
+      s6_logo_upload_title: "Carica il file del tuo logo",
+      s6_logo_upload_sub: "PNG trasparente, WebP, SVG o JPG — salvato automaticamente sul sito",
+      s6_logo_upload_btn: "Scegli file logo",
+      s6_logo_saved_badge: "Salvato sul sito",
+      s6_logo_change: "Cambia logo",
+      s6_logo_remove: "Rimuovi logo salvato",
+      s6_logo_pos_label: "Dove posizionare il logo",
+      s6_logo_pos_tl: "In alto a sinistra",
+      s6_logo_pos_tr: "In alto a destra",
+      s6_logo_pos_bl: "In basso a sinistra",
+      s6_logo_pos_br: "In basso a destra",
+      s6_logo_size_label: "Grandezza logo",
+      s6_logo_opacity_label: "Opacità",
+      s6_logo_margin_label: "Margine dai bordi",
+      s6_logo_safezone_warn: "Attenzione: in verticale 9:16 gli angoli in basso possono finire sotto i pulsanti di YouTube Shorts o TikTok.",
+      toast_logo_saved: "Logo salvato! Sarà già pronto nei prossimi progetti.",
+      toast_logo_removed: "Logo salvato rimosso.",
+      toast_logo_invalid: "Scegli un'immagine valida (PNG, WebP, SVG o JPG sotto i 5 MB).",
+      ed_count_segs: (vis, tot) => `${vis} di ${tot} segmenti`,
+      ed_mod_count: (n) => `${n} modificati`,
+      ed_filter_all: "Tutti",
+      ed_filter_mod: "Solo modificati",
+      ed_fr_toggle: "Trova e sostituisci",
+      ed_fr_find_ph: "Trova testo (AR o IT)…",
+      ed_fr_replace_ph: "Sostituisci con…",
+      ed_fr_scope_both: "AR + IT",
+      ed_fr_scope_ar: "Solo AR",
+      ed_fr_scope_it: "Solo IT",
+      ed_fr_btn: "Sostituisci tutti",
+      ed_fr_matches: (n) => `${n} occorrenze`,
+      ed_fr_done: (n) => `Sostituite ${n} occorrenze.`,
+      ed_fr_none: "Nessuna occorrenza trovata.",
+      player_speed_lbl: "Velocità",
+      player_capture_cover: "Salva copertina HD",
+      toast_cover_saved: "Copertina HD salvata!",
+      s8_summary_title: "Riepilogo del progetto",
+      s8_edit_step: "Modifica",
+      s8_lbl_logo: "Logo / Watermark",
+      s8_logo_active: (pos, sz) => `${pos} · ${sz}%`,
+      s8_sub_exports_title: "Scarica sottotitoli e testo in 1 clic",
+      s8_dl_srt_both: "SRT Bilingue",
+      s8_dl_srt_ar: "SRT Arabo",
+      s8_dl_srt_it: "SRT Italiano",
+      s8_dl_vtt: "VTT",
+      s8_dl_txt: "TXT Testo",
+      toast_sub_downloaded: (fn) => `Scaricato ${fn}`,
+      tags_chars_of: (n) => `${n} / 500 caratteri`,
+      tags_add_ph: "Aggiungi tag e premi Invio…",
+      tags_add_btn: "Aggiungi",
+      tags_copy_all: "Copia tutti i tag",
+      tags_limit_reached: "Limite massimo di 500 caratteri raggiunto.",
+      tags_empty: "Nessun tag ancora — aggiungine uno qui sotto.",
+      old_renders_title: "Scarica render vecchi",
+      old_renders_sub: "I tuoi video esportati pronti per anteprima rapida o download immediato.",
+      old_renders_empty_title: "Nessun render salvato ancora",
+      old_renders_empty_sub: "Appena esporti un video apparirà qui, pronto da rivedere o scaricare in qualsiasi momento.",
+      old_renders_dl_mp4: "Scarica MP4",
+      old_renders_preview: "Anteprima",
+      old_renders_close_prev: "Chiudi",
+      old_renders_count: (n) => `${n} render`,
+      old_renders_unnamed: "Progetto ClipFlow",
     },
     en: {
       dir: "ltr",
@@ -1020,7 +1160,7 @@
       boot_loading: "Loading your workspace…",
       where_home: "Your videos",
       where_new: "New video",
-      step_of: (x) => `Step ${x} of 7`,
+      step_of: (x) => `Step ${x} of 8`,
       btn_back: "← Back",
       btn_next: "Next →",
       btn_new_video: "+ New video",
@@ -1480,6 +1620,73 @@
       asr_switch_groq_btn: "Switch to Groq (backup)",
       asr_switched_cohere: "Engine set to Cohere 2.0 (WAV HQ).",
       asr_switched_groq: "Manually switched to Groq Backup (whisper-large-v3).",
+      s6_logo_title: "Want to add your logo?",
+      s6_logo_sub: "Upload it once: it stays saved on the site for future projects with live video preview.",
+      s6_logo_no: "No logo",
+      s6_logo_no_sub: "Clean video with no watermark",
+      s6_logo_yes: "Yes, add my logo",
+      s6_logo_yes_sub: "Persistent watermark burned into MP4",
+      s6_logo_upload_title: "Upload your logo file",
+      s6_logo_upload_sub: "Transparent PNG, WebP, SVG or JPG — saved automatically on the site",
+      s6_logo_upload_btn: "Choose logo file",
+      s6_logo_saved_badge: "Saved on site",
+      s6_logo_change: "Change logo",
+      s6_logo_remove: "Remove saved logo",
+      s6_logo_pos_label: "Logo position",
+      s6_logo_pos_tl: "Top left",
+      s6_logo_pos_tr: "Top right",
+      s6_logo_pos_bl: "Bottom left",
+      s6_logo_pos_br: "Bottom right",
+      s6_logo_size_label: "Logo size",
+      s6_logo_opacity_label: "Opacity",
+      s6_logo_margin_label: "Edge margin",
+      s6_logo_safezone_warn: "Heads up: in 9:16 vertical videos, bottom corners can be covered by YouTube Shorts or TikTok buttons.",
+      toast_logo_saved: "Logo saved! It will stay ready for future projects.",
+      toast_logo_removed: "Saved logo removed.",
+      toast_logo_invalid: "Choose a valid image (PNG, WebP, SVG, or JPG under 5 MB).",
+      ed_count_segs: (vis, tot) => `${vis} of ${tot} segments`,
+      ed_mod_count: (n) => `${n} edited`,
+      ed_filter_all: "All",
+      ed_filter_mod: "Edited only",
+      ed_fr_toggle: "Find & Replace",
+      ed_fr_find_ph: "Find text (AR or IT)…",
+      ed_fr_replace_ph: "Replace with…",
+      ed_fr_scope_both: "AR + IT",
+      ed_fr_scope_ar: "AR only",
+      ed_fr_scope_it: "IT only",
+      ed_fr_btn: "Replace all",
+      ed_fr_matches: (n) => `${n} matches`,
+      ed_fr_done: (n) => `Replaced ${n} occurrences.`,
+      ed_fr_none: "No matches found.",
+      player_speed_lbl: "Speed",
+      player_capture_cover: "Save HD Cover",
+      toast_cover_saved: "HD cover image saved!",
+      s8_summary_title: "Project summary",
+      s8_edit_step: "Edit",
+      s8_lbl_logo: "Logo / Watermark",
+      s8_logo_active: (pos, sz) => `${pos} · ${sz}%`,
+      s8_sub_exports_title: "Quick 1-click subtitle & text downloads",
+      s8_dl_srt_both: "SRT Bilingual",
+      s8_dl_srt_ar: "SRT Arabic",
+      s8_dl_srt_it: "SRT Italian",
+      s8_dl_vtt: "VTT",
+      s8_dl_txt: "TXT Transcript",
+      toast_sub_downloaded: (fn) => `Downloaded ${fn}`,
+      tags_chars_of: (n) => `${n} / 500 chars`,
+      tags_add_ph: "Add tag and press Enter…",
+      tags_add_btn: "Add",
+      tags_copy_all: "Copy all tags",
+      tags_limit_reached: "Maximum 500-character tag limit reached.",
+      tags_empty: "No tags yet — add one below.",
+      old_renders_title: "Download past renders",
+      old_renders_sub: "All your previously exported videos ready to preview or download instantly.",
+      old_renders_empty_title: "No saved renders yet",
+      old_renders_empty_sub: "Once you export a video it will appear here, ready to preview or download anytime.",
+      old_renders_dl_mp4: "Download MP4",
+      old_renders_preview: "Preview",
+      old_renders_close_prev: "Close",
+      old_renders_count: (n) => `${n} renders`,
+      old_renders_unnamed: "ClipFlow Project",
     },
   };
 
@@ -1776,6 +1983,7 @@
     onEnsureFontReady,
     onClearOverlay,
     isReviewSegmentActive,
+    canPlayOnCurrentStep,
   } = {}) {
     let loadedTrackId = null;
     let syncSeq = 0;
@@ -1816,9 +2024,11 @@
       const m = st && st.background_music;
       const video = typeof getStageVideo === "function" ? getStageVideo() : null;
       const reviewing = typeof isReviewSegmentActive === "function" && isReviewSegmentActive();
+      const stepAllowed = typeof canPlayOnCurrentStep === "function" ? Boolean(canPlayOnCurrentStep()) : true;
       const volPct = m ? gainToMusicPercent(m.music_volume) : 0;
       const gain = musicPercentToGain(volPct);
-      const active = Boolean(m && m.enabled && m.track_id && gain > 0);
+      const userChosen = m && m.user_selected !== false;
+      const active = Boolean(m && m.enabled && m.track_id && userChosen && gain > 0 && stepAllowed);
 
       if (!active || !video || !stageMusicAudio || reviewing) {
         clearPendingMeta();
@@ -1887,6 +2097,7 @@
       if (!st || !trackId) return { started: false };
       st.background_music.enabled = true;
       st.background_music.track_id = String(trackId);
+      st.background_music.user_selected = true;
       st.background_music.fade_in_seconds = 1.2;
       st.background_music.fade_out_seconds = 1.5;
       if (!Number.isFinite(Number(st.background_music.music_volume))) {
@@ -1929,6 +2140,7 @@
       if (st && st.background_music) {
         st.background_music.enabled = false;
         st.background_music.track_id = null;
+        st.background_music.user_selected = false;
       }
       loadedTrackId = null;
       stop();
@@ -2067,9 +2279,256 @@
     };
   }
 
+  /* ---------- Persistent Logo Store (IndexedDB + localStorage fallback) ---------- */
+  function createPersistentLogoStore({
+    indexedDBRef = typeof window !== "undefined" ? window.indexedDB : null,
+    storage = (() => { try { return typeof window !== "undefined" ? window.localStorage : null; } catch { return null; } })(),
+    storageKey = "clipflow.logo.v1",
+    dbName = "clipflow_logo_store_v1",
+  } = {}) {
+    const STORE = "logo";
+    const RECORD_KEY = "active_logo";
+    let dbPromise = null;
+
+    function openDb() {
+      if (!indexedDBRef || typeof indexedDBRef.open !== "function") return Promise.resolve(null);
+      if (dbPromise) return dbPromise;
+      dbPromise = new Promise((resolve) => {
+        try {
+          const req = indexedDBRef.open(dbName, 1);
+          req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => { dbPromise = null; resolve(null); };
+        } catch {
+          dbPromise = null;
+          resolve(null);
+        }
+      });
+      return dbPromise;
+    }
+
+    function normalizeRecord(rec) {
+      if (!rec || typeof rec !== "object") return null;
+      const dataUrl = String(rec.dataUrl || "");
+      if (!dataUrl.startsWith("data:image/")) return null;
+      return {
+        dataUrl,
+        name: String(rec.name || "logo.png").slice(0, 120),
+        mimeType: String(rec.mimeType || "image/png").slice(0, 60),
+        width: Math.max(0, Number(rec.width) || 0),
+        height: Math.max(0, Number(rec.height) || 0),
+        updatedAt: String(rec.updatedAt || new Date().toISOString()),
+      };
+    }
+
+    async function load() {
+      const db = await openDb();
+      if (db) {
+        const fromIdb = await new Promise((resolve) => {
+          try {
+            const tx = db.transaction(STORE, "readonly");
+            const req = tx.objectStore(STORE).get(RECORD_KEY);
+            req.onsuccess = () => resolve(normalizeRecord(req.result));
+            req.onerror = () => resolve(null);
+          } catch { resolve(null); }
+        });
+        if (fromIdb) return fromIdb;
+      }
+      if (storage && typeof storage.getItem === "function") {
+        try {
+          const raw = storage.getItem(storageKey);
+          if (raw) return normalizeRecord(JSON.parse(raw));
+        } catch { /* ignore */ }
+      }
+      return null;
+    }
+
+    async function save(record) {
+      const clean = normalizeRecord(record);
+      if (!clean) throw new Error("Logo non valido.");
+      let savedAny = false;
+      const db = await openDb();
+      if (db) {
+        const ok = await new Promise((resolve) => {
+          try {
+            const tx = db.transaction(STORE, "readwrite");
+            tx.objectStore(STORE).put(clean, RECORD_KEY);
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = () => resolve(false);
+            tx.onabort = () => resolve(false);
+          } catch { resolve(false); }
+        });
+        if (ok) savedAny = true;
+      }
+      if (storage && typeof storage.setItem === "function") {
+        try {
+          // Keep localStorage mirror compact (<= 350 KB) so small PNG/SVG/WebP always survive fallback
+          if (clean.dataUrl.length <= 360_000) {
+            storage.setItem(storageKey, JSON.stringify(clean));
+            savedAny = true;
+          } else {
+            storage.removeItem(storageKey);
+          }
+        } catch { /* ignore quota */ }
+      }
+      return savedAny ? clean : clean;
+    }
+
+    async function remove() {
+      const db = await openDb();
+      if (db) {
+        await new Promise((resolve) => {
+          try {
+            const tx = db.transaction(STORE, "readwrite");
+            tx.objectStore(STORE).delete(RECORD_KEY);
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = () => resolve(false);
+          } catch { resolve(false); }
+        });
+      }
+      if (storage && typeof storage.removeItem === "function") {
+        try { storage.removeItem(storageKey); } catch { /* ignore */ }
+      }
+      return true;
+    }
+
+    return { load, save, remove };
+  }
+
+  /* ---------- Strict <= 500-Char Tag Manager & Subtitle Export Helpers ---------- */
+  const YT_TAGS_MAX_CHARS = 500;
+
+  function parseTagTokens(rawInput) {
+    const items = Array.isArray(rawInput)
+      ? rawInput.flatMap((x) => String(x ?? "").split(/[,\n;]+/))
+      : String(rawInput ?? "").split(/[,\n;]+/);
+    const seen = new Set();
+    const out = [];
+    for (const raw of items) {
+      const tag = String(raw || "").replace(/^#+/, "").replace(/\s+/g, " ").trim().slice(0, 60);
+      if (!tag) continue;
+      const key = tag.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(tag);
+    }
+    return out;
+  }
+
+  function packTagsWithinLimit(rawInput, maxChars = YT_TAGS_MAX_CHARS) {
+    const clean = parseTagTokens(rawInput);
+    const list = [];
+    let len = 0;
+    for (const tag of clean) {
+      const add = list.length ? tag.length + 2 : tag.length;
+      if (len + add > maxChars) continue;
+      list.push(tag);
+      len += add;
+    }
+    const text = list.join(", ");
+    return { list, text, length: text.length };
+  }
+
+  function addTagsWithinLimit(currentTags, rawInput, maxChars = YT_TAGS_MAX_CHARS) {
+    const base = packTagsWithinLimit(currentTags, maxChars);
+    const incoming = parseTagTokens(rawInput);
+    const seen = new Set(base.list.map((t) => t.toLowerCase()));
+    const list = [...base.list];
+    let len = base.length;
+    let addedCount = 0;
+    let rejectedLimit = false;
+    for (const tag of incoming) {
+      const key = tag.toLowerCase();
+      if (seen.has(key)) continue;
+      const add = list.length ? tag.length + 2 : tag.length;
+      if (len + add > maxChars) {
+        rejectedLimit = true;
+        continue;
+      }
+      seen.add(key);
+      list.push(tag);
+      len += add;
+      addedCount += 1;
+    }
+    const text = list.join(", ");
+    return { list, text, length: text.length, addedCount, rejectedLimit };
+  }
+
+  function applyFindReplaceSegments(segments, { find = "", replace = "", scope = "both" } = {}) {
+    const needle = String(find || "");
+    if (!needle || !Array.isArray(segments) || !segments.length) {
+      return { totalMatches: 0, touchedIds: [] };
+    }
+    const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const re = new RegExp(escaped, "gi");
+    let totalMatches = 0;
+    const touchedIds = [];
+    const fields = scope === "ar" ? ["ar"] : scope === "it" ? ["it"] : ["ar", "it"];
+    for (const seg of segments) {
+      if (!seg) continue;
+      let changed = false;
+      for (const f of fields) {
+        const cur = String(seg[f] || "");
+        const matches = cur.match(re);
+        if (matches && matches.length) {
+          totalMatches += matches.length;
+          seg[f] = cur.replace(re, String(replace ?? ""));
+          changed = true;
+        }
+      }
+      if (changed) touchedIds.push(seg.id);
+    }
+    return { totalMatches, touchedIds };
+  }
+
+  function fmtSrtTime(sec, vtt = false) {
+    const s = Math.max(0, Number(sec) || 0);
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const secs = Math.floor(s % 60);
+    const ms = Math.round((s - Math.floor(s)) * 1000);
+    const sep = vtt ? "." : ",";
+    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(secs).padStart(2, "0")}${sep}${String(Math.min(999, ms)).padStart(3, "0")}`;
+  }
+
+  function buildSubtitleFileText(segments, { format = "srt", mode = "both", offsetSec = 0 } = {}) {
+    const list = (Array.isArray(segments) ? segments : []).filter((s) => s && (String(s.ar || "").trim() || String(s.it || "").trim()));
+    const fmt = String(format || "srt").toLowerCase();
+    const lines = [];
+    if (fmt === "vtt") lines.push("WEBVTT", "");
+    let idx = 0;
+    for (const seg of list) {
+      const ar = String(seg.ar || "").trim();
+      const it = String(seg.it || "").trim();
+      const textParts = mode === "ar"
+        ? (ar ? [ar] : [])
+        : mode === "it"
+          ? (it ? [it] : [])
+          : [it, ar].filter(Boolean);
+      if (!textParts.length) continue;
+      idx += 1;
+      if (fmt === "txt") {
+        lines.push(textParts.join("\n"));
+        lines.push("");
+        continue;
+      }
+      const st = Math.max(0, (Number(seg.start) || 0) - offsetSec);
+      const en = Math.max(st + 0.1, (Number(seg.end) || (st + 1)) - offsetSec);
+      if (fmt === "srt") lines.push(String(idx));
+      lines.push(`${fmtSrtTime(st, fmt === "vtt")} --> ${fmtSrtTime(en, fmt === "vtt")}`);
+      lines.push(...textParts);
+      lines.push("");
+    }
+    return lines.join("\n").trim() + "\n";
+  }
+
   const DEFAULT_TITLE = { enabled: false, text: "", preset: "top_banner", duration_seconds: 5, top_margin_percent: 12, title_font_size: 62 };
+  const DEFAULT_LOGO = { enabled: false, position: "top_right", size_percent: 14, opacity: 90, margin_percent: 4 };
   const DEFAULT_MUSIC = {
-    enabled: false, track_id: null, music_volume: 0.08, ducking_enabled: true,
+    enabled: false, track_id: null, user_selected: false, music_volume: 0.08, ducking_enabled: true,
     ducking_strength: "medium", fade_in_seconds: 1.2, fade_out_seconds: 1.5,
   };
   const DEFAULT_STYLE = {
@@ -2125,6 +2584,17 @@
     canvasCues: [],
     step4Mode: "style", // "style" | "texts"
     textSearch: "",
+    editorFilter: "all", // "all" | "modified"
+    frOpen: false,
+    frFind: "",
+    frReplace: "",
+    frScope: "both", // "both" | "ar" | "it"
+    stagePlaybackRate: 1,
+    savedLogo: null, // { dataUrl, name, mimeType, width, height, updatedAt }
+    logoImage: null, // pre-decoded HTMLImageElement for 60fps Canvas preview
+    homeRenders: [],
+    homeRenderPreviewKey: null,
+    homeRenderPreviewUrl: "",
     textSaveState: "saved",
     reviewSegId: null,
     reviewSegEnd: null,
@@ -2192,6 +2662,33 @@
     storageKey: MUSIC_USAGE_KEY,
   });
 
+  const persistentLogoStore = createPersistentLogoStore({
+    storageKey: LOGO_STORAGE_KEY,
+  });
+
+  function decodeLogoDataUrlToImage(dataUrl) {
+    if (!dataUrl || typeof window.Image !== "function") return Promise.resolve(null);
+    return new Promise((resolve) => {
+      const img = new window.Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = dataUrl;
+    });
+  }
+
+  async function hydrateSavedLogo() {
+    try {
+      const rec = await persistentLogoStore.load();
+      S.savedLogo = rec || null;
+      S.logoImage = rec && rec.dataUrl ? await decodeLogoDataUrlToImage(rec.dataUrl) : null;
+      if (S.view === "survey" && S.step >= 4) CanvasLoop.markDirty();
+    } catch {
+      S.savedLogo = null;
+      S.logoImage = null;
+    }
+    return S.savedLogo;
+  }
+
   function getSavedAsrProvider() {
     try {
       const v = window.localStorage.getItem(ASR_PROVIDER_KEY);
@@ -2235,8 +2732,9 @@
     3: "translate",
     4: "style",
     5: "title",
-    6: "music",
-    7: "export",
+    6: "logo",
+    7: "music",
+    8: "export",
   };
   const TAB_TO_STEP = {
     video: { step: 1, step4Mode: "style" },
@@ -2247,8 +2745,9 @@
     texts: { step: 4, step4Mode: "texts" },
     review: { step: 4, step4Mode: "texts" },
     title: { step: 5, step4Mode: "style" },
-    music: { step: 6, step4Mode: "style" },
-    export: { step: 7, step4Mode: "style" },
+    logo: { step: 6, step4Mode: "style" },
+    music: { step: 7, step4Mode: "style" },
+    export: { step: 8, step4Mode: "style" },
   };
 
   function getActiveTabSlug(step = S.step, step4Mode = S.step4Mode) {
@@ -2366,10 +2865,29 @@
     } else {
       s.title_overlay.title_font_size = Math.min(130, Math.max(28, Math.round(Number(s.title_overlay.title_font_size))));
     }
-    s.background_music = { ...DEFAULT_MUSIC, ...(s.background_music || {}) };
+    const rawLogo = s.logo_overlay && typeof s.logo_overlay === "object" ? s.logo_overlay : {};
+    const validPos = ["top_left", "top_right", "bottom_left", "bottom_right"].includes(rawLogo.position)
+      ? rawLogo.position
+      : DEFAULT_LOGO.position;
+    s.logo_overlay = {
+      enabled: Boolean(rawLogo.enabled),
+      position: validPos,
+      size_percent: Math.min(32, Math.max(6, Math.round(Number(rawLogo.size_percent) || DEFAULT_LOGO.size_percent))),
+      opacity: Math.min(100, Math.max(20, Math.round(Number(rawLogo.opacity) || DEFAULT_LOGO.opacity))),
+      margin_percent: Math.min(10, Math.max(2, Math.round(Number(rawLogo.margin_percent) || DEFAULT_LOGO.margin_percent))),
+    };
+    const rawMusic = s.background_music && typeof s.background_music === "object" ? s.background_music : {};
+    s.background_music = { ...DEFAULT_MUSIC, ...rawMusic };
     s.background_music.music_volume = musicPercentToGain(gainToMusicPercent(s.background_music.music_volume));
     s.background_music.fade_in_seconds = Number.isFinite(Number(s.background_music.fade_in_seconds)) ? Number(s.background_music.fade_in_seconds) : 1.2;
     s.background_music.fade_out_seconds = Number.isFinite(Number(s.background_music.fade_out_seconds)) ? Number(s.background_music.fade_out_seconds) : 1.5;
+    // STRICT NEVER-AUTOMATIC MUSIC RULE:
+    // Music is only active if the user explicitly enabled & selected a track inside Step 7 (Music).
+    if (!s.background_music.enabled || !s.background_music.track_id || s.background_music.user_selected !== true) {
+      s.background_music.enabled = false;
+      s.background_music.track_id = null;
+      s.background_music.user_selected = false;
+    }
     s.aspect_ratio = s.aspect_ratio || "9:16";
     s.crop_position = s.crop_position || "center";
     if (s.crop_offset_percent !== null && s.crop_offset_percent !== undefined && s.crop_offset_percent !== "") {
@@ -2409,6 +2927,14 @@
       s.trim_end_seconds = null;
       s.title_overlay.enabled = false;
       s.title_overlay.text = "";
+      s.logo_overlay.enabled = false;
+      // NEVER inherit or auto-select background music on a fresh project!
+      s.background_music = {
+        ...DEFAULT_MUSIC,
+        enabled: false,
+        track_id: null,
+        user_selected: false,
+      };
       s.subtitle_style.strip_punctuation = true;
     }
     return s;
@@ -2427,10 +2953,17 @@
     try { return normalizeSettings(await api("/api/settings/last"), { fresh: true }); }
     catch { return normalizeSettings({}, { fresh: true }); }
   }
-  function buildSettingsPayload() {
+  function buildSettingsPayload({ forGlobalLast = false } = {}) {
     const s = JSON.parse(JSON.stringify(S.settings));
     if (s.title_overlay.enabled && !String(s.title_overlay.text || "").trim()) s.title_overlay.enabled = false;
-    if (s.background_music.enabled && !s.background_music.track_id) s.background_music.enabled = false;
+    if (!s.background_music || !s.background_music.enabled || !s.background_music.track_id || s.background_music.user_selected !== true) {
+      s.background_music = { ...DEFAULT_MUSIC, enabled: false, track_id: null, user_selected: false };
+    }
+    if (forGlobalLast) {
+      // Never persist active music or enabled logo into global last_settings.json
+      s.background_music = { ...DEFAULT_MUSIC, enabled: false, track_id: null, user_selected: false };
+      if (s.logo_overlay) s.logo_overlay.enabled = false;
+    }
     if (s.trim_end_seconds != null && (s.trim_end_seconds <= 0 || (s.trim_start_seconds != null && s.trim_end_seconds <= s.trim_start_seconds))) {
       s.trim_end_seconds = null;
     }
@@ -2458,15 +2991,14 @@
       if (isWebMode() && FSStore()) {
         const ws = FSStore().getWorkspaceState();
         if (ws.status === "ready" || ws.status === "fallback") {
-          const payload = buildSettingsPayload();
-          FSStore().writeJson("root", "last_settings.json", payload).catch(() => {});
-          if (pid) FSStore().writeJson(pid, "_dati_app/settings.json", payload).catch(() => {});
+          FSStore().writeJson("root", "last_settings.json", buildSettingsPayload({ forGlobalLast: true })).catch(() => {});
+          if (pid) FSStore().writeJson(pid, "_dati_app/settings.json", buildSettingsPayload({ forGlobalLast: false })).catch(() => {});
         }
         return;
       }
       api(pid ? `/api/projects/${pid}/settings` : "/api/settings/last", {
         method: "PUT",
-        body: JSON.stringify(buildSettingsPayload()),
+        body: JSON.stringify(buildSettingsPayload({ forGlobalLast: !pid })),
         signal,
       }).catch(() => {});
     }, 400);
@@ -4046,7 +4578,7 @@
             if (!S.social) S.social = socialFromDoc(doc);
           }
           updateBgUi();
-          if (S.projectId === projectId && S.mediaId === mediaId && S.view === "survey" && [4, 5, 7].includes(S.step)) {
+          if (S.projectId === projectId && S.mediaId === mediaId && S.view === "survey" && [4, 5, 6, 7, 8].includes(S.step)) {
             renderSurvey();
           }
           return doc;
@@ -4068,7 +4600,7 @@
             if (!S.social) S.social = socialFromDoc(doc);
           }
           updateBgUi();
-          if (S.projectId === projectId && S.mediaId === mediaId && S.view === "survey" && [4, 5, 7].includes(S.step)) {
+          if (S.projectId === projectId && S.mediaId === mediaId && S.view === "survey" && [4, 5, 6, 7, 8].includes(S.step)) {
             renderSurvey();
           }
           return doc;
@@ -4242,6 +4774,10 @@
     eyeOff: ico('<path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/>'),
     repeat: ico('<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>'),
     volume2: ico('<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>'),
+    image: ico('<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-5-5L5 20"/>'),
+    camera: ico('<path d="M14.5 4h-5L7.5 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3.5l-2-3z"/><circle cx="12" cy="13" r="3.5"/>'),
+    fileText: ico('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/>'),
+    x: ico('<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>'),
   };
   const ICO = ICONS;
   const STEP_ICONS = {
@@ -4250,8 +4786,9 @@
     3: ICONS.languages,
     4: ICONS.palette,
     5: ICONS.heading,
-    6: ICONS.music,
-    7: ICONS.rocket,
+    6: ICONS.image,
+    7: ICONS.music,
+    8: ICONS.rocket,
   };
   const iconBadge = (name, { indigo = true, small = false } = {}) => `<span class="flow-icon-badge${indigo ? " is-indigo" : ""}${small ? " flow-icon-badge-sm" : ""}">${ICONS[name] || ""}</span>`;
   const stepHead = (stepNum, titleKey, subKey) => `<div class="flow-q-head">
@@ -4614,7 +5151,145 @@
     </div>`;
   }
 
+  function clearHomeRenderPreviewUrl() {
+    if (S.homeRenderPreviewUrl && S.homeRenderPreviewUrl.startsWith("blob:")) {
+      try { URL.revokeObjectURL(S.homeRenderPreviewUrl); } catch { /* ignore */ }
+    }
+    S.homeRenderPreviewUrl = "";
+    S.homeRenderPreviewKey = null;
+  }
+
+  async function loadHomePastRenders() {
+    const items = [];
+    const seenKeys = new Set();
+    const projNameById = new Map((S.projects || []).map((p) => [String(p.id), p.name]));
+
+    if (LocalRenders()) {
+      try {
+        const localAll = typeof LocalRenders().listAllRenders === "function"
+          ? await LocalRenders().listAllRenders()
+          : [];
+        for (const r of (localAll || [])) {
+          const key = `br:${r.id}`;
+          if (seenKeys.has(key)) continue;
+          seenKeys.add(key);
+          items.push({
+            ...r,
+            project_name: r.project_name || projNameById.get(String(r.project_id)) || T("old_renders_unnamed"),
+            source: "browser",
+            storage: "opfs",
+            key,
+          });
+        }
+      } catch { /* ignore */ }
+    }
+
+    if (isWebMode() && FSStore()) {
+      try {
+        const ws = FSStore().getWorkspaceState();
+        if (ws.status === "ready") {
+          for (const p of (S.projects || []).slice(0, 24)) {
+            const fsList = await FSStore().listRenders(p.id).catch(() => []);
+            for (const r of (fsList || [])) {
+              const key = `fs:${p.id}:${r.filename}`;
+              if (seenKeys.has(key)) continue;
+              seenKeys.add(key);
+              items.push({
+                ...r,
+                project_id: p.id,
+                project_name: p.name || T("old_renders_unnamed"),
+                source: "browser",
+                storage: "fs",
+                key,
+              });
+            }
+          }
+        }
+      } catch { /* ignore */ }
+    }
+
+    items.sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
+    S.homeRenders = items;
+    return items;
+  }
+
+  function renderPastRendersCardsHtml(renders, { context = "hub", previewKey = null, previewUrl = "" } = {}) {
+    if (!Array.isArray(renders) || !renders.length) {
+      return `<div class="flow-renders-empty">
+        <span class="flow-renders-empty-ico">${ICONS.film}</span>
+        <strong>${esc(T("old_renders_empty_title"))}</strong>
+        <p class="flow-muted">${esc(T("old_renders_empty_sub"))}</p>
+      </div>`;
+    }
+    const isHome = context === "home";
+    const playAct = isHome ? "home-render-preview" : "hub-play";
+    const delAct = isHome ? "home-render-delete" : "hub-delete-render";
+
+    const cards = renders.map((r) => {
+      const isPrev = Boolean(previewKey && previewKey === r.key);
+      const isBrowser = r.source === "browser";
+      const isOpfs = r.storage === "opfs";
+      const isFs = r.storage === "fs";
+      const isWide = r.aspect_ratio === "16:9";
+      const fmtBadge = isWide ? "16:9" : "9:16";
+      const modeTag = (r.trim_end_seconds || r.output_mode === "short") ? T("mode_short") : (r.output_mode === "trim" ? T("mode_trim") : T("mode_full"));
+      const srcBadge = isBrowser
+        ? `<span class="flow-browser-badge">${ICONS.zap}<span>${esc(T("hub_badge_browser"))}</span></span>`
+        : `<span class="flow-server-badge">${ICONS.server}<span>${esc(T("hub_badge_server"))}</span></span>`;
+      const durText = Number.isFinite(Number(r.duration_seconds)) && Number(r.duration_seconds) > 0
+        ? fmtDuration(r.duration_seconds)
+        : "";
+      const safeThumb = typeof r.thumbnail_data_url === "string" && r.thumbnail_data_url.startsWith("data:image/")
+        ? r.thumbnail_data_url
+        : "";
+      const titleText = isHome
+        ? (r.project_name || String(r.filename || T("old_renders_unnamed")).replace(/\.mp4$/i, ""))
+        : String(r.filename || fmtDate(r.created_at)).replace(/\.mp4$/i, "");
+      const dlControl = isFs
+        ? `<button type="button" class="flow-btn flow-btn-success flow-btn-sm flow-rc-dl" data-action="${isHome ? "home-render-download-fs" : "hub-download-fs"}" data-key="${esc(r.key)}" data-fn="${esc(r.filename)}">${ICONS.download}<span>${esc(T("old_renders_dl_mp4"))}</span></button>`
+        : isOpfs
+          ? `<button type="button" class="flow-btn flow-btn-success flow-btn-sm flow-rc-dl" data-action="hub-download-local" data-id="${esc(r.id)}" data-fn="${esc(r.filename)}">${ICONS.download}<span>${esc(T("old_renders_dl_mp4"))}</span></button>`
+          : `<a class="flow-btn flow-btn-success flow-btn-sm flow-rc-dl" href="${esc(r.download_url)}" download="${esc(r.filename || "clipflow.mp4")}">${ICONS.download}<span>${esc(T("old_renders_dl_mp4"))}</span></a>`;
+      const delAttrs = isFs
+        ? `data-storage="fs" data-project-id="${esc(r.project_id || S.projectId || "")}" data-fn="${esc(r.filename)}" data-key="${esc(r.key)}"`
+        : isOpfs
+          ? `data-storage="opfs" data-id="${esc(r.id)}" data-key="${esc(r.key)}"`
+          : `data-storage="disk" data-fn="${esc(r.filename)}" data-key="${esc(r.key)}"`;
+
+      return `<article class="flow-render-card${isPrev ? " is-active" : ""}">
+        <div class="flow-rc-media${isWide ? " is-wide" : ""}">
+          ${isPrev && previewUrl
+            ? `<video class="flow-rc-video" controls autoplay playsinline src="${esc(previewUrl)}"></video>`
+            : (safeThumb
+              ? `<img class="flow-rc-thumb" src="${esc(safeThumb)}" alt="" loading="lazy">`
+              : `<div class="flow-rc-placeholder">${ICONS.film}<span>${esc(fmtBadge)}</span></div>`)}
+          <span class="flow-rc-ratio">${esc(fmtBadge)}</span>
+        </div>
+        <div class="flow-rc-body">
+          <div class="flow-rc-head">
+            <strong class="flow-rc-title" title="${esc(r.filename || titleText)}">${esc(titleText)}</strong>
+            ${srcBadge}
+          </div>
+          <div class="flow-rc-meta">
+            <span>${ICONS.calendar} ${esc(fmtDate(r.created_at))}</span>
+            ${durText ? `<span>${ICONS.clock} ${esc(durText)}</span>` : ""}
+            <span>${esc(fmtMB(r.size_bytes))}</span>
+            <span class="flow-rc-pill">${esc(modeTag)}</span>
+          </div>
+          <div class="flow-rc-actions">
+            ${dlControl}
+            <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="${playAct}" data-key="${esc(r.key)}">${isPrev ? ICONS.square : ICONS.play}<span>${esc(isPrev ? T("old_renders_close_prev") : T("old_renders_preview"))}</span></button>
+            <button type="button" class="flow-btn flow-btn-danger flow-btn-sm" data-action="${delAct}" ${delAttrs} title="${esc(T("btn_delete"))}" aria-label="${esc(T("btn_delete"))}">${ICONS.trash}</button>
+          </div>
+        </div>
+      </article>`;
+    }).join("");
+
+    return `<div class="flow-renders-grid">${cards}</div>`;
+  }
+
   async function loadHome({ push = false } = {}) {
+    clearHomeRenderPreviewUrl();
     S.projectId = null; S.project = null; S.mediaId = null; S.media = null; S.hub = null;
     showView("home", { push });
     $("flow-home-grid").innerHTML = `<p class="flow-muted">${esc(T("home_loading"))}</p>`;
@@ -4627,6 +5302,7 @@
       } else {
         S.projects = await api("/api/projects");
       }
+      await loadHomePastRenders();
       renderHomeCards();
     } catch (err) {
       $("flow-home-grid").innerHTML = `<p class="flow-error">${esc(err.message)}</p>`;
@@ -4634,12 +5310,27 @@
   }
   function renderHomeCards() {
     const banner = webWorkspaceBannerHtml();
+    const pastRendersSection = `<section class="flow-old-renders-sec">
+      <div class="flow-old-renders-head">
+        <div>
+          <h2 class="flow-lbl-with-icon">${ICONS.download}<span>${esc(T("old_renders_title"))}</span></h2>
+          <p class="flow-muted">${esc(T("old_renders_sub"))}</p>
+        </div>
+        ${S.homeRenders.length ? `<span class="flow-val-pill">${esc(T("old_renders_count", S.homeRenders.length))}</span>` : ""}
+      </div>
+      ${renderPastRendersCardsHtml(S.homeRenders, {
+        context: "home",
+        previewKey: S.homeRenderPreviewKey,
+        previewUrl: S.homeRenderPreviewUrl,
+      })}
+    </section>`;
+
     if (isWebMode() && (S.webWorkspace.status === "uninitialized" || S.webWorkspace.status === "needs-permission")) {
-      $("flow-home-grid").innerHTML = banner;
+      $("flow-home-grid").innerHTML = banner + (S.homeRenders.length ? pastRendersSection : "");
       return;
     }
     if (!S.projects.length) {
-      $("flow-home-grid").innerHTML = `${banner}<div class="flow-empty">${ART.empty}<h2>${esc(T("home_empty_title"))}</h2><p class="flow-muted">${esc(T("home_empty_sub"))}</p><button class="flow-btn flow-btn-primary flow-btn-lg" data-action="new-video">${ICONS.plus}<span>${esc(T("btn_new_video").replace(/^\+\s*/, ""))}</span></button></div>`;
+      $("flow-home-grid").innerHTML = `${banner}<div class="flow-empty">${ART.empty}<h2>${esc(T("home_empty_title"))}</h2><p class="flow-muted">${esc(T("home_empty_sub"))}</p><button class="flow-btn flow-btn-primary flow-btn-lg" data-action="new-video">${ICONS.plus}<span>${esc(T("btn_new_video").replace(/^\+\s*/, ""))}</span></button></div>${pastRendersSection}`;
       return;
     }
     $("flow-home-grid").innerHTML = banner + S.projects.map((p) => {
@@ -4663,7 +5354,7 @@
           <button type="button" class="flow-btn flow-btn-danger flow-btn-sm" data-action="delete-project" data-id="${esc(p.id)}">${ICONS.trash}<span>${esc(T("btn_delete"))}</span></button>
         </div>
       </article>`;
-    }).join("");
+    }).join("") + pastRendersSection;
   }
   async function deleteProject(id) {
     const p = S.projects.find((x) => x.id === id);
@@ -4736,23 +5427,40 @@
         S.mediaId = media ? media.id : null; S.media = media;
         S.localFile = await FSStore().getSourceVideoFile(projectId).catch(() => null);
         if (media) preloadReviewAudio(project.id, media.id);
-        const [rawSettings, fsRenders, rawShorts] = await Promise.all([
+        const [rawSettings, fsRenders, localRenders, rawShorts] = await Promise.all([
           FSStore().readJson(projectId, "_dati_app/settings.json").catch(() => null),
           FSStore().listRenders(projectId).catch(() => []),
+          LocalRenders() ? LocalRenders().listRenders(projectId).catch(() => []) : Promise.resolve([]),
           FSStore().readJson(projectId, "_dati_app/shorts_history.json").catch(() => []),
         ]);
         settings = rawSettings;
         shorts = Array.isArray(rawShorts) ? rawShorts : [];
-        unifiedRenders = (fsRenders || []).map((r) => ({
-          ...r,
-          source: "browser",
-          storage: "fs",
-          key: `fs:${r.filename}`,
-        }));
+        const fsNames = new Set((fsRenders || []).map((r) => String(r.filename || "")));
+        unifiedRenders = [
+          ...(fsRenders || []).map((r) => ({
+            ...r,
+            project_id: project.id,
+            project_name: project.name,
+            source: "browser",
+            storage: "fs",
+            key: `fs:${r.filename}`,
+          })),
+          ...(localRenders || []).filter((r) => !fsNames.has(String(r.filename || ""))).map((r) => ({
+            ...r,
+            project_id: project.id,
+            project_name: r.project_name || project.name,
+            source: "browser",
+            storage: "opfs",
+            key: `br:${r.id}`,
+          })),
+        ].sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
         S.social = null;
         if (media) {
           const trDoc = await FSStore().readJson(projectId, `_dati_app/transcripts/${media.id}/translated.json`).catch(() => null);
-          if (trDoc) S.social = socialFromDoc(trDoc);
+          if (trDoc) {
+            S.textsDoc = trDoc;
+            S.social = socialFromDoc(trDoc);
+          }
         }
       } else {
         project = await api(`/api/projects/${projectId}`);
@@ -4785,14 +5493,16 @@
         ].sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
         S.social = null;
         if (media) {
-          try { S.social = socialFromDoc(await api(`/api/projects/${projectId}/source-media/${media.id}/translation`)); }
+          try {
+            const trDoc = await api(`/api/projects/${projectId}/source-media/${media.id}/translation`);
+            S.textsDoc = trDoc;
+            S.social = socialFromDoc(trDoc);
+          }
           catch { /* not ready yet */ }
         }
       }
 
-      const first = unifiedRenders[0] || null;
-      const selectedUrl = await resolveHubSelectedUrl(first);
-      S.hub = { settings: normalizeSettings(settings || {}), renders: unifiedRenders, shorts, selected: first, selectedUrl };
+      S.hub = { settings: normalizeSettings(settings || {}), renders: unifiedRenders, shorts, selected: null, selectedUrl: "" };
       showView("hub", { push });
       renderHub();
     } catch (err) {
@@ -4804,10 +5514,34 @@
       $("flow-hub-body").innerHTML = `<p class="flow-error">${esc(err.message)}</p>`;
     }
   }
+  function logoPositionLabel(pos) {
+    if (pos === "top_left") return T("s6_logo_pos_tl");
+    if (pos === "bottom_left") return T("s6_logo_pos_bl");
+    if (pos === "bottom_right") return T("s6_logo_pos_br");
+    return T("s6_logo_pos_tr");
+  }
+
+  function subtitleQuickDownloadsHtml() {
+    const segs = (S.textsDoc && Array.isArray(S.textsDoc.segments)) ? S.textsDoc.segments : [];
+    if (!segs.length) return "";
+    const hasIt = segs.some((s) => String(s?.it || "").trim());
+    return `<div class="flow-sub-dl-strip">
+      <div class="flow-sub-dl-head">${ICONS.fileText}<span>${esc(T("s8_sub_exports_title"))}</span></div>
+      <div class="flow-sub-dl-btns">
+        ${hasIt ? `<button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="dl-subtitles" data-format="srt" data-mode="both">${ICONS.download}<span>${esc(T("s8_dl_srt_both"))}</span></button>` : ""}
+        <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="dl-subtitles" data-format="srt" data-mode="ar">${ICONS.download}<span>${esc(T("s8_dl_srt_ar"))}</span></button>
+        ${hasIt ? `<button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="dl-subtitles" data-format="srt" data-mode="it">${ICONS.download}<span>${esc(T("s8_dl_srt_it"))}</span></button>` : ""}
+        <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="dl-subtitles" data-format="vtt" data-mode="${hasIt ? "both" : "ar"}">${ICONS.download}<span>${esc(T("s8_dl_vtt"))}</span></button>
+        <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="dl-subtitles" data-format="txt" data-mode="${hasIt ? "both" : "ar"}">${ICONS.download}<span>${esc(T("s8_dl_txt"))}</span></button>
+      </div>
+    </div>`;
+  }
+
   function renderHub() {
     const { settings, renders, shorts, selected, selectedUrl } = S.hub;
     const st = settings.subtitle_style || {};
     const m = settings.background_music || {};
+    const lg = settings.logo_overlay || {};
     const tr = findTrackById(m.track_id);
     const trackDisplayName = tr
       ? (tr.isPreset ? getPresetTrackTitle(tr) : String(tr.original_name || tr.filename).replace(/\.[^.]+$/, ""))
@@ -4818,51 +5552,27 @@
       ? `${T("fmt_horizontal")} (${settings.background_fill_mode === "black" ? T("s7_fill_black") : T("s7_fill_blur")})`
       : `${T("fmt_vertical")} (${Math.round(cropPct)}%)`;
     const langName = st.language_mode === "ar_only" ? T("s3_ar_title") : st.language_mode === "it_only" ? T("s3_it_title") : T("s3_both_title");
-    const rows = [
-      [T("lbl_type"), modeName],
-      [T("lbl_format"), fmtName],
-      [T("lbl_lang"), langName],
-      [T("lbl_style"), `${st.font_family || "Cairo"} (${st.arabic_font_size || 100})`],
-      [T("lbl_title_top"), settings.title_overlay?.enabled && settings.title_overlay.text ? settings.title_overlay.text : T("lbl_none")],
-      [T("lbl_music"), m.enabled && m.track_id ? `${trackDisplayName} (${gainToMusicPercent(m.music_volume)}%)` : T("lbl_none")],
+    const logoSummary = lg.enabled && S.savedLogo
+      ? T("s8_logo_active", logoPositionLabel(lg.position), lg.size_percent || 14)
+      : T("lbl_none");
+    const musicSummary = m.enabled && m.track_id && m.user_selected === true
+      ? `${trackDisplayName} (${gainToMusicPercent(m.music_volume)}%)`
+      : T("s6_none_opt");
+    const summaryTiles = [
+      { icon: "film", label: T("lbl_type"), val: modeName },
+      { icon: settings.aspect_ratio === "16:9" ? "monitor" : "smartphone", label: T("lbl_format"), val: fmtName },
+      { icon: "languages", label: T("lbl_lang"), val: langName },
+      { icon: "palette", label: T("lbl_style"), val: `${st.font_family || "Cairo"} · ${st.arabic_font_size || 100}px` },
+      { icon: "heading", label: T("lbl_title_top"), val: settings.title_overlay?.enabled && settings.title_overlay.text ? settings.title_overlay.text : T("lbl_none") },
+      { icon: "image", label: T("s8_lbl_logo"), val: logoSummary },
+      { icon: "music", label: T("lbl_music"), val: musicSummary },
     ];
     const canOpenFolder = Boolean(runtimeFeatures().open_folder);
-    const rendersHtml = renders.length
-      ? renders.map((r) => {
-          const isSel = selected && selected.key === r.key;
-          const isBrowser = r.source === "browser";
-          const isOpfs = r.storage === "opfs";
-          const isFs = r.storage === "fs";
-          const fmt = r.aspect_ratio === "16:9" ? T("s7_horiz") : T("s7_vert");
-          const srcBadge = isBrowser
-            ? `<span class="flow-browser-badge">${ICONS.zap}<span>${esc(T("hub_badge_browser"))}</span></span>`
-            : `<span class="flow-server-badge">${ICONS.server}<span>${esc(T("hub_badge_server"))}</span></span>`;
-          const dlControl = isFs
-            ? `<button type="button" class="flow-btn flow-btn-success flow-btn-sm" data-action="hub-download-fs" data-key="${esc(r.key)}" data-fn="${esc(r.filename)}">${ICONS.download}<span>${esc(T("btn_download"))}</span></button>`
-            : isOpfs
-              ? `<button type="button" class="flow-btn flow-btn-success flow-btn-sm" data-action="hub-download-local" data-id="${esc(r.id)}" data-fn="${esc(r.filename)}">${ICONS.download}<span>${esc(T("btn_download"))}</span></button>`
-              : `<a class="flow-btn flow-btn-success flow-btn-sm" href="${esc(r.download_url)}" download>${ICONS.download}<span>${esc(T("btn_download"))}</span></a>`;
-          const delAttrs = isFs
-            ? `data-storage="fs" data-fn="${esc(r.filename)}"`
-            : isOpfs
-              ? `data-storage="opfs" data-id="${esc(r.id)}"`
-              : `data-storage="disk" data-fn="${esc(r.filename)}"`;
-          return `<div class="flow-row${isSel ? " is-active" : ""}">
-            <div>
-              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                <strong>${esc(fmtDate(r.created_at))}</strong>
-                ${srcBadge}
-              </div>
-              <div class="flow-muted">${esc(fmt)}${(r.trim_end_seconds || r.output_mode === "short") ? ` · ${T("mode_short")}` : ""} · ${fmtMB(r.size_bytes)}</div>
-            </div>
-            <div class="flow-row-actions">
-              <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="hub-play" data-key="${esc(r.key)}">${ICONS.play}<span>${esc(T("btn_watch"))}</span></button>
-              ${dlControl}
-              <button type="button" class="flow-btn flow-btn-danger flow-btn-sm" data-action="hub-delete-render" ${delAttrs}>${ICONS.trash}<span>${esc(T("btn_delete"))}</span></button>
-            </div>
-          </div>`;
-        }).join("")
-      : `<p class="flow-muted">${esc(T("hub_renders_empty"))}</p>`;
+    const rendersHtml = renderPastRendersCardsHtml(renders, {
+      context: "hub",
+      previewKey: selected ? selected.key : null,
+      previewUrl: selectedUrl || "",
+    });
 
     const shortsHtml = shorts.length
       ? shorts.map((c) => {
@@ -4891,54 +5601,114 @@
       <div class="flow-hub-grid">
         <div class="flow-hub-col">
           <div class="flow-panel">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-              <h3 class="flow-lbl-with-icon" style="margin:0">${ICONS.film}<span>${esc(T("hub_renders_title"))}</span></h3>
-              ${canOpenFolder ? `<button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="open-folder" data-subfolder="renders">${ICONS.folderOpen}<span>${esc(T("btn_open_folder"))}</span></button>` : ""}
+            <div class="flow-old-renders-head" style="margin-bottom:14px">
+              <h3 class="flow-lbl-with-icon" style="margin:0">${ICONS.download}<span>${esc(T("old_renders_title"))}</span></h3>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                ${renders.length ? `<span class="flow-val-pill">${esc(T("old_renders_count", renders.length))}</span>` : ""}
+                ${canOpenFolder ? `<button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="open-folder" data-subfolder="renders">${ICONS.folderOpen}<span>${esc(T("btn_open_folder"))}</span></button>` : ""}
+              </div>
             </div>
-            ${selected && selectedUrl ? `<video class="flow-video" data-hub-player controls preload="metadata" src="${esc(selectedUrl)}"></video>` : ""}
             ${rendersHtml}
           </div>
+          ${subtitleQuickDownloadsHtml() ? `<div class="flow-panel">${subtitleQuickDownloadsHtml()}</div>` : ""}
           ${S.social ? `<div class="flow-panel"><h3 class="flow-lbl-with-icon">${ICONS.tag}<span>${esc(T("hub_social_title"))}</span></h3>${socialHtml()}</div>` : ""}
         </div>
         <div class="flow-hub-col">
-          <div class="flow-panel"><h3 class="flow-lbl-with-icon">${ICONS.sliders}<span>${esc(T("hub_settings_title"))}</span></h3><dl class="flow-dl">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></div>
+          <div class="flow-panel">
+            <h3 class="flow-lbl-with-icon" style="margin-bottom:12px">${ICONS.sliders}<span>${esc(T("hub_settings_title"))}</span></h3>
+            <div class="flow-summary-grid is-compact">
+              ${summaryTiles.map((it) => `<div class="flow-sum-tile">
+                <span class="flow-sum-ico">${ICONS[it.icon] || ""}</span>
+                <div class="flow-sum-meta">
+                  <small>${esc(it.label)}</small>
+                  <strong>${esc(it.val)}</strong>
+                </div>
+              </div>`).join("")}
+            </div>
+          </div>
           <div class="flow-panel"><h3 class="flow-lbl-with-icon">${ICONS.sparkles}<span>${esc(T("hub_shorts_title"))}</span></h3>${shortsHtml}</div>
         </div>
       </div>`;
     ShortPreview.mount();
   }
 
-  /* ---------- Social Pack & YouTube Tags ---------- */
+  /* ---------- Social Pack & Interactive YouTube Tag Manager (Strict <= 500 Chars) ---------- */
   function buildYtTags(list) {
-    const clean = [];
-    for (const raw of list) {
-      const t = String(raw).replace(/^#/, "").replace(/\s+/g, " ").trim();
-      if (t && !clean.some((x) => x.toLowerCase() === t.toLowerCase())) clean.push(t);
-    }
-    let out = "";
-    for (const t of clean) {
-      const next = out ? `${out}, ${t}` : t;
-      if (next.length > 500) break;
-      out = next;
-    }
-    return out;
+    return packTagsWithinLimit(list, YT_TAGS_MAX_CHARS).text;
   }
   function socialFromDoc(doc) {
     const md = (doc && doc.metadata) || {};
-    const tags = md.tags || [];
+    const packed = packTagsWithinLimit(md.tags || [], YT_TAGS_MAX_CHARS);
     return {
       title: md.title || "",
       description: md.description || "",
-      hashtags: tags.slice(0, 10).map((t) => `#${String(t).replace(/[\s#]+/g, "")}`),
-      tags: buildYtTags(tags),
+      hashtags: packed.list.slice(0, 14).map((t) => `#${String(t).replace(/[\s#]+/g, "")}`),
+      tagList: packed.list,
+      tags: packed.text,
     };
   }
-  const socialFromClip = (c) => ({
-    title: c.social_title || c.title_hook || "",
-    description: c.social_description || "",
-    hashtags: c.hashtags || [],
-    tags: buildYtTags(String(c.youtube_tags || "").split(",")),
-  });
+  const socialFromClip = (c) => {
+    const packed = packTagsWithinLimit(String(c.youtube_tags || "").split(","), YT_TAGS_MAX_CHARS);
+    return {
+      title: c.social_title || c.title_hook || "",
+      description: c.social_description || "",
+      hashtags: c.hashtags || [],
+      tagList: packed.list,
+      tags: packed.text,
+    };
+  };
+  function syncSocialTagList(nextList) {
+    if (!S.social) return;
+    const packed = packTagsWithinLimit(nextList, YT_TAGS_MAX_CHARS);
+    S.social.tagList = packed.list;
+    S.social.tags = packed.text;
+    if (S.textsDoc) {
+      if (!S.textsDoc.metadata || typeof S.textsDoc.metadata !== "object") {
+        S.textsDoc.metadata = { title: S.social.title || S.project?.name || "Video", description: S.social.description || "", tags: packed.list };
+      } else {
+        S.textsDoc.metadata.tags = packed.list;
+      }
+      if (S.projectId && S.mediaId) {
+        saveEditedTexts({ silent: true }).catch(() => {});
+      }
+    }
+    const host = document.querySelector("[data-social-tag-manager]");
+    if (host) {
+      host.outerHTML = buildTagManagerHtml();
+    } else if (S.view === "hub") {
+      renderHub();
+    } else if (S.view === "survey" && S.step === STEP_EXPORT) {
+      renderSurvey();
+    }
+  }
+  function buildTagManagerHtml() {
+    const sc = S.social;
+    if (!sc) return "";
+    const packed = packTagsWithinLimit(Array.isArray(sc.tagList) ? sc.tagList : sc.tags, YT_TAGS_MAX_CHARS);
+    sc.tagList = packed.list;
+    sc.tags = packed.text;
+    const len = packed.length;
+    const pct = Math.min(100, Math.round((len / YT_TAGS_MAX_CHARS) * 100));
+    const meterCls = len >= 490 ? " is-full" : len >= 440 ? " is-near" : "";
+    const arRe = /[\u0600-\u06FF]/;
+    const chipsHtml = packed.list.length
+      ? `<div class="flow-tag-chips">${packed.list.map((tag, idx) => `<span class="flow-tag-chip${arRe.test(tag) ? " is-ar" : ""}" dir="auto"><span>${esc(tag)}</span><button type="button" class="flow-tag-chip-rm" data-action="remove-social-tag" data-idx="${idx}" aria-label="${esc(T("btn_delete"))}">${ICONS.x}</button></span>`).join("")}</div>`
+      : `<p class="flow-muted" style="margin:6px 0;font-size:13px">${esc(T("tags_empty"))}</p>`;
+
+    return `<div class="flow-tag-manager" data-social-tag-manager>
+      <div class="flow-tm-head">
+        <span class="flow-lbl-with-icon">${ICONS.tag}<span>${esc(T("soc_tags"))}</span></span>
+        <b class="flow-val-pill flow-tm-counter${meterCls}" data-tags-counter>${esc(T("tags_chars_of", len))}</b>
+      </div>
+      <div class="flow-tm-bar${meterCls}"><i style="width:${pct}%"></i></div>
+      ${chipsHtml}
+      <div class="flow-tm-add-row">
+        <input type="text" class="flow-tm-input" data-tag-add-input dir="auto" maxlength="120" placeholder="${esc(T("tags_add_ph"))}" ${len >= YT_TAGS_MAX_CHARS ? "disabled" : ""}>
+        <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="add-social-tag" ${len >= YT_TAGS_MAX_CHARS ? "disabled" : ""}>${ICONS.plus}<span>${esc(T("tags_add_btn"))}</span></button>
+        <button type="button" class="flow-btn flow-btn-primary flow-btn-sm" data-action="copy" data-kind="tags">${ICONS.copy}<span>${esc(T("tags_copy_all"))}</span></button>
+      </div>
+    </div>`;
+  }
   function socialHtml() {
     const sc = S.social;
     if (!sc) return "";
@@ -4951,11 +5721,10 @@
       ${pills}
       <label class="flow-field"><span>${esc(T("soc_title"))}</span><textarea readonly rows="2" dir="auto">${esc(sc.title)}</textarea></label>
       <label class="flow-field"><span>${esc(T("soc_desc"))}</span><textarea readonly rows="4" dir="auto">${esc(descAll)}</textarea></label>
-      <label class="flow-field"><span>${esc(T("soc_tags"))} <b class="flow-val-pill">${sc.tags.length} / 500</b></span><textarea readonly rows="2" dir="auto">${esc(sc.tags)}</textarea></label>
-      <div class="flow-btn-row">
+      ${buildTagManagerHtml()}
+      <div class="flow-btn-row" style="margin-top:12px">
         <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="copy" data-kind="title">${ICONS.copy}<span>${esc(T("soc_copy_title"))}</span></button>
         <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="copy" data-kind="desc">${ICONS.copy}<span>${esc(T("soc_copy_desc"))}</span></button>
-        <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="copy" data-kind="tags">${ICONS.tag}<span>${esc(T("soc_copy_tags"))}</span></button>
         <button type="button" class="flow-btn flow-btn-primary flow-btn-sm" data-action="copy" data-kind="all">${ICONS.copy}<span>${esc(T("soc_copy_all"))}</span></button>
       </div>`;
   }
@@ -5086,7 +5855,7 @@
       await hydrateMediaState(S.projectId, S.mediaId);
     }
 
-    const targetStep = S.media ? Math.max(1, Math.min(7, Number(step) || 1)) : 1;
+    const targetStep = S.media ? Math.max(1, Math.min(TOTAL_STEPS, Number(step) || 1)) : 1;
     S.step = targetStep;
     S.maxStep = Math.max(targetStep, readNavSession().maxStep || readNavPersisted().maxStep || targetStep);
 
@@ -5108,7 +5877,7 @@
         }).catch(() => {});
       }
       const savedRenderId = readNavSession().renderJobId;
-      if (savedRenderId && S.step === 7) {
+      if (savedRenderId && S.step === STEP_EXPORT) {
         reattachRenderJob(S.projectId, savedRenderId);
       }
     }
@@ -5290,6 +6059,7 @@
     },
     onClearOverlay: () => clearFfmpegOverlayDom(),
     isReviewSegmentActive: () => Boolean(S.reviewSegId),
+    canPlayOnCurrentStep: () => S.view === "survey" && (S.step === STEP_MUSIC || S.step === STEP_EXPORT),
   });
 
   function stopStageMusic() {
@@ -5371,7 +6141,7 @@
   }
 
   /**
-   * Patches ONLY the left control column on Steps 4/5/7 so <video> and <canvas>
+   * Patches ONLY the left control column on Steps 4..8 so <video> and <canvas>
    * are NEVER destroyed or detached from the DOM during fast clicks/drags!
    */
   function patchStepControls() {
@@ -5386,10 +6156,12 @@
       else observeLazyFontCards();
     } else if (S.step === 5) {
       host.innerHTML = step5LeftColumnHtml();
-    } else if (S.step === 6) {
-      host.innerHTML = step6LeftColumnHtml();
-    } else if (S.step === 7) {
-      host.innerHTML = step7LeftColumnHtml();
+    } else if (S.step === STEP_LOGO) {
+      host.innerHTML = step6LogoLeftColumnHtml();
+    } else if (S.step === STEP_MUSIC) {
+      host.innerHTML = step7MusicLeftColumnHtml();
+    } else if (S.step === STEP_EXPORT) {
+      host.innerHTML = step8ExportLeftColumnHtml();
       applyAllJobs();
     } else {
       renderSurvey();
@@ -5402,8 +6174,8 @@
     CanvasLoop.stop();
     ShortPreview.stop();
     $("flow-survey-label").textContent = T("step_of", S.step);
-    $("flow-survey-bar").style.width = `${(S.step / 7) * 100}%`;
-    $("flow-survey-dots").innerHTML = [1, 2, 3, 4, 5, 6, 7].map((n) => {
+    $("flow-survey-bar").style.width = `${(S.step / TOTAL_STEPS) * 100}%`;
+    $("flow-survey-dots").innerHTML = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => {
       const cls = n === S.step ? "is-active" : n <= S.maxStep ? "is-done" : "";
       const dis = n > S.maxStep && n !== S.step ? "disabled" : "";
       return `<button type="button" class="flow-dot ${cls}" data-action="goto-step" data-step="${n}" title="${esc(T("step_of", n))}" ${dis}>${STEP_ICONS[n]}<span>${n}</span></button>`;
@@ -5414,12 +6186,12 @@
     }
     updateWhere();
 
-    const steps = [step1Video, step2Mode, step3Language, step4Style, step5Title, step6Music, step7Export];
+    const steps = [step1Video, step2Mode, step3Language, step4Style, step5Title, step6Logo, step7Music, step8Export];
     $("flow-survey-body").innerHTML = steps[S.step - 1]();
 
     $("flow-survey-back").hidden = S.step === 1;
     $("flow-survey-back").textContent = T("btn_back");
-    $("flow-survey-next").hidden = S.step === 7;
+    $("flow-survey-next").hidden = S.step === TOTAL_STEPS;
     $("flow-survey-next").textContent = T("btn_next");
     updateNextButtonState();
     $("flow-survey-status").textContent = "";
@@ -5471,21 +6243,21 @@
   }
 
   function gotoStep(target) {
-    if (target < 1 || target > 7 || target === S.step) return;
+    if (target < 1 || target > TOTAL_STEPS || target === S.step) return;
     if (target > S.step && !validateBeforeAdvance(S.step)) return;
     stopReviewAudio();
     exclusiveMusicPreview.stopPreview({ notify: true });
-    if (target < 4) {
+    if (target < STEP_MUSIC) {
       stopStageMusic();
-      if (stageVideo && !stageVideo.paused) {
-        try { stageVideo.pause(); } catch { /* ignore */ }
-      }
+    }
+    if (target < 4 && stageVideo && !stageVideo.paused) {
+      try { stageVideo.pause(); } catch { /* ignore */ }
     }
     if (S.step === 4 && S.textSaveState === "dirty") {
       saveEditedTexts({ silent: true });
     }
-    if (target === 6) {
-      loadTracks().then(() => { if (S.view === "survey" && S.step === 6) patchStepControls(); }).catch(() => {});
+    if (target === STEP_MUSIC) {
+      loadTracks().then(() => { if (S.view === "survey" && S.step === STEP_MUSIC) patchStepControls(); }).catch(() => {});
     }
     if (target >= 4 && S.projectId && S.mediaId) {
       const { trimStart, trimEnd } = activeTrimBounds();
@@ -5501,7 +6273,7 @@
     saveNavState({ push: true });
     renderSurvey();
     if (S.step === 5 && S.settings.title_overlay.enabled) seekStageToTitle(true);
-    if (S.step === 7 && S.textsDoc && !S.social) {
+    if (S.step === STEP_EXPORT && S.textsDoc && !S.social) {
       S.social = socialFromDoc(S.textsDoc);
       renderSurvey();
     }
@@ -5690,6 +6462,12 @@
             <button type="button" class="flow-skip-btn" data-action="stage-mute" data-stage-mute-btn>${stageVideo && stageVideo.muted ? "🔇" : "🔊"}</button>
           </div>
         </div>
+        <div class="flow-player-extra">
+          <div class="flow-speed-group" role="group" aria-label="${esc(T("player_speed_lbl"))}">
+            ${[0.75, 1, 1.25, 1.5].map((r) => `<button type="button" class="flow-speed-btn${Number(S.stagePlaybackRate || 1) === r ? " is-active" : ""}" data-action="stage-speed" data-rate="${r}">${r}×</button>`).join("")}
+          </div>
+          <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm flow-cover-btn" data-action="capture-cover-hd" title="${esc(T("player_capture_cover"))}">${ICONS.camera}<span>${esc(T("player_capture_cover"))}</span></button>
+        </div>
       </div>
 
       <div class="flow-ov-controls">
@@ -5848,7 +6626,7 @@
       });
       stageVideo.addEventListener("loadedmetadata", () => {
         applySmartInitialStageSeek();
-        if (S.view === "survey" && S.step === 7) patchStepControls();
+        if (S.view === "survey" && S.step === STEP_EXPORT) patchStepControls();
         CanvasLoop.markDirty();
       });
       stageVideo.addEventListener("loadeddata", () => CanvasLoop.markDirty());
@@ -5867,6 +6645,7 @@
       stageVideo.load();
     }
     slot.replaceWith(stageVideo);
+    try { stageVideo.playbackRate = Number(S.stagePlaybackRate) || 1; } catch { /* ignore */ }
     ensureFontFaceLoaded(S.settings.subtitle_style.font_family);
     if (Compositor() && typeof Compositor().preloadFontsForStyle === "function") {
       Compositor().preloadFontsForStyle(S.settings.subtitle_style).then(() => CanvasLoop.markDirty()).catch(() => {});
@@ -5975,6 +6754,8 @@
           cues: S.canvasCues,
           style: S.settings.subtitle_style,
           titleOverlay: S.settings.title_overlay,
+          logoOverlay: S.settings.logo_overlay && S.settings.logo_overlay.enabled && S.logoImage ? S.settings.logo_overlay : null,
+          logoImage: S.settings.logo_overlay && S.settings.logo_overlay.enabled && S.logoImage ? S.logoImage : null,
           trimStart: S.settings.output_mode === "full" ? null : S.settings.trim_start_seconds,
           trimEnd: S.settings.output_mode === "full" ? null : S.settings.trim_end_seconds,
           videoDuration: dur,
@@ -7274,22 +8055,61 @@
     }).catch(() => {});
   }
 
+  function countFindMatchesInSegments(segs, find, scope) {
+    const needle = String(find || "");
+    if (!needle || !Array.isArray(segs)) return 0;
+    const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const re = new RegExp(escaped, "gi");
+    const fields = scope === "ar" ? ["ar"] : scope === "it" ? ["it"] : ["ar", "it"];
+    let total = 0;
+    for (const s of segs) {
+      if (!s) continue;
+      for (const f of fields) {
+        const m = String(s[f] || "").match(re);
+        if (m) total += m.length;
+      }
+    }
+    return total;
+  }
+
   function renderSyncedTextEditor(showIt) {
     ensureOneWayDocScope();
     const segs = (S.textsDoc && S.textsDoc.segments) || [];
     for (const s of segs) oneWayArToIt.ensureState(s);
     const { lo, hi, isTrimmed } = trimWindow();
     const visible = isTrimmed ? segs.filter((s) => s.end >= lo - 0.5 && s.start <= hi + 0.5) : segs;
+    const modCount = visible.filter((s) => oneWayArToIt.isSegmentModified(s)).length;
     const q = S.textSearch.trim().toLowerCase();
-    const filtered = q
-      ? visible.filter((s) => String(s.ar || "").toLowerCase().includes(q) || String(s.it || "").toLowerCase().includes(q))
-      : visible;
+    const filtered = visible.filter((s) => {
+      if (S.editorFilter === "modified" && !oneWayArToIt.isSegmentModified(s)) return false;
+      if (!q) return true;
+      return String(s.ar || "").toLowerCase().includes(q) || String(s.it || "").toLowerCase().includes(q);
+    });
     const cur = stageVideo && Number.isFinite(stageVideo.currentTime) ? stageVideo.currentTime : -1;
     const saveCls = S.textSaveState === "saved" ? " is-saved" : S.textSaveState === "saving" ? " is-saving" : "";
     const saveLbl = S.textSaveState === "saving" ? T("s4_editor_saving") : S.textSaveState === "dirty" ? T("s4_editor_dirty") : T("s4_editor_saved");
+    const frMatches = S.frOpen && S.frFind ? countFindMatchesInSegments(visible, S.frFind, S.frScope) : 0;
+
+    const frBarHtml = S.frOpen
+      ? `<div class="flow-ed-fr-panel">
+          <div class="flow-ed-fr-inputs">
+            <input type="text" dir="auto" data-fr-find value="${esc(S.frFind || "")}" placeholder="${esc(T("ed_fr_find_ph"))}">
+            <input type="text" dir="auto" data-fr-replace value="${esc(S.frReplace || "")}" placeholder="${esc(T("ed_fr_replace_ph"))}">
+          </div>
+          <div class="flow-ed-fr-foot">
+            <div class="flow-seg-ctl flow-seg-sm">
+              ${[["both", T("ed_fr_scope_both")], ["ar", T("ed_fr_scope_ar")], ["it", T("ed_fr_scope_it")]].map(([k, lbl]) => `<button type="button" class="${S.frScope === k ? "is-active" : ""}" data-action="fr-scope" data-scope="${k}">${esc(lbl)}</button>`).join("")}
+            </div>
+            <div class="flow-ed-fr-go">
+              ${S.frFind ? `<span class="flow-val-pill" data-fr-match-pill>${esc(T("ed_fr_matches", frMatches))}</span>` : ""}
+              <button type="button" class="flow-btn flow-btn-primary flow-btn-sm" data-action="apply-fr" ${!S.frFind ? "disabled" : ""}>${ICONS.check}<span>${esc(T("ed_fr_btn"))}</span></button>
+            </div>
+          </div>
+        </div>`
+      : "";
 
     const cards = filtered.length
-      ? filtered.map((seg) => {
+      ? filtered.map((seg, idx) => {
           const isCur = cur >= seg.start && cur <= seg.end;
           const isPlayingSeg = S.reviewSegId === seg.id;
           const isMod = oneWayArToIt.isSegmentModified(seg);
@@ -7301,41 +8121,60 @@
             : itErr
               ? esc(T("seg_retranslate_err"))
               : "";
-          return `<div class="flow-seg-card notranslate${isCur ? " is-current" : ""}" translate="no" data-text-card="${esc(seg.id)}" data-seg-start="${seg.start}">
-            <div class="flow-seg-head">
-              <div class="flow-seg-head-start">
+          return `<article class="flow-seg-card flow-ed-card notranslate${isCur ? " is-current" : ""}${isMod ? " is-modified" : ""}" translate="no" data-text-card="${esc(seg.id)}" data-seg-start="${seg.start}">
+            <header class="flow-ed-card-head">
+              <div class="flow-ed-head-left">
+                <span class="flow-ed-idx">#${idx + 1}</span>
                 <button type="button" class="flow-ts-pill" data-action="jump-seg" data-start="${seg.start}">${fmtClock(seg.start)} – ${fmtClock(seg.end)}</button>
                 <button type="button" class="flow-mini-play${isPlayingSeg ? " is-playing" : ""}" data-action="play-seg" data-seg-id="${esc(seg.id)}" title="${esc(isPlayingSeg ? T("s4_stop_seg") : T("s4_play_seg"))}" aria-label="${esc(isPlayingSeg ? T("s4_stop_seg") : T("s4_play_seg"))}">${isPlayingSeg ? "⏹" : "▶"}</button>
               </div>
-              <div class="flow-seg-head-end">
+              <div class="flow-ed-head-right">
                 <button type="button" class="flow-mini-reset${isMod ? " is-modified" : ""}" data-action="reset-seg-original" data-seg-id="${esc(seg.id)}" title="${esc(T("seg_reset_title"))}" aria-label="${esc(T("seg_reset_title"))}" ${isMod ? "" : "disabled"}>↺</button>
               </div>
-            </div>
-            <div class="flow-seg-field">
-              <label>${esc(T("s4_lbl_ar"))}</label>
-              <textarea rows="2" dir="rtl" lang="ar" translate="no" class="flow-ar notranslate" data-seg-id="${esc(seg.id)}" data-seg-field="ar" data-seg-start="${seg.start}">${esc(seg.ar)}</textarea>
-            </div>
-            ${showIt ? `<div class="flow-seg-field">
-              <div class="flow-seg-field-head">
-                <label>${esc(T("s4_lbl_it"))}</label>
-                <div class="flow-seg-it-tools">
-                  <span class="flow-seg-it-status${itErr ? " is-err" : ""}" data-seg-it-status="${esc(seg.id)}" ${itLoading || itErr ? "" : "hidden"}>${itStatusHtml}</span>
-                  ${isWebMode() ? `<button type="button" class="flow-mini-retranslate${itLoading ? " is-spinning" : ""}" data-action="retranslate-seg-it" data-seg-id="${esc(seg.id)}" title="${esc(T("seg_retranslate_it_title"))}" aria-label="${esc(T("seg_retranslate_it_title"))}" ${itLoading ? "disabled" : ""}>↻</button>` : ""}
+            </header>
+            <div class="flow-ed-blocks">
+              <div class="flow-seg-field flow-ed-block is-ar">
+                <div class="flow-seg-field-head">
+                  <label><span class="flow-ed-lang-pill is-ar">AR</span><span>${esc(T("s4_lbl_ar"))}</span></label>
                 </div>
+                <textarea rows="2" dir="rtl" lang="ar" translate="no" class="flow-ar notranslate" data-seg-id="${esc(seg.id)}" data-seg-field="ar" data-seg-start="${seg.start}">${esc(seg.ar)}</textarea>
               </div>
-              <textarea rows="2" dir="ltr" lang="it" translate="no" class="flow-it notranslate${itLoading ? " is-retranslating" : ""}" data-seg-id="${esc(seg.id)}" data-seg-field="it" data-seg-start="${seg.start}">${esc(seg.it)}</textarea>
-            </div>` : ""}
-          </div>`;
+              ${showIt ? `<div class="flow-seg-field flow-ed-block is-it">
+                <div class="flow-seg-field-head">
+                  <label><span class="flow-ed-lang-pill is-it">IT</span><span>${esc(T("s4_lbl_it"))}</span></label>
+                  <div class="flow-seg-it-tools">
+                    <span class="flow-seg-it-status${itErr ? " is-err" : ""}" data-seg-it-status="${esc(seg.id)}" ${itLoading || itErr ? "" : "hidden"}>${itStatusHtml}</span>
+                    ${isWebMode() ? `<button type="button" class="flow-mini-retranslate${itLoading ? " is-spinning" : ""}" data-action="retranslate-seg-it" data-seg-id="${esc(seg.id)}" title="${esc(T("seg_retranslate_it_title"))}" aria-label="${esc(T("seg_retranslate_it_title"))}" ${itLoading ? "disabled" : ""}>↻</button>` : ""}
+                  </div>
+                </div>
+                <textarea rows="2" dir="ltr" lang="it" translate="no" class="flow-it notranslate${itLoading ? " is-retranslating" : ""}" data-seg-id="${esc(seg.id)}" data-seg-field="it" data-seg-start="${seg.start}">${esc(seg.it)}</textarea>
+              </div>` : ""}
+            </div>
+          </article>`;
         }).join("")
-      : `<div class="flow-panel"><p class="flow-muted" style="margin:0">${esc(T("s4_editor_empty"))}</p></div>`;
+      : `<div class="flow-panel flow-ed-empty"><p class="flow-muted" style="margin:0">${esc(T("s4_editor_empty"))}</p></div>`;
 
-    return `<div class="flow-editor-panel">
-      <div class="flow-editor-bar">
-        <div class="flow-search-wrap">${ICONS.search}<input type="search" data-text-search placeholder="${esc(T("s4_editor_search"))}" value="${esc(S.textSearch)}"></div>
-        <span class="flow-save-state${saveCls}" data-save-state>${esc(saveLbl)}</span>
-        <button type="button" class="flow-btn flow-btn-primary flow-btn-sm" data-action="save-texts">${ICONS.save}<span>${esc(T("btn_save"))}</span></button>
+    return `<div class="flow-editor-panel flow-ed-studio">
+      <div class="flow-ed-toolbar">
+        <div class="flow-ed-toolbar-top">
+          <div class="flow-search-wrap flow-ed-search">${ICONS.search}<input type="search" data-text-search placeholder="${esc(T("s4_editor_search"))}" value="${esc(S.textSearch)}"></div>
+          <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm${S.frOpen ? " is-active" : ""}" data-action="toggle-fr">${ICONS.edit}<span>${esc(T("ed_fr_toggle"))}</span></button>
+          <button type="button" class="flow-btn flow-btn-primary flow-btn-sm" data-action="save-texts">${ICONS.save}<span>${esc(T("btn_save"))}</span></button>
+        </div>
+        <div class="flow-ed-toolbar-meta">
+          <div class="flow-ed-chips">
+            <span class="flow-ed-count" data-ed-count>${esc(T("ed_count_segs", filtered.length, visible.length))}</span>
+            ${modCount > 0 ? `<span class="flow-ed-mod-pill">${esc(T("ed_mod_count", modCount))}</span>` : ""}
+            <span class="flow-save-state${saveCls}" data-save-state>${esc(saveLbl)}</span>
+          </div>
+          <div class="flow-seg-ctl flow-seg-sm">
+            <button type="button" class="${S.editorFilter !== "modified" ? "is-active" : ""}" data-action="editor-filter" data-filter="all">${esc(T("ed_filter_all"))}</button>
+            <button type="button" class="${S.editorFilter === "modified" ? "is-active" : ""}" data-action="editor-filter" data-filter="modified">${esc(T("ed_filter_mod"))}${modCount > 0 ? ` (${modCount})` : ""}</button>
+          </div>
+        </div>
+        ${frBarHtml}
       </div>
-      <p class="flow-muted flow-lbl-with-icon" style="margin:0">${ICONS.headphones}<span>${esc(T("s4_jump_hint"))}</span></p>
+      <p class="flow-muted flow-lbl-with-icon flow-ed-tip">${ICONS.headphones}<span>${esc(T("s4_jump_hint"))}</span></p>
       <div class="flow-editor-list" data-editor-list>${cards}</div>
     </div>`;
   }
@@ -7360,13 +8199,20 @@
 
   function filterTextCardsInPlace() {
     const q = S.textSearch.trim().toLowerCase();
+    let visCount = 0;
+    let totalCount = 0;
     document.querySelectorAll("[data-text-card]").forEach((card) => {
       const id = card.dataset.textCard;
       const seg = S.textsDoc && S.textsDoc.segments.find((s) => s.id === id);
       if (!seg) return;
-      const hit = !q || String(seg.ar || "").toLowerCase().includes(q) || String(seg.it || "").toLowerCase().includes(q);
+      totalCount += 1;
+      const modOk = S.editorFilter !== "modified" || oneWayArToIt.isSegmentModified(seg);
+      const hit = modOk && (!q || String(seg.ar || "").toLowerCase().includes(q) || String(seg.it || "").toLowerCase().includes(q));
       card.hidden = !hit;
+      if (hit) visCount += 1;
     });
+    const cnt = document.querySelector("[data-ed-count]");
+    if (cnt && totalCount > 0) cnt.textContent = T("ed_count_segs", visCount, totalCount);
   }
 
   async function uploadFontFile(file) {
@@ -7507,11 +8353,183 @@
     </div>`;
   }
 
-  /* --- Step 6: Background Music (22 CC0/PD Presets + Most Used Auto-Sort + Calibrated 0–35% Volume + Live Sync Preview) --- */
-  function step6LeftColumnHtml() {
+  /* --- Step 6: Persistent Logo / Watermark (Yes/No + Corner + Size + Opacity + Margin + Live Canvas) --- */
+  function step6LogoLeftColumnHtml() {
+    const lg = S.settings.logo_overlay || DEFAULT_LOGO;
+    const hasSaved = Boolean(S.savedLogo && S.savedLogo.dataUrl);
+    const isVertical = S.settings.aspect_ratio !== "16:9";
+    const bottomCornerWarn = Boolean(
+      lg.enabled
+      && hasSaved
+      && isVertical
+      && (lg.position === "bottom_left" || lg.position === "bottom_right"),
+    );
+
+    let details = "";
+    if (lg.enabled) {
+      const uploadBlock = hasSaved
+        ? `<div class="flow-logo-saved-card">
+            <div class="flow-logo-thumb-box"><img src="${esc(S.savedLogo.dataUrl)}" alt="Logo"></div>
+            <div class="flow-logo-saved-meta">
+              <span class="flow-badge-ready">${ICONS.checkCircle}<span>${esc(T("s6_logo_saved_badge"))}</span></span>
+              <strong>${esc(S.savedLogo.name || "logo.png")}</strong>
+              ${S.savedLogo.width && S.savedLogo.height ? `<small>${S.savedLogo.width} × ${S.savedLogo.height} px</small>` : ""}
+            </div>
+            <div class="flow-logo-saved-actions">
+              <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="choose-logo">${ICONS.upload}<span>${esc(T("s6_logo_change"))}</span></button>
+              <button type="button" class="flow-btn flow-btn-danger flow-btn-sm" data-action="remove-logo">${ICONS.trash}<span>${esc(T("s6_logo_remove"))}</span></button>
+            </div>
+          </div>`
+        : `<button type="button" class="flow-drop flow-logo-drop" data-action="choose-logo">
+            ${iconBadge("image")}
+            <strong>${esc(T("s6_logo_upload_title"))}</strong>
+            <small>${esc(T("s6_logo_upload_sub"))}</small>
+            <span class="flow-btn flow-btn-primary flow-btn-sm" style="margin-top:6px">${ICONS.upload}<span>${esc(T("s6_logo_upload_btn"))}</span></span>
+          </button>`;
+
+      const corners = [
+        ["top_left", T("s6_logo_pos_tl")],
+        ["top_right", T("s6_logo_pos_tr")],
+        ["bottom_left", T("s6_logo_pos_bl")],
+        ["bottom_right", T("s6_logo_pos_br")],
+      ];
+
+      details = `<div class="flow-panel">
+        ${uploadBlock}
+        <input type="file" data-file-logo accept=".png,.webp,.svg,.jpg,.jpeg,image/png,image/webp,image/svg+xml,image/jpeg" hidden>
+      </div>
+      <div class="flow-panel">
+        <div class="flow-field">
+          <span class="flow-lbl-with-icon">${ICONS.image}<span>${esc(T("s6_logo_pos_label"))}</span></span>
+          <div class="flow-logo-pos-grid">
+            ${corners.map(([pos, lbl]) => `<button type="button" class="flow-logo-pos-btn${lg.position === pos ? " is-active" : ""}" data-pick-path="logo_overlay.position" data-pick-value="${pos}" data-pick-type="str">
+              <span class="flow-logo-mini-frame pos-${pos}"><i></i></span>
+              <span>${esc(lbl)}</span>
+            </button>`).join("")}
+          </div>
+          ${bottomCornerWarn ? `<div class="flow-logo-safe-warn">${ICONS.alertCircle}<span>${esc(T("s6_logo_safezone_warn"))}</span></div>` : ""}
+        </div>
+
+        <label class="flow-field">
+          <span class="flow-music-vol-head"><span>${esc(T("s6_logo_size_label"))}</span><b class="flow-val-pill">${lg.size_percent}%</b></span>
+          <input type="range" dir="ltr" min="6" max="32" step="1" value="${lg.size_percent}" data-path="logo_overlay.size_percent" data-type="num" data-unit="%">
+        </label>
+
+        <div class="flow-sliders-grid">
+          <label class="flow-field" style="margin:0">
+            <span class="flow-music-vol-head"><span>${esc(T("s6_logo_opacity_label"))}</span><b class="flow-val-pill">${lg.opacity}%</b></span>
+            <input type="range" dir="ltr" min="20" max="100" step="5" value="${lg.opacity}" data-path="logo_overlay.opacity" data-type="num" data-unit="%">
+          </label>
+          <label class="flow-field" style="margin:0">
+            <span class="flow-music-vol-head"><span>${esc(T("s6_logo_margin_label"))}</span><b class="flow-val-pill">${lg.margin_percent}%</b></span>
+            <input type="range" dir="ltr" min="2" max="10" step="1" value="${lg.margin_percent}" data-path="logo_overlay.margin_percent" data-type="num" data-unit="%">
+          </label>
+        </div>
+      </div>`;
+    }
+
+    return `<div class="flow-flat-stack">
+      <div class="flow-opts flow-opts-2">
+        <button type="button" class="flow-opt${!lg.enabled ? " is-active" : ""}" data-pick-path="logo_overlay.enabled" data-pick-value="false" data-pick-type="bool">
+          ${iconBadge("x", { indigo: false })}<strong>${esc(T("s6_logo_no"))}</strong><small>${esc(T("s6_logo_no_sub"))}</small>
+        </button>
+        <button type="button" class="flow-opt${lg.enabled ? " is-active" : ""}" data-pick-path="logo_overlay.enabled" data-pick-value="true" data-pick-type="bool">
+          ${iconBadge("image")}<strong>${esc(T("s6_logo_yes"))}</strong><small>${esc(T("s6_logo_yes_sub"))}</small>
+        </button>
+      </div>
+      ${details}
+    </div>`;
+  }
+
+  function step6Logo() {
+    return `<div class="flow-step flow-w-1120">
+      ${stepHead(6, "s6_logo_title", "s6_logo_sub")}
+      <div class="flow-split">
+        <div class="flow-split-l" data-step-controls>${step6LogoLeftColumnHtml()}</div>
+        <div class="flow-split-r">${stageHtml()}</div>
+      </div>
+    </div>`;
+  }
+
+  async function handleLogoFileUpload(file) {
+    if (!file) return;
+    const validRe = /\.(png|webp|svg|jpe?g)$/i;
+    const okType = String(file.type || "").startsWith("image/") || validRe.test(file.name || "");
+    if (!okType || file.size <= 0 || file.size > 5 * 1024 * 1024) {
+      toast(T("toast_logo_invalid"));
+      return;
+    }
+    try {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error(T("toast_logo_invalid")));
+        reader.readAsDataURL(file);
+      });
+      const img = await decodeLogoDataUrlToImage(dataUrl);
+      if (!img || !(img.naturalWidth || img.width)) {
+        toast(T("toast_logo_invalid"));
+        return;
+      }
+      let finalDataUrl = dataUrl;
+      let w = img.naturalWidth || img.width;
+      let h = img.naturalHeight || img.height;
+      const maxDim = 900;
+      if (w > maxDim || h > maxDim || file.type === "image/svg+xml" || /\.svg$/i.test(file.name || "")) {
+        const scale = Math.min(1, maxDim / Math.max(w, h));
+        const tw = Math.max(64, Math.round(w * scale));
+        const th = Math.max(64, Math.round(h * scale));
+        const c = document.createElement("canvas");
+        c.width = tw;
+        c.height = th;
+        const cctx = c.getContext("2d");
+        if (cctx) {
+          cctx.drawImage(img, 0, 0, tw, th);
+          finalDataUrl = c.toDataURL("image/png");
+          w = tw;
+          h = th;
+        }
+      }
+      const saved = await persistentLogoStore.save({
+        dataUrl: finalDataUrl,
+        name: file.name || "logo.png",
+        mimeType: "image/png",
+        width: w,
+        height: h,
+        updatedAt: new Date().toISOString(),
+      });
+      S.savedLogo = saved;
+      S.logoImage = await decodeLogoDataUrlToImage(saved.dataUrl);
+      if (S.settings && S.settings.logo_overlay) {
+        S.settings.logo_overlay.enabled = true;
+        saveSettings();
+      }
+      patchStepControls();
+      CanvasLoop.markDirty();
+      toast(T("toast_logo_saved"), true);
+    } catch {
+      toast(T("toast_logo_invalid"));
+    }
+  }
+
+  async function removeSavedLogo() {
+    await persistentLogoStore.remove().catch(() => {});
+    S.savedLogo = null;
+    S.logoImage = null;
+    if (S.settings && S.settings.logo_overlay) {
+      S.settings.logo_overlay.enabled = false;
+      saveSettings();
+    }
+    patchStepControls();
+    CanvasLoop.markDirty();
+    toast(T("toast_logo_removed"));
+  }
+
+  /* --- Step 7: Background Music (22 CC0/PD Presets + Most Used Auto-Sort + Never Automatic + Live Sync Preview) --- */
+  function step7MusicLeftColumnHtml() {
     const m = S.settings.background_music;
     const volPct = gainToMusicPercent(m.music_volume);
-    const hasActiveMusic = Boolean(m.enabled && m.track_id);
+    const hasActiveMusic = Boolean(m.enabled && m.track_id && m.user_selected === true);
     const moodLabel = (mood) => {
       const k = `s6_mood_${mood || "piano"}`;
       return I18N[S.lang]?.[k] ? T(k) : T("s6_mood_piano");
@@ -7659,11 +8677,11 @@
     if (emptyEl) emptyEl.hidden = visible > 0;
   }
 
-  function step6Music() {
+  function step7Music() {
     return `<div class="flow-step flow-w-1120">
-      ${stepHead(6, "s6_title", "s6_sub")}
+      ${stepHead(7, "s6_title", "s6_sub")}
       <div class="flow-split">
-        <div class="flow-split-l" data-step-controls>${step6LeftColumnHtml()}</div>
+        <div class="flow-split-l" data-step-controls>${step7MusicLeftColumnHtml()}</div>
         <div class="flow-split-r">${stageHtml()}</div>
       </div>
     </div>`;
@@ -7730,7 +8748,7 @@
     S.busy = null; renderSurvey();
   }
 
-  /* --- Step 7: Format, Continuous Pan, 16:9 Blur Fill, Quality + Est. MB & Export --- */
+  /* --- Step 8: Redesigned Project Summary & High-Quality Export --- */
   function estimateClipSizeMb(qualityPreset) {
     const { lo, hi } = trimWindow();
     const clipDur = Math.max(0.5, hi - lo);
@@ -7740,8 +8758,84 @@
     return Math.max(0.5, bytes / 1048576).toFixed(bytes >= 10 * 1048576 ? 0 : 1);
   }
 
-  function step7LeftColumnHtml() {
+  function downloadSubtitlesFile(format = "srt", mode = "both") {
+    const allSegs = (S.textsDoc && Array.isArray(S.textsDoc.segments)) ? S.textsDoc.segments : [];
+    if (!allSegs.length) return;
+    const { lo, hi, isTrimmed } = trimWindow();
+    const segs = isTrimmed ? allSegs.filter((s) => s.end >= lo - 0.25 && s.start <= hi + 0.25) : allSegs;
+    const content = buildSubtitleFileText(segs, { format, mode, offsetSec: isTrimmed ? lo : 0 });
+    const base = String(S.project?.name || S.draftName || "clipflow").replace(/[^\w\u0600-\u06FF-]+/g, "_").slice(0, 48) || "clipflow";
+    const suffix = mode === "ar" ? "_AR" : mode === "it" ? "_IT" : "_AR-IT";
+    const ext = format === "vtt" ? "vtt" : format === "txt" ? "txt" : "srt";
+    const filename = `${base}${suffix}.${ext}`;
+    const blob = new Blob([`\uFEFF${content}`], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+    toast(T("toast_sub_downloaded", filename), true);
+  }
+
+  async function captureStageCoverHd() {
+    if (!stageVideo || !Compositor() || !S.settings) return;
+    try {
+      const st = S.settings;
+      const isWide = st.aspect_ratio === "16:9";
+      const W = isWide ? 1920 : 1080;
+      const H = isWide ? 1080 : 1920;
+      const c = document.createElement("canvas");
+      c.width = W;
+      c.height = H;
+      const ctx = c.getContext("2d");
+      const { lo, dur } = trimWindow();
+      const cur = Number.isFinite(stageVideo.currentTime) ? stageVideo.currentTime : lo;
+      const cropPct = Compositor().resolveCropOffsetPercent(st.crop_position, st.crop_offset_percent);
+      const fillMode = st.background_fill_mode === "black" ? "black" : "blur";
+      Compositor().composeVideoAndOverlay(ctx, stageVideo, cur, {
+        width: W,
+        height: H,
+        aspectRatio: st.aspect_ratio,
+        cropPosition: st.crop_position,
+        cropOffsetPercent: cropPct,
+        backgroundFillMode: fillMode,
+        cues: S.canvasCues,
+        style: st.subtitle_style,
+        titleOverlay: st.title_overlay,
+        logoOverlay: st.logo_overlay && st.logo_overlay.enabled && S.logoImage ? st.logo_overlay : null,
+        logoImage: st.logo_overlay && st.logo_overlay.enabled && S.logoImage ? S.logoImage : null,
+        trimStart: st.output_mode === "full" ? null : st.trim_start_seconds,
+        trimEnd: st.output_mode === "full" ? null : st.trim_end_seconds,
+        videoDuration: dur,
+      });
+      const blob = await new Promise((resolve) => c.toBlob(resolve, "image/png"));
+      if (!blob) return;
+      const base = String(S.project?.name || S.draftName || "clipflow").replace(/[^\w\u0600-\u06FF-]+/g, "_").slice(0, 48) || "clipflow";
+      const filename = `${base}_cover_HD.png`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+      toast(T("toast_cover_saved"), true);
+    } catch (err) {
+      toast(err.message || T("bg_error"));
+    }
+  }
+
+  function step8ExportLeftColumnHtml() {
     const st = S.settings;
+    const subSt = st.subtitle_style || {};
+    const m = st.background_music || {};
+    const lg = st.logo_overlay || {};
+    const { lo, hi } = trimWindow();
+    const clipDur = Math.max(0.5, hi - lo);
     const cropPct = Compositor()
       ? Math.round(Compositor().resolveCropOffsetPercent(st.crop_position, st.crop_offset_percent))
       : 50;
@@ -7750,6 +8844,27 @@
       ["center", 50, T("crop_center")],
       ["right", 100, T("crop_right")],
     ].map(([v, p, l]) => `<button type="button" class="${Math.abs(cropPct - p) <= 5 ? "is-active" : ""}" data-action="pick-crop-preset" data-pos="${v}" data-pct="${p}">${esc(l)}</button>`).join("");
+
+    const modeName = T(`mode_${st.output_mode || "full"}`);
+    const langName = subSt.language_mode === "ar_only" ? T("s3_ar_title") : subSt.language_mode === "it_only" ? T("s3_it_title") : T("s3_both_title");
+    const titleSummary = st.title_overlay?.enabled && String(st.title_overlay.text || "").trim()
+      ? String(st.title_overlay.text).trim()
+      : T("lbl_none");
+    const logoSummary = lg.enabled && S.savedLogo
+      ? T("s8_logo_active", logoPositionLabel(lg.position), lg.size_percent || 14)
+      : T("s6_logo_no");
+    const tr = m.enabled && m.track_id && m.user_selected === true ? findTrackById(m.track_id) : null;
+    const musicSummary = tr
+      ? `${tr.isPreset ? getPresetTrackTitle(tr) : String(tr.original_name || tr.filename).replace(/\.[^.]+$/, "")} (${gainToMusicPercent(m.music_volume)}%)`
+      : T("s6_none_opt");
+
+    const summaryTiles = [
+      { step: 2, icon: "film", label: T("lbl_type"), val: `${modeName} · ${fmtDuration(clipDur)}` },
+      { step: 4, icon: "palette", label: T("lbl_style"), val: `${subSt.font_family || "Cairo"} · ${subSt.arabic_font_size || 100}px · ${langName}` },
+      { step: 5, icon: "heading", label: T("lbl_title_top"), val: titleSummary },
+      { step: 6, icon: "image", label: T("s8_lbl_logo"), val: logoSummary },
+      { step: 7, icon: "music", label: T("lbl_music"), val: musicSummary },
+    ];
 
     const showNarrow16x9Fill = st.aspect_ratio === "16:9" && isCurrentMediaNarrow();
     const fillMode = st.background_fill_mode === "black" ? "black" : "blur";
@@ -7795,17 +8910,38 @@
         </div>`
       : "";
 
-    return `<div class="flow-step">
-      <div class="flow-opts flow-opts-2">
-        <button type="button" class="flow-opt${st.aspect_ratio === "9:16" ? " is-active" : ""}" data-pick-path="aspect_ratio" data-pick-value="9:16" data-pick-type="str">
-          ${iconBadge("smartphone")}<strong>${esc(T("s7_vert"))}</strong><small>${esc(T("s7_vert_sub"))}</small>
-        </button>
-        <button type="button" class="flow-opt${st.aspect_ratio === "16:9" ? " is-active" : ""}" data-pick-path="aspect_ratio" data-pick-value="16:9" data-pick-type="str">
-          ${iconBadge("monitor")}<strong>${esc(T("s7_horiz"))}</strong><small>${esc(T("s7_horiz_sub"))}</small>
-        </button>
+    const subStrip = subtitleQuickDownloadsHtml();
+
+    return `<div class="flow-flat-stack">
+      <!-- 1. Visual Project Summary Card -->
+      <div class="flow-panel flow-export-summary-card">
+        <div class="flow-section-head">
+          <h3 class="flow-lbl-with-icon">${ICONS.checkCircle}<span>${esc(T("s8_summary_title"))}</span></h3>
+          <span class="flow-badge-ready">${ICONS.gem}<span>${esc(T("s7_hq_badge"))}</span></span>
+        </div>
+        <div class="flow-summary-grid">
+          ${summaryTiles.map((it) => `<button type="button" class="flow-sum-tile is-clickable" data-action="goto-step" data-step="${it.step}">
+            <span class="flow-sum-ico">${ICONS[it.icon] || ""}</span>
+            <div class="flow-sum-meta">
+              <small>${esc(it.label)}</small>
+              <strong>${esc(it.val)}</strong>
+            </div>
+            <span class="flow-sum-edit">${esc(T("s8_edit_step"))}</span>
+          </button>`).join("")}
+        </div>
       </div>
-      ${st.aspect_ratio === "9:16" ? `<div class="flow-panel">
-        <div class="flow-field" style="margin-bottom:0">
+
+      <!-- 2. Aspect Ratio & Framing -->
+      <div class="flow-panel">
+        <div class="flow-opts flow-opts-2">
+          <button type="button" class="flow-opt flow-opt-compact${st.aspect_ratio === "9:16" ? " is-active" : ""}" data-pick-path="aspect_ratio" data-pick-value="9:16" data-pick-type="str">
+            ${iconBadge("smartphone", { small: true })}<strong>${esc(T("s7_vert"))}</strong><small>${esc(T("s7_vert_sub"))}</small>
+          </button>
+          <button type="button" class="flow-opt flow-opt-compact${st.aspect_ratio === "16:9" ? " is-active" : ""}" data-pick-path="aspect_ratio" data-pick-value="16:9" data-pick-type="str">
+            ${iconBadge("monitor", { small: true })}<strong>${esc(T("s7_horiz"))}</strong><small>${esc(T("s7_horiz_sub"))}</small>
+          </button>
+        </div>
+        ${st.aspect_ratio === "9:16" ? `<div class="flow-field" style="margin:14px 0 0">
           <span class="flow-lbl-with-icon">${ICONS.moveHorizontal}<span>${esc(T("s7_crop_label"))}</span></span>
           <div class="flow-seg-ctl" data-crop-presets>${crops}</div>
           <div class="flow-pan-wrap">
@@ -7819,25 +8955,28 @@
               <small>100%</small>
             </div>
           </div>
-        </div>
-      </div>` : ""}
-      ${bgFillPanel}
-      <div class="flow-panel">
-        <div class="flow-hq-summary">
-          <span class="flow-badge-ready">${ICONS.gem}<span>${esc(T("s7_hq_badge"))}</span></span>
-          <span class="flow-hq-meta"><span>${esc(T("s7_hq_sub"))}</span> · <b>${esc(T("s7_est_size", estimateClipSizeMb("high")))}</b></span>
-        </div>
+        </div>` : ""}
       </div>
+
+      ${bgFillPanel}
       ${engineChoice}
-      <div class="flow-panel">
+
+      <!-- 3. Primary Export Action Card -->
+      <div class="flow-panel flow-export-cta-card">
+        <div class="flow-hq-summary" style="margin-bottom:12px">
+          <span class="flow-hq-meta"><span>${esc(T("s7_hq_sub"))}</span></span>
+          <b class="flow-val-pill">${esc(T("s7_est_size", estimateClipSizeMb("high")))}</b>
+        </div>
         <button type="button" class="flow-btn flow-btn-primary flow-btn-lg flow-btn-full" data-action="render" ${S.busy ? "disabled" : ""}>${ICONS.rocket}<span>${esc(T("s7_create"))}</span></button>
         <div class="flow-btn-row" ${S.busy === "render" ? "" : "hidden"}><button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="cancel-render">${esc(T("btn_cancel"))}</button></div>
         ${jobBox("render")}
       </div>
+
+      ${subStrip ? `<div class="flow-panel">${subStrip}</div>` : ""}
     </div>`;
   }
 
-  function step7Export() {
+  function step8Export() {
     let rightCol = stageHtml();
     if (S.renderResult) {
       const isBlobMode = S.renderResult.mode === "browser" && Boolean(S.renderResult.blobUrl);
@@ -7848,25 +8987,29 @@
         ? S.renderResult.blobUrl
         : (S.renderResult.downloadUrl || `${videoSrc}?download=1`);
       const dlName = S.renderResult.filename || "clipflow-video.mp4";
-      rightCol = `<div class="flow-panel">
-        <span class="flow-badge-ready" style="margin-bottom:12px">${ICONS.checkCircle}<span>${esc(T("s7_ready_badge"))}${S.renderResult.sizeBytes ? ` · ${fmtMB(S.renderResult.sizeBytes)}` : ""}</span></span>
+      rightCol = `<div class="flow-panel flow-export-done-card">
+        <div class="flow-export-done-head">
+          <span class="flow-badge-ready">${ICONS.checkCircle}<span>${esc(T("s7_ready_badge"))}${S.renderResult.sizeBytes ? ` · ${fmtMB(S.renderResult.sizeBytes)}` : ""}</span></span>
+        </div>
         <video class="flow-video" controls src="${esc(videoSrc)}"></video>
-        <div class="flow-btn-row" style="margin-top:8px">
+        <div class="flow-btn-row" style="margin-top:10px">
           <a class="flow-btn flow-btn-success flow-btn-lg" style="flex:1" href="${esc(dlHref)}" download="${esc(dlName)}">${ICONS.download}<span>${esc(T("s7_download_mp4"))}</span></a>
           ${runtimeFeatures().open_folder ? `<button type="button" class="flow-btn flow-btn-ghost flow-btn-lg" data-action="open-folder" data-subfolder="renders" title="${esc(T("btn_open_renders_folder"))}">${ICONS.folderOpen}<span>${esc(T("btn_open_folder"))}</span></button>` : ""}
         </div>
-        <div class="flow-btn-row" style="justify-content:space-between">
+        <div class="flow-btn-row" style="justify-content:space-between;margin-top:10px">
           <button type="button" class="flow-link" data-action="another-short">${ICONS.sparkles}<span>${esc(T("s7_another_short"))}</span></button>
           <button type="button" class="flow-link" data-action="home">${ICONS.home}<span>${esc(T("s7_back_home"))}</span></button>
         </div>
-      </div>
-      ${S.social ? `<div class="flow-panel" style="margin-top:16px"><h3 class="flow-lbl-with-icon">${ICONS.tag}<span>${esc(T("hub_social_title"))}</span></h3>${socialHtml()}</div>` : ""}`;
+      </div>`;
     }
+    const socialCard = S.social
+      ? `<div class="flow-panel" style="margin-top:16px"><h3 class="flow-lbl-with-icon">${ICONS.tag}<span>${esc(T("hub_social_title"))}</span></h3>${socialHtml()}</div>`
+      : "";
     return `<div class="flow-step flow-w-1120">
-      ${stepHead(7, "s7_title", "s7_sub")}
+      ${stepHead(8, "s7_title", "s7_sub")}
       <div class="flow-split">
-        <div data-step-controls>${step7LeftColumnHtml()}</div>
-        <div class="flow-split-r">${rightCol}</div>
+        <div class="flow-split-l" data-step-controls>${step8ExportLeftColumnHtml()}</div>
+        <div class="flow-split-r">${rightCol}${socialCard}</div>
       </div>
     </div>`;
   }
@@ -7876,7 +9019,7 @@
     const full = st.output_mode === "full";
     const title = st.title_overlay;
     const music = st.background_music;
-    const selectedMusicTrack = music.enabled && music.track_id ? findTrackById(music.track_id) : null;
+    const selectedMusicTrack = music.enabled && music.track_id && music.user_selected === true ? findTrackById(music.track_id) : null;
     const serverMusicPayload = selectedMusicTrack && !selectedMusicTrack.isPreset && Number(music.music_volume) > 0
       ? music
       : null;
@@ -7959,6 +9102,13 @@
     let renderOpts;
     let streamSpec = null;
 
+    const musicActive = Boolean(music.enabled && music.track_id && music.user_selected === true && Number(music.music_volume) > 0);
+    const activeLogoOverlay = st.logo_overlay && st.logo_overlay.enabled && S.savedLogo && S.savedLogo.dataUrl
+      ? { ...st.logo_overlay }
+      : null;
+    const activeLogoDataUrl = activeLogoOverlay ? S.savedLogo.dataUrl : null;
+    const activeLogoImage = activeLogoOverlay ? S.logoImage : null;
+
     if (isWebMode() && FSStore()) {
       const sourceFile = S.localFile || await FSStore().getSourceVideoFile(S.projectId).catch(() => null);
       if (!sourceFile) {
@@ -7968,7 +9118,6 @@
 
       // NEVER pass Whisper 32 kbps compressed audio to MP4 export!
       // BrowserRenderer extracts/passthroughs original uncompressed audio directly from sourceFile.
-      const musicActive = Boolean(music.enabled && music.track_id && Number(music.music_volume) > 0);
       let musicBlob = null;
       let musicUrl = null;
       if (musicActive) {
@@ -8000,6 +9149,9 @@
         qualityPreset: "high",
         styleOptions: st.subtitle_style,
         titleOverlay: title.enabled && String(title.text).trim() ? { ...title, text: String(title.text).trim() } : null,
+        logoOverlay: activeLogoOverlay,
+        logoDataUrl: activeLogoDataUrl,
+        logoImage: activeLogoImage,
         backgroundMusic: musicActive ? { ...music, fade_in_seconds: music.fade_in_seconds ?? 1.2, fade_out_seconds: music.fade_out_seconds ?? 1.5 } : null,
         segments: (S.textsDoc && S.textsDoc.segments) || [],
         trimStart,
@@ -8008,7 +9160,6 @@
         filenameBase: S.project ? S.project.name : "clipflow-video",
       };
     } else {
-      const musicActive = Boolean(music.enabled && music.track_id && Number(music.music_volume) > 0);
       const tr = musicActive ? findTrackById(music.track_id) : null;
       const musicUrl = musicActive
         ? (tr && tr.isPreset && tr.url ? tr.url : `/api/music/${encodeURIComponent(music.track_id)}/stream`)
@@ -8025,6 +9176,9 @@
         qualityPreset: "high",
         styleOptions: st.subtitle_style,
         titleOverlay: title.enabled && String(title.text).trim() ? { ...title, text: String(title.text).trim() } : null,
+        logoOverlay: activeLogoOverlay,
+        logoDataUrl: activeLogoDataUrl,
+        logoImage: activeLogoImage,
         backgroundMusic: musicActive ? { ...music, fade_in_seconds: music.fade_in_seconds ?? 1.2, fade_out_seconds: music.fade_out_seconds ?? 1.5 } : null,
         segments: (S.textsDoc && S.textsDoc.segments) || [],
         trimStart,
@@ -8059,6 +9213,7 @@
           quality_preset: "high",
           size_bytes: out.sizeBytes || 0,
           duration_seconds: out.durationSeconds || 0,
+          ...(out.thumbnailDataUrl ? { thumbnail_data_url: out.thumbnailDataUrl } : {}),
         }).catch(() => {});
         let previewUrl = "";
         let finalSize = out.sizeBytes || 0;
@@ -8078,11 +9233,26 @@
         return;
       }
       if (out.blob) {
-        FSStore().triggerDirectDownload(out.blob, out.filename || buildCleanRenderFilename(st));
+        const dlName = out.filename || buildCleanRenderFilename(st);
+        // Save into browser OPFS/IndexedDB history so the user can re-download from "Scarica render vecchi"!
+        if (LocalRenders() && S.projectId) {
+          LocalRenders().saveRender({
+            projectId: S.projectId,
+            projectName: S.project ? S.project.name : S.draftName,
+            filename: dlName,
+            blob: out.blob,
+            durationSeconds: out.durationSeconds,
+            aspectRatio: st.aspect_ratio,
+            outputMode: st.output_mode,
+            qualityPreset: "high",
+            thumbnailDataUrl: out.thumbnailDataUrl || null,
+          }).catch(() => {});
+        }
+        FSStore().triggerDirectDownload(out.blob, dlName);
         S.renderResult = {
           mode: "browser",
           blobUrl: URL.createObjectURL(out.blob),
-          filename: out.filename || buildCleanRenderFilename(st),
+          filename: dlName,
           sizeBytes: out.sizeBytes || out.blob.size,
           streamedToDisk: false,
         };
@@ -8132,12 +9302,14 @@
     if (LocalRenders() && S.projectId) {
       LocalRenders().saveRender({
         projectId: S.projectId,
+        projectName: S.project ? S.project.name : S.draftName,
         filename: out.filename,
         blob: out.blob,
         durationSeconds: out.durationSeconds,
         aspectRatio: st.aspect_ratio,
         outputMode: st.output_mode,
-        qualityPreset: st.quality_preset || "balanced",
+        qualityPreset: st.quality_preset || "high",
+        thumbnailDataUrl: out.thumbnailDataUrl || null,
       }).catch(() => {});
     }
     S.renderResult = {
@@ -8216,7 +9388,7 @@
         await runServerFfmpegRender();
       }
       const expMusic = S.settings && S.settings.background_music;
-      if (expMusic && expMusic.enabled && expMusic.track_id && Number(expMusic.music_volume) > 0) {
+      if (expMusic && expMusic.enabled && expMusic.track_id && expMusic.user_selected === true && Number(expMusic.music_volume) > 0) {
         const expTrack = findTrackById(expMusic.track_id);
         if (expTrack && expTrack.isPreset) {
           musicUsageTracker.recordExport(expTrack.id);
@@ -8314,15 +9486,9 @@
         toast(T("toast_pc_download_started"), true);
       } else if (dest === "music") {
         await loadTracks();
-        if (!S.settings) S.settings = await loadLastSettings();
-        if (done.music_track_id) {
-          S.settings.background_music.track_id = done.music_track_id;
-          S.settings.background_music.enabled = true;
-          saveSettings();
-        }
         $("flow-yt-extra").innerHTML = `<a class="flow-link" href="${esc(fileUrl)}" download>MP3</a>`;
         $("flow-yt-extra").hidden = false;
-        if (S.view === "survey" && S.step === 6) renderSurvey();
+        if (S.view === "survey" && S.step === STEP_MUSIC) renderSurvey();
         toast(T("toast_music_ready"), true);
       } else {
         const project = await api(`/api/projects/${projectId}`);
@@ -8357,11 +9523,7 @@
       fd.append("file", blob, filename || "youtube-audio.mp3");
       const track = await uploadWithProgress("/api/music", fd);
       await loadTracks();
-      if (!S.settings) S.settings = await loadLastSettings();
-      S.settings.background_music.track_id = track.id;
-      S.settings.background_music.enabled = true;
-      saveSettings();
-      if (S.view === "survey" && S.step === 6) renderSurvey();
+      if (S.view === "survey" && S.step === STEP_MUSIC) renderSurvey();
       toast(T("toast_saved_to_music"), true);
     } catch (err) { toast(err.message); }
   }
@@ -8385,9 +9547,12 @@
         fade_in_seconds: 1.2,
         fade_out_seconds: 1.5,
       });
-      loadTracks().then(() => S.view === "survey" && S.step === 6 && patchStepControls());
+      loadTracks().then(() => S.view === "survey" && S.step === STEP_MUSIC && patchStepControls());
       syncStageMusicState({ forceSeek: true });
       patchControls = true;
+    }
+    if (path.startsWith("logo_overlay.")) {
+      CanvasLoop.markDirty();
     }
     if (path === "subtitle_style.language_mode") {
       st.translate_enabled = st.subtitle_style.language_mode !== "ar_only";
@@ -8445,11 +9610,72 @@
     "hub-play": async (el) => {
       const entry = S.hub.renders.find((r) => r.key === el.dataset.key);
       if (!entry) return;
+      if (S.hub.selected && S.hub.selected.key === entry.key) {
+        clearHubBlobUrl();
+        S.hub.selected = null;
+        S.hub.selectedUrl = "";
+        renderHub();
+        return;
+      }
       S.hub.selected = entry;
       S.hub.selectedUrl = await resolveHubSelectedUrl(entry);
       renderHub();
-      const player = document.querySelector("[data-hub-player]");
-      if (player) player.play().catch(() => {});
+    },
+    "home-render-preview": async (el) => {
+      const key = el.dataset.key;
+      if (S.homeRenderPreviewKey === key) {
+        clearHomeRenderPreviewUrl();
+        renderHomeCards();
+        return;
+      }
+      const r = (S.homeRenders || []).find((x) => x.key === key);
+      if (!r) return;
+      clearHomeRenderPreviewUrl();
+      let url = "";
+      if (r.storage === "fs" && r.fileHandle && typeof r.fileHandle.getFile === "function") {
+        try {
+          const f = await r.fileHandle.getFile();
+          if (f) url = URL.createObjectURL(f);
+        } catch { url = ""; }
+      } else if (r.storage === "opfs" && LocalRenders()) {
+        const blob = await LocalRenders().getRenderBlob(r.id);
+        if (blob) url = URL.createObjectURL(blob);
+      } else if (r.stream_url) {
+        url = r.stream_url;
+      }
+      if (!url) { toast(T("toast_deleted")); return; }
+      S.homeRenderPreviewKey = key;
+      S.homeRenderPreviewUrl = url;
+      renderHomeCards();
+    },
+    "home-render-download-fs": async (el) => {
+      const r = (S.homeRenders || []).find((x) => x.key === el.dataset.key);
+      if (!r || !r.fileHandle || typeof r.fileHandle.getFile !== "function") { toast(T("toast_deleted")); return; }
+      try {
+        const f = await r.fileHandle.getFile();
+        const url = URL.createObjectURL(f);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = el.dataset.fn || r.filename || "clipflow-video.mp4";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 15000);
+      } catch (err) { toast(err.message); }
+    },
+    "home-render-delete": async (el) => {
+      if (!window.confirm(T("confirm_delete_render"))) return;
+      try {
+        if (S.homeRenderPreviewKey === el.dataset.key) clearHomeRenderPreviewUrl();
+        if (el.dataset.storage === "fs" && FSStore() && el.dataset.projectId) {
+          await FSStore().deleteRender(el.dataset.projectId, el.dataset.fn);
+        } else if (el.dataset.storage === "opfs" && LocalRenders()) {
+          await LocalRenders().deleteRender(el.dataset.id);
+        }
+        await loadHomePastRenders();
+        renderHomeCards();
+        toast(T("toast_deleted"));
+      } catch (err) { toast(err.message); }
     },
     "hub-download-fs": async (el) => {
       if (!FSStore() || !S.hub) return;
@@ -8892,6 +10118,102 @@
         }
       }
     },
+    "choose-logo": () => { const i = document.querySelector("[data-file-logo]"); if (i) i.click(); },
+    "remove-logo": () => removeSavedLogo(),
+    "dl-subtitles": (el) => downloadSubtitlesFile(el.dataset.format || "srt", el.dataset.mode || "both"),
+    "capture-cover-hd": () => captureStageCoverHd(),
+    "stage-speed": (el) => {
+      const rate = Number(el.dataset.rate) || 1;
+      const clamped = [0.75, 1, 1.25, 1.5].includes(rate) ? rate : 1;
+      S.stagePlaybackRate = clamped;
+      if (stageVideo) {
+        try { stageVideo.playbackRate = clamped; } catch { /* ignore */ }
+      }
+      if (stageMusicAudio) {
+        try { stageMusicAudio.playbackRate = clamped; } catch { /* ignore */ }
+      }
+      document.querySelectorAll('[data-action="stage-speed"]').forEach((b) => {
+        b.classList.toggle("is-active", Number(b.dataset.rate) === clamped);
+      });
+    },
+    "toggle-fr": () => {
+      S.frOpen = !S.frOpen;
+      patchStepControls();
+      if (S.frOpen) {
+        const inp = document.querySelector("[data-fr-find]");
+        if (inp) window.setTimeout(() => inp.focus(), 10);
+      }
+    },
+    "fr-scope": (el) => {
+      const sc = el.dataset.scope;
+      S.frScope = ["both", "ar", "it"].includes(sc) ? sc : "both";
+      patchStepControls();
+    },
+    "editor-filter": (el) => {
+      S.editorFilter = el.dataset.filter === "modified" ? "modified" : "all";
+      patchStepControls();
+    },
+    "apply-fr": () => {
+      if (!S.textsDoc || !Array.isArray(S.textsDoc.segments) || !S.frFind) return;
+      ensureOneWayDocScope();
+      const { lo, hi, isTrimmed } = trimWindow();
+      const visible = isTrimmed
+        ? S.textsDoc.segments.filter((s) => s.end >= lo - 0.5 && s.start <= hi + 0.5)
+        : S.textsDoc.segments;
+      for (const s of visible) oneWayArToIt.ensureOriginalSnapshot(s);
+      const prevById = new Map(visible.map((s) => [s.id, { ar: s.ar, it: s.it }]));
+      const res = applyFindReplaceSegments(visible, {
+        find: S.frFind,
+        replace: S.frReplace,
+        scope: S.frScope,
+      });
+      if (!res.totalMatches) {
+        toast(T("ed_fr_none"));
+        return;
+      }
+      for (const seg of visible) {
+        const prev = prevById.get(seg.id);
+        if (!prev) continue;
+        if (seg.ar !== prev.ar) {
+          if (AudioExtractor() && typeof AudioExtractor().realignSegmentWords === "function") {
+            if (!Array.isArray(seg._baseWords)) {
+              seg._baseWords = Array.isArray(seg.words) ? seg.words.map((w) => ({ ...w })) : [];
+            }
+            seg.words = AudioExtractor().realignSegmentWords(seg._baseWords, seg.ar, seg.start, seg.end);
+          }
+          oneWayArToIt.noteSegmentEdit(seg, "ar", seg.ar);
+        }
+        if (seg.it !== prev.it) {
+          oneWayArToIt.noteSegmentEdit(seg, "it", seg.it);
+        }
+      }
+      rebuildCanvasCues();
+      scheduleTextAutosave();
+      patchStepControls();
+      toast(T("ed_fr_done", res.totalMatches), true);
+    },
+    "add-social-tag": () => {
+      if (!S.social) return;
+      const inp = document.querySelector("[data-tag-add-input]");
+      const raw = inp ? inp.value : "";
+      if (!raw.trim()) return;
+      const cur = Array.isArray(S.social.tagList) ? S.social.tagList : parseTagTokens(S.social.tags);
+      const res = addTagsWithinLimit(cur, raw, YT_TAGS_MAX_CHARS);
+      if (res.addedCount > 0) {
+        syncSocialTagList(res.list);
+      }
+      if (res.rejectedLimit) {
+        toast(T("tags_limit_reached"));
+      }
+    },
+    "remove-social-tag": (el) => {
+      if (!S.social) return;
+      const idx = Number(el.dataset.idx);
+      const cur = Array.isArray(S.social.tagList) ? [...S.social.tagList] : parseTagTokens(S.social.tags);
+      if (!Number.isInteger(idx) || idx < 0 || idx >= cur.length) return;
+      cur.splice(idx, 1);
+      syncSocialTagList(cur);
+    },
     "choose-font": () => { const i = document.querySelector("[data-file-font]"); if (i) i.click(); },
     "jump-seg": (el) => seekStageTo(Number(el.dataset.start) + 0.05, { play: false }),
     "play-seg": (el) => {
@@ -8996,7 +10318,7 @@
       if (pick && S.settings) {
         const val = parseVal(pick.dataset.pickValue, pick.dataset.pickType);
         setPath(S.settings, pick.dataset.pickPath, val);
-        const onStageStep = [4, 5, 7].includes(S.step);
+        const onStageStep = [4, 5, 6, 7, 8].includes(S.step);
         afterChange(pick.dataset.pickPath, { patchControls: onStageStep, fullRerender: !onStageStep });
         return;
       }
@@ -9151,6 +10473,18 @@
       } else if (el.matches("[data-text-search]")) {
         S.textSearch = el.value;
         filterTextCardsInPlace();
+      } else if (el.matches("[data-fr-find]")) {
+        S.frFind = el.value;
+        const { lo, hi, isTrimmed } = trimWindow();
+        const segs = (S.textsDoc && S.textsDoc.segments) || [];
+        const visible = isTrimmed ? segs.filter((s) => s.end >= lo - 0.5 && s.start <= hi + 0.5) : segs;
+        const n = countFindMatchesInSegments(visible, S.frFind, S.frScope);
+        const pill = document.querySelector("[data-fr-match-pill]");
+        if (pill) pill.textContent = T("ed_fr_matches", n);
+        const goBtn = document.querySelector('[data-action="apply-fr"]');
+        if (goBtn) goBtn.disabled = !S.frFind;
+      } else if (el.matches("[data-fr-replace]")) {
+        S.frReplace = el.value;
       } else if (el.matches("[data-music-search]")) {
         S.musicSearch = el.value;
         filterMusicCardsInPlace();
@@ -9214,6 +10548,7 @@
       const el = ev.target;
       if (el.matches("[data-file-video]") && el.files[0]) handleVideoFile(el.files[0]);
       else if (el.matches("[data-file-font]") && el.files[0]) uploadFontFile(el.files[0]);
+      else if (el.matches("[data-file-logo]") && el.files[0]) handleLogoFileUpload(el.files[0]);
       else if (el.matches("[data-file-music]") && el.files[0]) uploadMusicFile(el.files[0]);
       else if (el.matches("[data-path]") && el.tagName === "SELECT") {
         afterChange(el.dataset.path, { patchControls: false, fullRerender: false });
@@ -9248,6 +10583,11 @@
       if (ev.key === "Enter" && ev.target && ev.target.matches("[data-tpl-name-input]")) {
         ev.preventDefault();
         ACTIONS["tpl-save-new"]();
+        return;
+      }
+      if (ev.key === "Enter" && ev.target && ev.target.matches("[data-tag-add-input]")) {
+        ev.preventDefault();
+        ACTIONS["add-social-tag"]();
         return;
       }
       const tag = ev.target && ev.target.tagName;
@@ -9311,6 +10651,7 @@
       clearRenderResult();
       clearMixUrl();
       clearHubBlobUrl();
+      clearHomeRenderPreviewUrl();
     });
     $("flow-survey-back").addEventListener("click", () => gotoStep(S.step - 1));
     $("flow-survey-next").addEventListener("click", () => gotoStep(S.step + 1));
@@ -9332,7 +10673,7 @@
       const caps = await BrowserRenderer().canRenderInBrowser();
       S.browserCaps = { ...caps, checked: true };
       if (caps.supported) S.renderEngine = "browser";
-      if (S.view === "survey" && S.step === 7) patchStepControls();
+      if (S.view === "survey" && S.step === STEP_EXPORT) patchStepControls();
     } catch {
       S.browserCaps = { supported: false, checked: true };
     }
@@ -9361,6 +10702,7 @@
       await checkWebAuthStatus();
     }
     await loadPreferencesFromDisk();
+    await hydrateSavedLogo();
     loadAudioPresets().catch(() => {});
     applyTheme(S.theme, { persist: false });
     applyStaticLabels();

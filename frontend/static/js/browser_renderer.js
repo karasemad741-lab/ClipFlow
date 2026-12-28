@@ -1423,7 +1423,33 @@
     const defaultFrameDurUs = Math.round(1e6 / fps);
     const keyInterval = Math.max(15, fps * 2);
 
+    // Prepare optional persistent logo watermark once before the frame loop
+    const activeLogoOverlay = options.logoOverlay && options.logoOverlay.enabled ? options.logoOverlay : null;
+    let activeLogoImage = activeLogoOverlay ? (options.logoImage || null) : null;
+    let ownedLogoBitmap = null;
+    if (activeLogoOverlay && !activeLogoImage && (options.logoDataUrl || activeLogoOverlay.dataUrl)) {
+      const logoSrc = String(options.logoDataUrl || activeLogoOverlay.dataUrl);
+      try {
+        if (typeof window.fetch === "function" && typeof window.createImageBitmap === "function") {
+          const resp = await window.fetch(logoSrc);
+          const blob = await resp.blob();
+          ownedLogoBitmap = await window.createImageBitmap(blob);
+          activeLogoImage = ownedLogoBitmap;
+        } else if (typeof window.Image === "function") {
+          activeLogoImage = await new Promise((resolve) => {
+            const img = new window.Image();
+            img.onload = () => resolve(img);
+            img.onerror = () => resolve(null);
+            img.src = logoSrc;
+          });
+        }
+      } catch {
+        activeLogoImage = null;
+      }
+    }
+
     let encodedFrames = 0;
+    let capturedThumbDataUrl = null;
     let lastTimestampUs = -1;
     let drawStrategy = "direct"; // "direct" -> "bitmap" -> "copyTo"
     let verifiedNonBlack = false;
@@ -1511,7 +1537,7 @@
         // 1) Draw video background BEFORE frame.close() (with rotation + black-frame fallback)
         await drawDecodedFrameToCanvas(frame);
 
-        // 2) Draw subtitles + Word Box Pill + Title Hook on top
+        // 2) Draw subtitles + Word Box Pill + Title Hook + Logo Watermark on top
         window.ClipFlowCompositor.renderOverlayFrame(ctx, srcSec, {
           width: outW,
           height: outH,
@@ -1519,10 +1545,30 @@
           cues,
           style: options.styleOptions || {},
           titleOverlay: options.titleOverlay || null,
+          logoOverlay: activeLogoOverlay,
+          logoImage: activeLogoImage,
           trimStart: clipStart,
           trimEnd: clipEnd,
           videoDuration: totalDur,
         });
+
+        // Capture a lightweight JPEG thumbnail once on an early visible frame for Render History cards
+        if (!capturedThumbDataUrl && (encodedFrames === 12 || (encodedFrames === 0 && targetFrameCount < 15))) {
+          try {
+            if (typeof document !== "undefined" && typeof document.createElement === "function") {
+              const tw = outW >= outH ? 320 : 180;
+              const th = Math.max(64, Math.round((tw * outH) / outW));
+              const tc = document.createElement("canvas");
+              tc.width = tw;
+              tc.height = th;
+              const tctx = tc.getContext("2d");
+              if (tctx) {
+                tctx.drawImage(canvas, 0, 0, outW, outH, 0, 0, tw, th);
+                capturedThumbDataUrl = tc.toDataURL("image/jpeg", 0.74);
+              }
+            }
+          } catch { /* ignore thumbnail capture error */ }
+        }
 
         let tsUs = Math.max(0, Math.round((srcSec - clipStart) * 1e6));
         if (tsUs <= lastTimestampUs) tsUs = lastTimestampUs + 1000;
@@ -1697,9 +1743,11 @@
         hardwareAccelerated: caps.hardwareAccelerated,
         drawStrategy,
         audioMode,
+        thumbnailDataUrl: capturedThumbDataUrl,
       };
     } finally {
       try { await frameChain; } catch { /* ignore */ }
+      try { if (ownedLogoBitmap && typeof ownedLogoBitmap.close === "function") ownedLogoBitmap.close(); } catch { /* ignore */ }
       try { if (videoDecoder.state !== "closed") videoDecoder.close(); } catch { /* ignore */ }
       try { if (videoEncoder.state !== "closed") videoEncoder.close(); } catch { /* ignore */ }
       try { if (audioEncoder && audioEncoder.state !== "closed") audioEncoder.close(); } catch { /* ignore */ }

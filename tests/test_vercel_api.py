@@ -1162,6 +1162,19 @@ class VercelBuildAndConfigTests(unittest.TestCase):
         self.assertEqual(len(words), 1)
         self.assertEqual(words[0]["word"], "ok")
 
+        # 4. Dense bilingual tags pack > 20 tags near 500 chars without ever exceeding 500 chars
+        dense_tags = [
+            f"تأمل {i}" if i % 2 == 0 else f"riflessione {i}"
+            for i in range(1, 55)
+        ]
+        meta = translate_endpoint._validate_metadata(
+            {"title": "Titolo", "description": "Descrizione", "tags": dense_tags}
+        )
+        joined = ", ".join(meta["tags"])
+        self.assertGreater(len(meta["tags"]), 20)
+        self.assertLessEqual(len(joined), 500)
+        self.assertGreaterEqual(len(joined), 440)
+
 
 if __name__ == "__main__":
     unittest.main()

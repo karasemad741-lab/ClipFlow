@@ -371,13 +371,13 @@ def handle_find_short(
         f"INTERVALLI GIÀ USATI (VIETATO sovrapporsi):\n{forbidden_block}\n\n"
         f"BLOCCHI LIBERI (indici originali seg start..end):\n"
         + "\n".join(compact_blocks)
-        + "\n\nRestituisci ESCLUSIVAMENTE questo JSON (genera sempre hashtags e youtube_tags bilingui con tag sia in Arabo sia in Italiano insieme, bilanciati tra le due lingue, max 500 caratteri totali per youtube_tags):\n"
+        + "\n\nRestituisci ESCLUSIVAMENTE questo JSON (genera 10–14 hashtags bilingui e 22–35 youtube_tags pertinenti bilingui con parole chiave sia in Arabo sia in Italiano ben bilanciate, sfruttando quasi tutto lo spazio disponibile fino a 500 caratteri totali per youtube_tags senza mai superare i 500 caratteri):\n"
         '{"start_segment_index": 0, "end_segment_index": 3, '
         '"title_hook": "Titolo breve max 70 caratteri", '
         '"social_title": "Titolo per Reels/YouTube", '
         '"social_description": "Descrizione breve in italiano", '
-        '"hashtags": ["#شورتس", "#رييلز", "#shorts", "#reels"], '
-        '"youtube_tags": "شورتس, مقتطفات, shorts, reels, tag italiano", '
+        '"hashtags": ["#شورتس", "#رييلز", "#تأملات", "#shorts", "#reels", "#riflessioni"], '
+        '"youtube_tags": "شورتس, مقتطفات, تأملات روحية, عظات, shorts, reels, riflessioni, fede, video breve", '
         '"reason": "Breve motivazione"}'
     )[:MAX_PROMPT_CHARS]
 

@@ -133,12 +133,14 @@
    */
   async function saveRender({
     projectId,
+    projectName = "",
     filename,
     blob,
     durationSeconds = null,
     aspectRatio = "9:16",
     outputMode = "full",
-    qualityPreset = "balanced",
+    qualityPreset = "high",
+    thumbnailDataUrl = null,
   } = {}) {
     if (!isSupported() || !projectId || !blob || !blob.size) return null;
     try {
@@ -146,19 +148,25 @@
       const opfsName = `${id}.mp4`;
       const storedInOpfs = await writeOpfsBlob(opfsName, blob);
 
+      const safeThumb = typeof thumbnailDataUrl === "string" && thumbnailDataUrl.startsWith("data:image/") && thumbnailDataUrl.length < 180_000
+        ? thumbnailDataUrl
+        : null;
+
       const record = {
         id,
         project_id: String(projectId),
+        project_name: String(projectName || "").trim().slice(0, 120),
         filename: String(filename || "clipflow-video.mp4"),
         created_at: new Date().toISOString(),
         size_bytes: Number(blob.size || 0),
         duration_seconds: Number.isFinite(Number(durationSeconds)) ? Number(durationSeconds) : null,
         aspect_ratio: aspectRatio === "16:9" ? "16:9" : "9:16",
         output_mode: outputMode || "full",
-        quality_preset: qualityPreset || "balanced",
+        quality_preset: qualityPreset || "high",
         source: "browser",
         storage: storedInOpfs ? "opfs" : "idb",
         opfs_file: storedInOpfs ? opfsName : null,
+        ...(safeThumb ? { thumbnail_data_url: safeThumb } : {}),
         ...(storedInOpfs ? {} : { blob }),
       };
 
@@ -182,6 +190,23 @@
     } catch {
       return [];
     }
+  }
+
+  async function listAllRenders() {
+    if (!isSupported()) return [];
+    try {
+      const all = await idbTx("readonly", (store) => store.getAll());
+      const rows = Array.isArray(all) ? all.map(stripBlobField).filter(Boolean) : [];
+      rows.sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
+      return rows;
+    } catch {
+      return [];
+    }
+  }
+
+  async function getTotalBytes() {
+    const rows = await listAllRenders();
+    return rows.reduce((sum, r) => sum + (Number(r.size_bytes) || 0), 0);
   }
 
   async function getRenderBlob(id) {
@@ -225,6 +250,8 @@
     isSupported,
     saveRender,
     listRenders,
+    listAllRenders,
+    getTotalBytes,
     getRenderBlob,
     deleteRender,
     deleteProjectRenders,

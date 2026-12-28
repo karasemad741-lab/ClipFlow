@@ -44,10 +44,13 @@ def _build_batch_prompt(source_segments: list[dict[str, str]]) -> str:
 
 def _build_metadata_prompt(source_text: str) -> str:
     return (
-        "Genera metadati per questo video. Restituisci solo un oggetto JSON "
+        "Genera metadati SEO ricchi per questo video. Restituisci solo un oggetto JSON "
         "valido con title (in italiano), description (breve in italiano) e tags "
-        "(array di 8–12 tag bilingui bilanciati: metà in italiano e metà in arabo, "
-        "entrambi presenti insieme). Non aggiungere fatti assenti dal testo.\n"
+        "(array numeroso di 22–35 tag pertinenti bilingui bilanciati: circa metà in italiano "
+        "e metà in arabo, parole chiave specifiche dell'argomento, sinonimi e termini di ricerca "
+        "brevi, studiati per sfruttare quasi tutto il limite YouTube di 500 caratteri complessivi "
+        "includendo virgole e spazi, senza mai superare i 500 caratteri). "
+        "Non aggiungere fatti assenti dal testo.\n"
         f"Testo originale:\n{source_text}"
     )
 
@@ -134,13 +137,25 @@ def _validate_metadata(payload: dict[str, Any]) -> dict[str, Any]:
             if fallback_it not in seen:
                 tags.append(fallback_it)
                 seen.add(fallback_it)
-    # Trim list so comma-separated length stays <= 500 chars
+    # Interleave Arabic and Italian tags so both languages survive cleanly within the 500-char cap
+    ar_tags = [t for t in tags if _AR_CHAR_RE.search(t)]
+    it_tags = [t for t in tags if _LATIN_CHAR_RE.search(t) and not _AR_CHAR_RE.search(t)]
+    other_tags = [t for t in tags if t not in ar_tags and t not in it_tags]
+    interleaved: list[str] = []
+    for i in range(max(len(ar_tags), len(it_tags))):
+        if i < len(ar_tags):
+            interleaved.append(ar_tags[i])
+        if i < len(it_tags):
+            interleaved.append(it_tags[i])
+    interleaved.extend(other_tags)
+
+    # Pack as many relevant tags as fit strictly <= 500 chars (counting ", " separators)
     bounded: list[str] = []
     total_len = 0
-    for t in tags[:20]:
+    for t in interleaved[:60]:
         add = len(t) if not bounded else len(t) + 2
         if total_len + add > 500:
-            break
+            continue
         bounded.append(t)
         total_len += add
     return {"title": title, "description": description, "tags": bounded or ["video", "فيديو"]}

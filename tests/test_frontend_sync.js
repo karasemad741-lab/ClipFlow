@@ -1719,15 +1719,15 @@ async function testAudioPresetsVolumeAndPcmMixer() {
   assert.equal(reloadedTracker.getUsage(track19.id).count, 2);
   assert.equal(reloadedTracker.sortPresetTracks(manifest)[0].id, track19.id);
 
-  // Step 6 markup must ALWAYS keep "Nessuna musica" card pinned BEFORE the preset tracks list
-  const s6Start = jsSource.indexOf("function step6LeftColumnHtml()");
-  const s6End = jsSource.indexOf("function step6Music()", s6Start);
-  assert.notEqual(s6Start, -1);
-  const s6Body = jsSource.slice(s6Start, s6End);
-  const idxNoneCard = s6Body.indexOf('class="flow-music-none-card');
-  const idxPresetsRender = s6Body.indexOf("${presetCardsHtml}");
-  assert.ok(idxNoneCard !== -1 && idxPresetsRender !== -1 && idxNoneCard < idxPresetsRender, "Step 6 must keep 'Nessuna musica' pinned above preset tracks.");
-  assert.match(s6Body, /musicUsageTracker\.sortPresetTracks\(/u, "Step 6 must sort presets with musicUsageTracker.sortPresetTracks.");
+  // Step 7 (Music) markup must ALWAYS keep "Nessuna musica" card pinned BEFORE the preset tracks list
+  const s7mStart = jsSource.indexOf("function step7MusicLeftColumnHtml()");
+  const s7mEnd = jsSource.indexOf("function step7Music()", s7mStart);
+  assert.notEqual(s7mStart, -1);
+  const s7mBody = jsSource.slice(s7mStart, s7mEnd);
+  const idxNoneCard = s7mBody.indexOf('class="flow-music-none-card');
+  const idxPresetsRender = s7mBody.indexOf("${presetCardsHtml}");
+  assert.ok(idxNoneCard !== -1 && idxPresetsRender !== -1 && idxNoneCard < idxPresetsRender, "Step 7 Music must keep 'Nessuna musica' pinned above preset tracks.");
+  assert.match(s7mBody, /musicUsageTracker\.sortPresetTracks\(/u, "Step 7 Music must sort presets with musicUsageTracker.sortPresetTracks.");
 
   // Verify default 8% & strict [0, 35] clamping
   assert.equal(mSb.MUSIC_DEFAULT_VOLUME_PCT, 8);
@@ -1857,8 +1857,8 @@ async function testAudioPresetsVolumeAndPcmMixer() {
   assert.match(graph, /amix=inputs=2/u);
   assert.match(graph, /alimiter=/u);
 
-  // 4) Step 6 Canvas + Combined Video + Synced Music Playback Controller test
-  assert.match(jsSource, /function step6Music\(\) \{\s*return `<div class="flow-step flow-w-1120">[\s\S]*?<div class="flow-split-r">\$\{stageHtml\(\)\}<\/div>/u, "Step 6 must mount stageHtml() (<video> + <canvas>) with .flow-w-1120 split layout identical to Step 4.");
+  // 4) Step 7 (Music) Canvas + Combined Video + Synced Music Playback Controller test
+  assert.match(jsSource, /function step7Music\(\) \{\s*return `<div class="flow-step flow-w-1120">[\s\S]*?<div class="flow-split-r">\$\{stageHtml\(\)\}<\/div>/u, "Step 7 Music must mount stageHtml() (<video> + <canvas>) with .flow-w-1120 split layout identical to Step 4.");
   assert.match(cssSource, /\.flow-stage\s*\{[\s\S]*?isolation:\s*isolate;/u, ".flow-stage must isolate stacking context.");
   assert.match(cssSource, /\.flow-stage video\s*\{[\s\S]*?z-index:\s*1;/u, ".flow-stage video must stay strictly behind canvas (z-index: 2).");
   assert.match(jsSource, /createStageMusicSyncController/u, "studio_flow.js must define createStageMusicSyncController.");
@@ -2090,6 +2090,165 @@ function testMobileResponsiveAndSecurityAuditRegressions() {
   assert.equal(JSON.stringify(vercelCfg).includes("Cross-Origin-Embedder-Policy"), false, "vercel.json must never set COEP.");
 }
 
+/* ---------- 15. Phase 2: 8-Step Flow, Persistent Logo, 500-Char Tags, Never-Auto Music, Redesigned UI & Renders Store ---------- */
+async function testPhase2EightStepsLogoTagsMusicAndRenders() {
+  // 1. 8-step stepper invariants (Logo at Step 6, Music at Step 7, Export at Step 8)
+  assert.match(jsSource, /const TOTAL_STEPS = 8;/u, "Studio must use 8 guided steps.");
+  assert.match(jsSource, /const STEP_LOGO = 6;/u);
+  assert.match(jsSource, /const STEP_MUSIC = 7;/u);
+  assert.match(jsSource, /const STEP_EXPORT = 8;/u);
+  assert.match(jsSource, /6:\s*"logo"/u, "STEP_TO_TAB must map step 6 to 'logo'.");
+  assert.match(jsSource, /7:\s*"music"/u, "STEP_TO_TAB must map step 7 to 'music'.");
+  assert.match(jsSource, /8:\s*"export"/u, "STEP_TO_TAB must map step 8 to 'export'.");
+  assert.match(jsSource, /\[step1Video,\s*step2Mode,\s*step3Language,\s*step4Style,\s*step5Title,\s*step6Logo,\s*step7Music,\s*step8Export\]/u, "renderSurvey must dispatch all 8 steps in exact order.");
+
+  // 2. Canvas Compositor Logo Watermark 1:1 geometry + drawLogoWatermark + renderOverlayFrame burn-in
+  const comp = loadCanvasCompositor();
+  assert.equal(typeof comp.computeLogoDrawRect, "function");
+  assert.equal(typeof comp.drawLogoWatermark, "function");
+
+  const rTR = comp.computeLogoDrawRect(1080, 1920, 400, 200, { position: "top_right", size_percent: 20, margin_percent: 5, opacity: 80 });
+  assert.equal(rTR.w, 216, "20% of 1080px width must be 216px.");
+  assert.equal(rTR.h, 108, "2:1 logo must preserve exact aspect ratio.");
+  assert.equal(rTR.x, 1080 - 54 - 216, "top_right x must respect 5% margin of min(1080,1920)=54px.");
+  assert.equal(rTR.y, 54);
+  assert.ok(Math.abs(rTR.alpha - 0.8) < 1e-6);
+
+  const rBL = comp.computeLogoDrawRect(1080, 1920, 400, 400, { position: "bottom_left", size_percent: 15, margin_percent: 4, opacity: 100 });
+  assert.equal(rBL.x, Math.round(1080 * 0.04));
+  assert.equal(rBL.y, 1920 - Math.round(1080 * 0.04) - rBL.h);
+
+  const logoDraw = createMockCanvasContext();
+  comp.renderOverlayFrame(logoDraw.ctx, 1.0, {
+    width: 1080,
+    height: 1920,
+    cues: [],
+    style: {},
+    logoOverlay: { enabled: true, position: "top_left", size_percent: 16, opacity: 85, margin_percent: 4 },
+    logoImage: { naturalWidth: 300, naturalHeight: 150 },
+  });
+  const logoCall = logoDraw.calls.find((c) => c[0] === "drawImage");
+  assert.ok(logoCall, "renderOverlayFrame must draw enabled logo watermark onto Canvas.");
+  assert.equal(logoCall[3], 173, "Logo width should be ~16% of 1080.");
+  assert.match(rendererSource, /logoOverlay:\s*activeLogoOverlay/u, "browser_renderer.js must burn logoOverlay into exported MP4 frames.");
+  assert.match(jsSource, /function step6Logo\(\) \{\s*return `<div class="flow-step flow-w-1120">[\s\S]*?<div class="flow-split-r">\$\{stageHtml\(\)\}<\/div>/u, "Step 6 Logo must mount live Video + Canvas stageHtml().");
+
+  // 3. Extract Phase 2 pure helpers from studio_flow.js and run unit tests
+  const mStart = jsSource.indexOf("const MUSIC_DEFAULT_VOLUME_PCT = 8;");
+  const mEnd = jsSource.indexOf("const DEFAULT_TITLE =", mStart);
+  assert.notEqual(mStart, -1);
+  assert.notEqual(mEnd, -1);
+  const p2Sb = {};
+  vm.runInNewContext(
+    `${jsSource.slice(mStart, mEnd)}
+    this.createStageMusicSyncController = createStageMusicSyncController;
+    this.createPersistentLogoStore = createPersistentLogoStore;
+    this.parseTagTokens = parseTagTokens;
+    this.packTagsWithinLimit = packTagsWithinLimit;
+    this.addTagsWithinLimit = addTagsWithinLimit;
+    this.applyFindReplaceSegments = applyFindReplaceSegments;
+    this.buildSubtitleFileText = buildSubtitleFileText;`,
+    p2Sb,
+  );
+
+  // 3a. Persistent Logo Store round-trip (save -> load -> remove)
+  const logoMem = new Map();
+  const logoStore = p2Sb.createPersistentLogoStore({
+    indexedDBRef: null,
+    storage: {
+      getItem: (k) => (logoMem.has(k) ? logoMem.get(k) : null),
+      setItem: (k, v) => logoMem.set(k, String(v)),
+      removeItem: (k) => logoMem.delete(k),
+    },
+    storageKey: "clipflow.logo.v1",
+  });
+  assert.equal(await logoStore.load(), null);
+  await logoStore.save({ dataUrl: "data:image/png;base64,iVBORw0KGgo=", name: "chiesa.png", width: 256, height: 256 });
+  const loadedLogo = await logoStore.load();
+  assert.ok(loadedLogo && loadedLogo.name === "chiesa.png" && loadedLogo.dataUrl.startsWith("data:image/png"));
+  await logoStore.remove();
+  assert.equal(await logoStore.load(), null);
+
+  // 3b. Strict <= 500-char Tag Manager packing, dedup & hard cap enforcement
+  const manyTags = [
+    "عظة قبطية", "تأملات روحية", "القداس الإلهي", "الكتاب المقدس", "صلاة يومية",
+    "كنيسة الإسكندرية", "كلمات روحية", "مسيحية", "إيمان ورجاء", "ترانيم هادئة",
+    "chiesa copta", "riflessioni spirituali", "omelia tradotta", "fede cristiana", "preghiera del giorno",
+    "vangelo spiegato", "sottotitoli italiano", "parole di luce", "pace interiore", "spiritualità",
+    "coptic orthodox", "bible reflection", "vita cristiana", "messaggio di speranza", "comunità cristiana",
+    "عظة مؤثرة", "تفسير الإنجيل", "رسالة اليوم", "حياة الصلاة", "المحبة والسلام",
+    "tag extra lunghissimo che deve essere tagliato se supera esattamente cinquecento caratteri finali",
+    "altro tag molto lungo per verificare il blocco rigido a cinquecento caratteri",
+  ];
+  const packed = p2Sb.packTagsWithinLimit(manyTags, 500);
+  assert.ok(packed.list.length >= 20, `Expected >= 20 packed bilingual tags near 500 chars, got ${packed.list.length}.`);
+  assert.ok(packed.length <= 500, `Packed tags must NEVER exceed 500 chars, got ${packed.length}.`);
+  assert.ok(packed.length >= 420, `Dense bilingual tags should fill most of the 500-char budget, got ${packed.length}.`);
+
+  const addRes = p2Sb.addTagsWithinLimit(packed.list, "nuovo tag impossibile molto lungo che supera il tetto massimo consentito di cinquecento caratteri");
+  assert.ok(addRes.length <= 500, "Adding tags must NEVER exceed 500 chars.");
+  assert.equal(addRes.rejectedLimit, true, "Over-limit tag addition must flag rejectedLimit=true.");
+
+  // 3c. Fix Musica MAI automatica: stale enabled=true without user_selected=true OR non-music step MUST stay silent!
+  const fakeVid = { paused: false, muted: false, currentTime: 3.0, async play() {}, pause() {} };
+  const fakeAud = { src: "", volume: 1, muted: false, currentTime: 0, duration: 68, readyState: 2, paused: true, playCalls: 0, async play() { this.paused = false; this.playCalls += 1; }, pause() { this.paused = true; }, load() {}, addEventListener() {} };
+  const staleSettings = { background_music: { enabled: true, track_id: "piano-meditation", user_selected: false, music_volume: 0.08 } };
+  const strictCtrl = p2Sb.createStageMusicSyncController({
+    stageMusicAudio: fakeAud,
+    getStageVideo: () => fakeVid,
+    getSettings: () => staleSettings,
+    getTrimWindow: () => ({ lo: 0, hi: 60 }),
+    findTrack: () => ({ id: "piano-meditation", isPreset: true, url: "/static/audio/presets/01-piano-meditation.mp3" }),
+    canPlayOnCurrentStep: () => true,
+  });
+  const blockedSync = await strictCtrl.sync({ wantPlay: true });
+  assert.equal(blockedSync.active, false, "Music without explicit user_selected=true must NEVER auto-play.");
+  assert.equal(fakeAud.playCalls, 0);
+
+  // Even if user_selected=true, non-music/non-export steps (canPlayOnCurrentStep=false) must keep music silent
+  staleSettings.background_music.user_selected = true;
+  const wrongStepCtrl = p2Sb.createStageMusicSyncController({
+    stageMusicAudio: fakeAud,
+    getStageVideo: () => fakeVid,
+    getSettings: () => staleSettings,
+    getTrimWindow: () => ({ lo: 0, hi: 60 }),
+    findTrack: () => ({ id: "piano-meditation", isPreset: true, url: "/static/audio/presets/01-piano-meditation.mp3" }),
+    canPlayOnCurrentStep: () => false,
+  });
+  const blockedStep = await wrongStepCtrl.sync({ wantPlay: true });
+  assert.equal(blockedStep.active, false, "Music must not play on unrelated steps when canPlayOnCurrentStep() is false.");
+  assert.match(jsSource, /DEFAULT_MUSIC = \{\s*enabled: false,\s*track_id: null,\s*user_selected: false/u, "DEFAULT_MUSIC must explicitly default to user_selected: false.");
+
+  // 3d. Find & Replace (#1) + 1-click SRT/VTT/TXT export (#3) + Playback Speed (#9) + Cover HD (#5)
+  const frSegs = [
+    { id: "s1", start: 0, end: 3.5, ar: "كنيسة القديس أثناسيوس", it: "Chiesa di San Atanasio" },
+    { id: "s2", start: 3.5, end: 7.0, ar: "أثناسيوس الرسولي", it: "Sant'Atanasio" },
+  ];
+  const frRes = p2Sb.applyFindReplaceSegments(frSegs, { find: "أثناسيوس", replace: "أثناسيوس العظيم", scope: "ar" });
+  assert.equal(frRes.totalMatches, 2);
+  assert.equal(frSegs[0].ar, "كنيسة القديس أثناسيوس العظيم");
+  assert.equal(frSegs[0].it, "Chiesa di San Atanasio", "AR-only Find & Replace must never alter Italian.");
+
+  const srtBoth = p2Sb.buildSubtitleFileText(frSegs, { format: "srt", mode: "both" });
+  assert.match(srtBoth, /00:00:00,000 --> 00:00:03,500/u);
+  assert.match(srtBoth, /Chiesa di San Atanasio/u);
+  assert.match(srtBoth, /كنيسة القديس أثناسيوس العظيم/u);
+  const vttAr = p2Sb.buildSubtitleFileText(frSegs, { format: "vtt", mode: "ar" });
+  assert.match(vttAr, /^WEBVTT\n/u);
+  assert.match(vttAr, /00:00:00\.000 --> 00:00:03\.500/u);
+  assert.doesNotMatch(vttAr, /Chiesa di San Atanasio/u);
+
+  assert.match(jsSource, /data-action="stage-speed"/u, "Stage player must expose playback speed controls.");
+  assert.match(jsSource, /data-action="capture-cover-hd"/u, "Stage player must expose HD cover capture button.");
+
+  // 3e. Redesigned Local Renders Store ("Scarica render vecchi") exports & UI hooks
+  assert.match(localStoreSource, /listAllRenders/u, "local_renders_store.js must export listAllRenders().");
+  assert.match(localStoreSource, /thumbnail_data_url/u, "local_renders_store.js must store thumbnail_data_url.");
+  assert.match(localStoreSource, /project_name/u, "local_renders_store.js must store project_name.");
+  assert.match(jsSource, /class="flow-renders-grid"/u, "Past renders must render as Sun Valley cards grid.");
+  assert.match(jsSource, /class="flow-renders-empty"/u, "Past renders must render clean empty state.");
+}
+
 async function main() {
   testLegacyRemovalAndDomParity();
   testBilingualI18nParity();
@@ -2105,7 +2264,8 @@ async function main() {
   await testAudioPresetsVolumeAndPcmMixer();
   testLocalizationSyncNotranslateAndBidiFields();
   testMobileResponsiveAndSecurityAuditRegressions();
-  process.stdout.write("Unified trilingual frontend, Canvas compositor, WebCodecs streaming, 22 CC0 audio presets & Most Used sorting, smartphone responsive CSS, security/UI audit fixes, i18n/notranslate/BiDi isolation, one-way AR->IT retranslation, per-segment reset, 16-font catalog & Web/Vercel storage tests passed.\n");
+  await testPhase2EightStepsLogoTagsMusicAndRenders();
+  process.stdout.write("Unified trilingual frontend, 8-step studio (Logo burn-in, Never-Auto Music, Redesigned Text Review & Export, 500-char Tag Manager, Past Renders Store), Canvas compositor, WebCodecs streaming, 22 CC0 audio presets & Most Used sorting, smartphone responsive CSS, security/UI audit fixes, i18n/notranslate/BiDi isolation, one-way AR->IT retranslation, per-segment reset, 16-font catalog & Web/Vercel storage tests passed.\n");
 }
 
 main().catch((error) => {

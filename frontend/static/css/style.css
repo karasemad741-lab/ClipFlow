@@ -4468,6 +4468,795 @@ textarea[data-seg-field="ar"],
   font-size: 13px;
 }
 
+/* =====================================================================
+   Phase 2 Sun Valley Components:
+   1. Stage Speed & Cover HD
+   2. Redesigned Text Review Studio + Find & Replace
+   3. Step 6 Persistent Logo / Watermark Studio
+   4. Redesigned Project Summary / Export + 1-Click Subtitles
+   5. Interactive <=500-Char Tag Manager
+   6. Redesigned "Scarica render vecchi" Cards (Home + Hub)
+   ===================================================================== */
+
+/* --- 1. Stage Player Extras (Playback Speed + HD Cover Capture) --- */
+.flow-player-extra {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.flow-speed-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--f-surface);
+  border: 1px solid var(--border);
+}
+.flow-speed-btn {
+  min-width: 38px;
+  height: 26px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--f-muted);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s;
+}
+.flow-speed-btn:hover {
+  color: var(--f-text);
+  background: var(--f-surface-hover);
+}
+.flow-speed-btn.is-active {
+  background: var(--f-card-solid);
+  color: var(--f-accent);
+  box-shadow: var(--f-shadow);
+}
+.flow-cover-btn {
+  height: 30px;
+  padding-inline: 10px;
+  font-size: 12px;
+}
+
+/* --- 2. Redesigned Text Review Studio (Sun Valley) --- */
+.flow-ed-studio {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.flow-ed-toolbar {
+  position: sticky;
+  top: 66px;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--f-card);
+  backdrop-filter: saturate(165%) blur(18px);
+  -webkit-backdrop-filter: saturate(165%) blur(18px);
+  border: 1px solid var(--f-border);
+  box-shadow: var(--f-sheen), var(--f-shadow);
+}
+.flow-ed-toolbar-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.flow-ed-search {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.flow-ed-toolbar-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.flow-ed-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.flow-ed-count {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--f-muted);
+  font-variant-numeric: tabular-nums;
+}
+.flow-ed-mod-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--f-amber-soft);
+  color: var(--f-amber-text);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.flow-ed-fr-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--f-surface);
+  border: 1px solid var(--f-border);
+}
+.flow-ed-fr-inputs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.flow-ed-fr-inputs input {
+  width: 100%;
+  height: 36px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--f-input-border);
+  background: var(--f-input-bg);
+  color: var(--f-text);
+  font: inherit;
+  font-size: 13.5px;
+}
+.flow-ed-fr-inputs input:focus {
+  outline: none;
+  border-color: var(--f-accent);
+  box-shadow: var(--f-ring);
+}
+.flow-ed-fr-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.flow-ed-fr-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.flow-ed-tip {
+  margin: 0;
+  padding-inline: 4px;
+  font-size: 12.5px;
+}
+.flow-ed-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 15px;
+  background: var(--f-card);
+  border: 1px solid var(--f-border);
+  box-shadow: var(--f-sheen), var(--f-shadow);
+  transition: border-color 0.16s, box-shadow 0.16s, background 0.16s;
+}
+.flow-ed-card.is-current {
+  border-color: var(--f-accent);
+  background: var(--f-seg-active-bg);
+  box-shadow: 0 0 0 1px var(--f-accent), var(--f-shadow-md);
+}
+.flow-ed-card.is-modified {
+  border-inline-start: 3px solid var(--f-amber-text);
+}
+.flow-ed-card.is-current.is-modified {
+  border-inline-start: 3px solid var(--f-accent);
+}
+.flow-ed-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.flow-ed-head-left,
+.flow-ed-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.flow-ed-idx {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--f-muted);
+  font-variant-numeric: tabular-nums;
+  min-width: 24px;
+}
+.flow-ed-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.flow-ed-block {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--f-surface);
+  border: 1px solid var(--border);
+}
+.flow-ed-block + .flow-ed-block {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.flow-ed-block.is-ar {
+  background: color-mix(in srgb, var(--f-accent) 4%, var(--f-surface));
+}
+.flow-ed-lang-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.flow-ed-lang-pill.is-ar {
+  background: var(--f-accent-soft);
+  color: var(--f-accent);
+}
+.flow-ed-lang-pill.is-it {
+  background: var(--f-green-soft);
+  color: var(--f-green-text);
+}
+
+/* --- 3. Step 6: Persistent Logo / Watermark Studio --- */
+.flow-logo-drop {
+  width: 100%;
+  border-style: dashed;
+}
+.flow-logo-saved-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.flow-logo-thumb-box {
+  width: 78px;
+  height: 78px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  border: 1px solid var(--f-border-strong);
+  display: grid;
+  place-items: center;
+  padding: 8px;
+  background-color: var(--f-surface);
+  background-image:
+    linear-gradient(45deg, rgba(128, 128, 128, 0.12) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(128, 128, 128, 0.12) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(128, 128, 128, 0.12) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(128, 128, 128, 0.12) 75%);
+  background-size: 12px 12px;
+  background-position: 0 0, 0 6px, 6px -6px, -6px 0;
+  overflow: hidden;
+}
+.flow-logo-thumb-box img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.flow-logo-saved-meta {
+  flex: 1 1 140px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+}
+.flow-logo-saved-meta strong {
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.flow-logo-saved-meta small {
+  font-size: 12px;
+  color: var(--f-muted);
+}
+.flow-logo-saved-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.flow-logo-pos-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.flow-logo-pos-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--f-border);
+  background: var(--f-card-solid);
+  color: var(--f-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: start;
+  transition: border-color 0.14s, background 0.14s, box-shadow 0.14s;
+}
+.flow-logo-pos-btn:hover {
+  border-color: var(--f-border-strong);
+  background: var(--f-surface);
+}
+.flow-logo-pos-btn.is-active {
+  border-color: var(--f-accent);
+  background: var(--f-accent-soft);
+  box-shadow: var(--f-ring);
+}
+.flow-logo-mini-frame {
+  position: relative;
+  width: 34px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  border: 1.5px solid var(--f-border-strong);
+  background: var(--f-surface);
+}
+.flow-logo-mini-frame i {
+  position: absolute;
+  width: 9px;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--f-accent);
+}
+.flow-logo-mini-frame.pos-top_left i { top: 3px; left: 3px; }
+.flow-logo-mini-frame.pos-top_right i { top: 3px; right: 3px; }
+.flow-logo-mini-frame.pos-bottom_left i { bottom: 3px; left: 3px; }
+.flow-logo-mini-frame.pos-bottom_right i { bottom: 3px; right: 3px; }
+.flow-logo-safe-warn {
+  margin-top: 8px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--f-amber-soft);
+  color: var(--f-amber-text);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.flow-logo-safe-warn .flow-ico {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+/* --- 4. Redesigned Project Summary / Export + 1-Click Subtitles --- */
+.flow-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.flow-summary-grid.is-compact {
+  grid-template-columns: 1fr;
+}
+.flow-sum-tile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--f-border);
+  background: var(--f-surface);
+  color: var(--f-text);
+  font: inherit;
+  text-align: start;
+  min-width: 0;
+  transition: border-color 0.14s, background 0.14s, transform 0.12s;
+}
+.flow-sum-tile.is-clickable {
+  cursor: pointer;
+}
+.flow-sum-tile.is-clickable:hover {
+  border-color: var(--f-accent-border);
+  background: var(--f-card-solid);
+  transform: translateY(-1px);
+}
+.flow-sum-ico {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--f-accent-soft);
+  color: var(--f-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.flow-sum-ico .flow-ico {
+  width: 16px;
+  height: 16px;
+}
+.flow-sum-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.flow-sum-meta small {
+  font-size: 11px;
+  color: var(--f-muted);
+  font-weight: 600;
+}
+.flow-sum-meta strong {
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.flow-sum-edit {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--f-accent);
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+.flow-export-cta-card {
+  border-color: var(--f-accent-border);
+}
+.flow-export-done-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.flow-sub-dl-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.flow-sub-dl-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--f-text);
+}
+.flow-sub-dl-head .flow-ico {
+  width: 16px;
+  height: 16px;
+  color: var(--f-accent);
+}
+.flow-sub-dl-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+/* --- 5. Interactive <= 500-Char Tag Manager --- */
+.flow-tag-manager {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 13px;
+  background: var(--f-surface);
+  border: 1px solid var(--f-border);
+}
+.flow-tm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.flow-tm-counter.is-near {
+  background: var(--f-amber-soft);
+  color: var(--f-amber-text);
+}
+.flow-tm-counter.is-full {
+  background: var(--f-danger-soft);
+  color: var(--f-danger);
+}
+.flow-tm-bar {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+.flow-tm-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--f-accent);
+  transition: width 0.2s ease, background 0.2s ease;
+}
+.flow-tm-bar.is-near i {
+  background: var(--f-amber-text);
+}
+.flow-tm-bar.is-full i {
+  background: var(--f-danger);
+}
+.flow-tag-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 170px;
+  overflow-y: auto;
+  padding: 2px 0;
+}
+.flow-tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--f-card-solid);
+  border: 1px solid var(--f-border-strong);
+  color: var(--f-text);
+  font-size: 12px;
+  font-weight: 600;
+  max-width: 100%;
+}
+.flow-tag-chip.is-ar {
+  font-family: var(--font-arabic);
+  font-size: 13px;
+}
+.flow-tag-chip-rm {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--f-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+.flow-tag-chip-rm:hover {
+  background: var(--f-danger-soft);
+  color: var(--f-danger);
+}
+.flow-tag-chip-rm .flow-ico {
+  width: 11px;
+  height: 11px;
+}
+.flow-tm-add-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.flow-tm-input {
+  flex: 1 1 160px;
+  min-width: 0;
+  height: 34px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--f-input-border);
+  background: var(--f-input-bg);
+  color: var(--f-text);
+  font: inherit;
+  font-size: 13px;
+}
+.flow-tm-input:focus {
+  outline: none;
+  border-color: var(--f-accent);
+  box-shadow: var(--f-ring);
+}
+
+/* --- 6. Redesigned "Scarica render vecchi" Cards (Home + Hub) --- */
+.flow-old-renders-sec {
+  grid-column: 1 / -1;
+  margin-top: 24px;
+  padding: 20px;
+  border-radius: 18px;
+  background: var(--f-card);
+  border: 1px solid var(--f-border);
+  box-shadow: var(--f-sheen), var(--f-shadow);
+}
+.flow-old-renders-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.flow-old-renders-head h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+}
+.flow-old-renders-head p {
+  margin: 2px 0 0;
+  font-size: 13px;
+}
+.flow-renders-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 14px;
+}
+.flow-render-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 15px;
+  border: 1px solid var(--f-border);
+  background: var(--f-card-solid);
+  box-shadow: var(--f-shadow);
+  overflow: hidden;
+  transition: border-color 0.16s, box-shadow 0.16s, transform 0.14s;
+}
+.flow-render-card:hover {
+  border-color: var(--f-border-strong);
+  box-shadow: var(--f-shadow-md);
+}
+.flow-render-card.is-active {
+  border-color: var(--f-accent);
+  box-shadow: 0 0 0 1px var(--f-accent), var(--f-shadow-md);
+}
+.flow-rc-media {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: linear-gradient(145deg, #0f172a, #1e293b);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.flow-rc-thumb,
+.flow-rc-video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  background: #0b1020;
+}
+.flow-rc-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 12px;
+  font-weight: 700;
+}
+.flow-rc-placeholder .flow-ico {
+  width: 28px;
+  height: 28px;
+  opacity: 0.85;
+}
+.flow-rc-ratio {
+  position: absolute;
+  top: 8px;
+  inset-inline-end: 8px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.72);
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 700;
+  pointer-events: none;
+}
+.flow-rc-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px 14px;
+  flex: 1;
+}
+.flow-rc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.flow-rc-title {
+  font-size: 14px;
+  font-weight: 750;
+  color: var(--f-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.flow-rc-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--f-muted);
+}
+.flow-rc-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.flow-rc-meta .flow-ico {
+  width: 13px;
+  height: 13px;
+}
+.flow-rc-pill {
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--f-surface);
+  border: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: 650;
+}
+.flow-rc-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: auto;
+  padding-top: 6px;
+}
+.flow-rc-dl {
+  flex: 1 1 auto;
+}
+.flow-renders-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 26px 16px;
+  border-radius: 14px;
+  border: 1.5px dashed var(--f-border-strong);
+  background: var(--f-surface);
+}
+.flow-renders-empty-ico {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--f-accent-soft);
+  color: var(--f-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 2px;
+}
+.flow-renders-empty-ico .flow-ico {
+  width: 22px;
+  height: 22px;
+}
+.flow-renders-empty strong {
+  font-size: 14.5px;
+  color: var(--f-text);
+}
+.flow-renders-empty p {
+  margin: 0;
+  font-size: 13px;
+  max-width: 400px;
+}
+
 /* ---------- Accessible Focus Rings (Light & Dark) ---------- */
 .flow-btn:focus-visible,
 .flow-opt:focus-visible,
@@ -4477,8 +5266,13 @@ textarea[data-seg-field="ar"],
 .flow-music-select:focus-visible,
 .flow-play-btn:focus-visible,
 .flow-skip-btn:focus-visible,
+.flow-speed-btn:focus-visible,
 .flow-font-card:focus-visible,
 .flow-mini-retranslate:focus-visible,
+.flow-mini-reset:focus-visible,
+.flow-logo-pos-btn:focus-visible,
+.flow-sum-tile:focus-visible,
+.flow-tag-chip-rm:focus-visible,
 .flow-lang-switch button:focus-visible,
 .flow-icon-toggle:focus-visible,
 .flow-asr-trigger:focus-visible,
@@ -4642,10 +5436,22 @@ textarea[data-seg-field="ar"],
   }
 
   /* Revisione Testi: Easy Touch Reset (↺) & Retranslate (↻) + Strict LTR/RTL */
-  .flow-seg-card {
+  .flow-ed-toolbar {
+    position: static;
     padding: 12px;
   }
-  .flow-mini-retranslate {
+  .flow-ed-fr-inputs {
+    grid-template-columns: 1fr;
+  }
+  .flow-seg-card,
+  .flow-ed-card {
+    padding: 12px;
+  }
+  .flow-ed-block {
+    padding: 9px 10px;
+  }
+  .flow-mini-retranslate,
+  .flow-mini-reset {
     width: 40px;
     height: 40px;
     min-width: 40px;
@@ -4656,6 +5462,40 @@ textarea[data-seg-field="ar"],
   .flow-seg-field-head {
     flex-wrap: wrap;
     min-height: 40px;
+  }
+
+  /* Step 6 Logo, Step 8 Summary, Tag Manager & Past Renders on Mobile */
+  .flow-summary-grid {
+    grid-template-columns: 1fr;
+  }
+  .flow-logo-pos-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .flow-logo-pos-btn {
+    min-height: 46px;
+    padding: 9px 10px;
+  }
+  .flow-renders-grid {
+    grid-template-columns: 1fr;
+  }
+  .flow-old-renders-sec {
+    padding: 14px;
+    margin-top: 16px;
+  }
+  .flow-speed-btn {
+    min-width: 40px;
+    height: 36px;
+    font-size: 12px;
+  }
+  .flow-cover-btn {
+    min-height: 38px;
+  }
+  .flow-tag-chip-rm {
+    width: 26px;
+    height: 26px;
+  }
+  .flow-tm-input {
+    height: 42px;
   }
 
   /* Touch-Friendly Targets (>= 40-44px) & Prevent iOS Safari Auto-Zoom (font-size >= 16px) */
@@ -4827,6 +5667,21 @@ textarea[data-seg-field="ar"],
   }
   .flow-ws-banner-actions .flow-btn {
     width: 100%;
+  }
+  .flow-logo-pos-grid {
+    grid-template-columns: 1fr;
+  }
+  .flow-logo-saved-actions {
+    width: 100%;
+  }
+  .flow-logo-saved-actions .flow-btn {
+    flex: 1 1 auto;
+  }
+  .flow-rc-actions {
+    flex-wrap: wrap;
+  }
+  .flow-tm-add-row .flow-btn {
+    flex: 1 1 auto;
   }
 }
 

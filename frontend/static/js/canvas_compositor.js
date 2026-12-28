@@ -3,8 +3,7 @@
 (() => {
   "use strict";
 
-  // Strips full subtitle punctuation (. , ; : ! ? ؟ ، ؛ … " “ ” « » ( ) [ ])
-  // while preserving internal Italian apostrophes (e.g. l'amore, un'altra, c'è).
+  // Strips full subtitle punctuation (. , ; : ! ? ؟ ، ؛ … " “ ” « » ( ) [ ]) while keeping Italian apostrophes (l'amore, c'è).
   const STRIP_PUNCT_RE = /[.,;:!?؟،؛…"“”«»()[\]]/g;
   const ALNUM_RE = /[\p{L}\p{N}]/u;
   const ARABIC_CHAR_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/;
@@ -431,7 +430,7 @@
     if (typeof document !== "undefined" && document.fonts && typeof document.fonts.load === "function") {
       const cacheKey = `${fam}|${weight}`;
       if (!canvasFontLoadPromises.has(cacheKey)) {
-        ensureCanvasFontReady(fam, { bold, sizePx: Math.max(24, Math.round(scaledAss)) }).catch(() => {});
+        ensureCanvasFontReady(fam, { bold, sizePx: Math.max(24, Math.round(scaledAss)) }).catch(() => { });
       }
     }
     ctx.font = `${weight} ${scaledAss.toFixed(1)}px "${fam}", "Cairo", sans-serif`;
@@ -908,6 +907,68 @@
         ctx.restore();
       }
     }
+    // 3. Persistent Logo / Watermark Overlay (Layer 4)
+    if (options.logoOverlay && options.logoOverlay.enabled && options.logoImage) {
+      drawLogoWatermark(ctx, options.logoImage, width, height, options.logoOverlay);
+    }
+  }
+
+  function computeLogoDrawRect(canvasW, canvasH, imgW, imgH, logoOverlay = {}) {
+    const cw = Math.max(16, finiteNum(canvasW, 1080));
+    const ch = Math.max(16, finiteNum(canvasH, 1920));
+    const iw = Math.max(1, finiteNum(imgW, 1));
+    const ih = Math.max(1, finiteNum(imgH, 1));
+    const sizePct = clampNum(logoOverlay.size_percent ?? logoOverlay.sizePercent ?? 14, 5, 40, 14);
+    const marginPct = clampNum(logoOverlay.margin_percent ?? logoOverlay.marginPercent ?? 4, 1, 15, 4);
+    const opacityPct = clampNum(logoOverlay.opacity ?? 90, 10, 100, 90);
+    const pos = String(logoOverlay.position || "top_right");
+
+    let w = cw * (sizePct / 100);
+    let h = w * (ih / iw);
+    const maxH = ch * 0.30;
+    if (h > maxH) {
+      const k = maxH / h;
+      h = maxH;
+      w *= k;
+    }
+    const minDim = Math.min(cw, ch);
+    const margin = Math.round(minDim * (marginPct / 100));
+    let x = cw - margin - w;
+    let y = margin;
+    if (pos === "top_left") {
+      x = margin;
+      y = margin;
+    } else if (pos === "bottom_left") {
+      x = margin;
+      y = ch - margin - h;
+    } else if (pos === "bottom_right") {
+      x = cw - margin - w;
+      y = ch - margin - h;
+    }
+    x = Math.max(0, Math.min(cw - w, x));
+    y = Math.max(0, Math.min(ch - h, y));
+    return {
+      x: Math.round(x),
+      y: Math.round(y),
+      w: Math.max(1, Math.round(w)),
+      h: Math.max(1, Math.round(h)),
+      alpha: opacityPct / 100,
+    };
+  }
+
+  function drawLogoWatermark(ctx, logoImage, width, height, logoOverlay = {}) {
+    if (!ctx || !logoImage || !logoOverlay || !logoOverlay.enabled) return null;
+    const iw = Number(logoImage.naturalWidth || logoImage.videoWidth || logoImage.width || 0);
+    const ih = Number(logoImage.naturalHeight || logoImage.videoHeight || logoImage.height || 0);
+    if (!Number.isFinite(iw) || !Number.isFinite(ih) || iw <= 0 || ih <= 0) return null;
+    const rect = computeLogoDrawRect(width, height, iw, ih, logoOverlay);
+    ctx.save();
+    ctx.globalAlpha = rect.alpha;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(logoImage, rect.x, rect.y, rect.w, rect.h);
+    ctx.restore();
+    return rect;
   }
 
   function composeVideoAndOverlay(ctx, videoSource, currentTime, options = {}) {
@@ -939,6 +1000,8 @@
     computeCoverDrawRect,
     drawVideoFrame,
     layoutWrappedCanvasLines,
+    computeLogoDrawRect,
+    drawLogoWatermark,
     renderOverlayFrame,
     composeVideoAndOverlay,
   };

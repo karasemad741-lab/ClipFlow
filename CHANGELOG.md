@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-28 (`web-vercel` — Studio 8 Passi: Step 6 Logo Persistente, Fix Musica Mai Automatica, Rifacimento Revisione Testi / Riepilogo Export / Scarica Render Vecchi, Tag Manager 500 Char & 5 Upgrade Confermati)
+
+- **0. Fix sintassi `canvas_compositor.js`:** ripulito il frammento di commento scoperto alla riga 7.
+- **1. Nuovo Step 6 dedicato al Logo / Watermark persistente + Opacità/Margine/Safe-Zone (`canvas_compositor.js`, `browser_renderer.js`, `studio_flow.js`, `style.css`):**
+  - Esteso lo stepper guidato da 7 a **8 passi** (`1 Video → 2 Modalità → 3 Lingua → 4 Stile & Testi → 5 Titolo → 6 Logo → 7 Musica → 8 Riepilogo & Export`) mantenendo parità DOM 1:1 (`46` ID HTML, `0` duplicati, `0` mancanti).
+  - Scelta chiara **"Vuoi mettere il tuo logo?" → `Sì` / `No`** (default `No`); upload PNG trasparente / WebP / SVG / JPG salvato persistentemente (`clipflow_logo_store_v1` IndexedDB + fallback `localStorage`) con **Cambia logo** e **Rimuovi logo salvato**.
+  - Posizionamento visuale nei **4 angoli** + avviso automatico Safe-Zone `9:16` per YouTube Shorts/TikTok, slider Fluent **Grandezza** (`6%–32%`), **Opacità** (`20%–100%`) e **Margine** (`2%–10%`); anteprima live sul `<canvas>` e burn-in reale 1:1 in ogni frame dell'export MP4 WebCodecs (`computeLogoDrawRect`/`drawLogoWatermark`).
+- **2. Fix Musica — MAI automatica (`studio_flow.js`):**
+  - `normalizeSettings(..., { fresh: true })` e `buildSettingsPayload({ forGlobalLast: true })` forzano sempre `"Nessuna musica"` (`enabled: false, track_id: null, user_selected: false`), impedendo l'ereditarietà da progetti precedenti o l'avvio automatico su altri step; la musica può essere attivata esclusivamente dall'utente dentro lo Step 7 Musica con anteprima live combinata Video + Canvas + Musica.
+- **3. Rifacimento totale UI/UX Revisione Testi + Trova & Sostituisci + Velocità `0.75×–1.5×` (`studio_flow.js`, `style.css`):**
+  - Toolbar sticky Sun Valley con ricerca live, contatore segmenti/modificati, filtro `Tutti / Solo modificati`, barra **Trova & Sostituisci** (AR+IT / Solo AR / Solo IT, compatibile con `↺` reset singolo riquadro), card segmento ridisegnate con gerarchia netta Arabo (`dir="rtl" lang="ar"`) / Italiano (`dir="ltr" lang="it"`) e selettore velocità di riproduzione (`0.75×`, `1×`, `1.25×`, `1.5×`) + cattura **Copertina HD PNG** sullo stage.
+- **4. Rifacimento totale Riepilogo Progetto / Export + Download `.SRT/.VTT/.TXT` + Tag Manager <= 500 char (`api/translate_batch.py`, `api/find_short.py`, `studio_flow.js`, `style.css`):**
+  - Nuovo Step 8 con griglia riepilogativa cliccabile (Video, Stile/Font, Titolo, Logo, Musica), card Export alta qualità e download diretto in 1 clic di `.srt` (Bilingue/AR/IT), `.vtt` e `.txt` (anche dalla Scheda Progetto).
+  - Prompt e validatori backend aggiornati per generare 22–35 tag bilingui AR + IT pertinenti impacchettati rigorosamente entro `500` caratteri (inclusi separatori `", "`), abbinati al nuovo **Tag Manager** interattivo con barra/contatore live `X / 500`, chip rimovibili, aggiunta inline e **"Copia tutti i tag"**.
+- **5. Rifacimento sezione "Scarica render vecchi" (`local_renders_store.js`, `studio_flow.js`, `style.css`):**
+  - Aggiunti `listAllRenders()`, `getTotalBytes()`, `project_name` e `thumbnail_data_url` (catturata dal Canvas in export) in `local_renders_store.js`, integrazione dei render OPFS/IDB anche in modalità `web-vercel` e nuova griglia card Sun Valley in Home e Scheda Progetto (miniatura, data/ora, durata, peso, anteprima video inline, **Scarica MP4** in primo piano, elimina con conferma e stato vuoto curato).
+- **6. Verifiche (`tests/test_frontend_sync.js`, `tests/test_vercel_api.py`):**
+  - Aggiunto `testPhase2EightStepsLogoTagsMusicAndRenders` + test Python sui tag densi bilingui `<= 500` char; AUTO: branch `web-vercel`, `node --check` `11/11`, DOM 1:1 (`HTML IDs: 46, Duplicates: 0, Missing: 0`), `test_frontend_sync.js`, `test_web_audio_chunking.js`, `compileall`, dry-run `scripts\build_vercel_public.py` (`71 static files, 27 font files, 22 audio presets`) e **160 test unittest Python** — tutti PASS.
+
 ## 2026-12-25 (`web-vercel` — Release Pre-Check: 22 Musiche CC0/PD + Ordinamento "Più usate", Responsive Smartphone Completo & Audit Sicurezza/UI)
 
 - **1. Espansione Libreria Audio CC0/Public Domain (da 10 a 22 tracce, `11,46 MB` totali) + Ordinamento "Più usate":**
