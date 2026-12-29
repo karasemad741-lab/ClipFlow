@@ -396,6 +396,9 @@ def handle_find_short(
                 SYSTEM_SHORTS_PROMPT,
                 prompt,
                 temperature=0.2,
+                timeout=15.0,
+                max_tokens=1600,
+                total_budget_seconds=26.0,
                 request_sender=request_sender,
             )
             cand_json = parse_json_object(llm_res.text)

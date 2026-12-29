@@ -117,6 +117,7 @@ def _invoke_base_handler(
 
 class VercelAuthAndRuntimeTests(unittest.TestCase):
     def setUp(self) -> None:
+        vercel_auth.reset_login_rate_limit_state()
         self.env = {
             "CLIPFLOW_USERNAME": "mamma_admin",
             "CLIPFLOW_PASSWORD": "S3cret-Password!2026",
@@ -344,9 +345,90 @@ class VercelAuthAndRuntimeTests(unittest.TestCase):
             )
             self.assertEqual(st_http, 403)
 
+    def test_login_rate_limit_blocks_after_20_failed_attempts_and_resets_on_success(self) -> None:
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            client_ip = "203.0.113.42"
+            cookie_val = ""
+            # Attempts 1..19 return 401 with accurate remaining_attempts countdown & signed HttpOnly cookie
+            for attempt in range(1, vercel_auth.MAX_LOGIN_ATTEMPTS):
+                hdrs = {"X-Forwarded-For": client_ip}
+                if cookie_val:
+                    hdrs["Cookie"] = cookie_val
+                st, payload, extra = auth_endpoint.handle_auth_post(
+                    json.dumps({"username": self.env["CLIPFLOW_USERNAME"], "password": f"wrong-{attempt}"}).encode("utf-8"),
+                    headers=hdrs,
+                    now=self.now + attempt,
+                )
+                self.assertEqual(st, 401, f"Attempt {attempt} must return 401.")
+                self.assertFalse(payload["locked"])
+                self.assertEqual(payload["failed_attempts"], attempt)
+                self.assertEqual(payload["remaining_attempts"], vercel_auth.MAX_LOGIN_ATTEMPTS - attempt)
+                self.assertEqual(payload["max_attempts"], 20)
+                set_cookie = dict(extra).get("Set-Cookie", "")
+                self.assertIn(f"{vercel_auth.LOGIN_RL_COOKIE_NAME}=v1.", set_cookie)
+                self.assertIn("HttpOnly", set_cookie)
+                cookie_val = set_cookie.split(";", 1)[0]
+
+            # 20th wrong attempt triggers strict HTTP 429 lockout + Retry-After header
+            st20, p20, extra20 = auth_endpoint.handle_auth_post(
+                json.dumps({"username": self.env["CLIPFLOW_USERNAME"], "password": "wrong-20"}).encode("utf-8"),
+                headers={"X-Forwarded-For": client_ip, "Cookie": cookie_val},
+                now=self.now + 20,
+            )
+            self.assertEqual(st20, 429)
+            self.assertTrue(p20["locked"])
+            self.assertEqual(p20["failed_attempts"], 20)
+            self.assertEqual(p20["remaining_attempts"], 0)
+            self.assertGreaterEqual(p20["retry_after_seconds"], 600)
+            extra20_dict = dict(extra20)
+            self.assertEqual(extra20_dict.get("Retry-After"), str(p20["retry_after_seconds"]))
+            lock_cookie = extra20_dict.get("Set-Cookie", "").split(";", 1)[0]
+            self.assertTrue(lock_cookie.startswith(f"{vercel_auth.LOGIN_RL_COOKIE_NAME}=v1."))
+
+            # Even with the CORRECT password during lockout, request is rejected with HTTP 429
+            st_blocked, p_blocked, _ = auth_endpoint.handle_auth_post(
+                json.dumps({"username": self.env["CLIPFLOW_USERNAME"], "password": self.env["CLIPFLOW_PASSWORD"]}).encode("utf-8"),
+                headers={"X-Forwarded-For": client_ip, "Cookie": lock_cookie},
+                now=self.now + 30,
+            )
+            self.assertEqual(st_blocked, 429)
+            self.assertTrue(p_blocked["locked"])
+
+            # Simulate Vercel cold start (in-memory IP map cleared) -> signed HttpOnly cookie STILL enforces 429!
+            vercel_auth.reset_login_rate_limit_state()
+            st_cold, p_cold, _ = auth_endpoint.handle_auth_post(
+                json.dumps({"username": self.env["CLIPFLOW_USERNAME"], "password": self.env["CLIPFLOW_PASSWORD"]}).encode("utf-8"),
+                headers={"Cookie": lock_cookie},
+                now=self.now + 40,
+            )
+            self.assertEqual(st_cold, 429)
+            self.assertTrue(p_cold["locked"])
+
+            # GET /api/auth also reports lockout status & countdown so page refresh preserves lock UI
+            st_get, p_get, _ = auth_endpoint.handle_auth_get({"Cookie": lock_cookie}, now=self.now + 40)
+            self.assertEqual(st_get, 200)
+            self.assertTrue(p_get["locked"])
+            self.assertGreater(p_get["retry_after_seconds"], 0)
+
+            # After cooldown expires, valid login succeeds (200), clears clipflow_login_rl & sets clipflow_session
+            after_cooldown = self.now + 20 + vercel_auth.LOGIN_LOCKOUT_SECONDS + 5
+            st_ok, p_ok, extra_ok = auth_endpoint.handle_auth_post(
+                json.dumps({"username": self.env["CLIPFLOW_USERNAME"], "password": self.env["CLIPFLOW_PASSWORD"]}).encode("utf-8"),
+                headers={"X-Forwarded-For": client_ip, "Cookie": lock_cookie},
+                now=after_cooldown,
+            )
+            self.assertEqual(st_ok, 200)
+            self.assertTrue(p_ok["authenticated"])
+            self.assertEqual(p_ok["failed_attempts"], 0)
+            self.assertEqual(p_ok["remaining_attempts"], 20)
+            cookies_emitted = [v for k, v in extra_ok if k == "Set-Cookie"]
+            self.assertTrue(any(f"{vercel_auth.LOGIN_RL_COOKIE_NAME}=" in c and "Max-Age=0" in c for c in cookies_emitted))
+            self.assertTrue(any(f"{vercel_auth.COOKIE_NAME}=v1." in c for c in cookies_emitted))
+
 
 class VercelTranscribeChunkTests(unittest.TestCase):
     def setUp(self) -> None:
+        vercel_auth.reset_login_rate_limit_state()
         self.env = {
             "CLIPFLOW_USERNAME": "mamma_admin",
             "CLIPFLOW_PASSWORD": "S3cret-Password!2026",
@@ -513,7 +595,7 @@ class VercelTranscribeChunkTests(unittest.TestCase):
         # Omit provider -> MUST default to Cohere when COHERE_API_KEY is present
         body, ctype = _build_multipart_body(
             "cohere-b1",
-            {"language": "ar"},
+            {"language": "ar", "chunk_id": "proj1:media1:c0:0"},
             {"file": ("chunk-000.wav", "audio/wav", b"RIFF\x24\x00\x00\x00WAVEfmt ")},
         )
         with mock.patch.dict(os.environ, env_both, clear=True):
@@ -525,6 +607,9 @@ class VercelTranscribeChunkTests(unittest.TestCase):
             )
 
         self.assertEqual(st, 200)
+        self.assertEqual(payload.get("cohere_calls_used"), 1)
+        self.assertRegex(str(payload.get("cohere_month") or ""), r"^\d{4}-\d{2}$")
+        self.assertEqual(payload.get("cohere_call_id"), "proj1:media1:c0:0")
         self.assertEqual(captured["url"], vercel_auth.COHERE_TRANSCRIPTIONS_URL)
         self.assertEqual(captured["auth"], "Bearer cohere_test_key_xyz")
         self.assertIn(b'name="model"\r\n\r\ncohere-transcribe-2.0', captured["body"])
@@ -686,6 +771,7 @@ class VercelTranscribeChunkTests(unittest.TestCase):
 
 class VercelTranslateBatchTests(unittest.TestCase):
     def setUp(self) -> None:
+        vercel_auth.reset_login_rate_limit_state()
         self.env = {
             "CLIPFLOW_USERNAME": "mamma_admin",
             "CLIPFLOW_PASSWORD": "S3cret-Password!2026",
@@ -912,9 +998,71 @@ class VercelTranslateBatchTests(unittest.TestCase):
         self.assertEqual(dict(extra2).get("Retry-After"), "7")
         self.assertEqual(payload2["retry_after_seconds"], 7)
 
+    def test_translation_tight_timeouts_max_tokens_redaction_and_metadata_fallback(self) -> None:
+        timeouts_seen: list[float] = []
+        payloads_seen: list[dict[str, Any]] = []
+
+        def fake_fast_sender(req: Any, timeout: float = 0) -> _FakeHTTPResponse:
+            timeouts_seen.append(timeout)
+            payloads_seen.append(json.loads(req.data.decode("utf-8")))
+            reply = {
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {"segments": [{"id": "seg-1", "it": "Buongiorno", "ar": "صباح الخير"}]},
+                                ensure_ascii=False,
+                            )
+                        }
+                    }
+                ]
+            }
+            return _FakeHTTPResponse(json.dumps(reply).encode("utf-8"))
+
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            st, _, _ = translate_endpoint.handle_translate_batch(
+                self.same_origin_headers,
+                json.dumps({"segments": [{"id": "seg-1", "text": "صباح الخير"}]}).encode("utf-8"),
+                request_sender=fake_fast_sender,
+                now=self.now,
+            )
+        self.assertEqual(st, 200)
+        self.assertTrue(timeouts_seen and timeouts_seen[0] <= 15.0, f"Per-call timeout must stay tight (<=15s), got {timeouts_seen}")
+        self.assertIn("max_tokens", payloads_seen[0])
+        self.assertGreaterEqual(payloads_seen[0]["max_tokens"], 500)
+
+        # Metadata mode returns clean deterministic bilingual JSON fallback on upstream TimeoutError (never hangs/504!)
+        def fake_timeout(req: Any, timeout: float = 0) -> Any:
+            raise TimeoutError("simulated upstream slow response with gsk_secret_leak_123456")
+
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            st_meta, p_meta, _ = translate_endpoint.handle_translate_batch(
+                self.same_origin_headers,
+                json.dumps(
+                    {
+                        "mode": "metadata",
+                        "source_text": "النهاردة بنتكلم عن الرجاء والسلام في حياتنا اليومية",
+                    }
+                ).encode("utf-8"),
+                request_sender=fake_timeout,
+                now=self.now,
+            )
+        self.assertEqual(st_meta, 200)
+        self.assertTrue(p_meta.get("fallback"))
+        self.assertLessEqual(len(", ".join(p_meta["metadata"]["tags"])), 500)
+        self.assertNotIn("gsk_secret_leak_123456", json.dumps(p_meta))
+
+        # Secret redaction scrubs API keys from upstream error messages
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            scrubbed = vercel_auth.redact_secrets("Upstream rejected Bearer gsk_test_fake_key and sk-or-test-fake-key")
+        self.assertNotIn("gsk_test_fake_key", scrubbed)
+        self.assertNotIn("sk-or-test-fake-key", scrubbed)
+        self.assertIn("[REDACTED]", scrubbed)
+
 
 class VercelFindShortTests(unittest.TestCase):
     def setUp(self) -> None:
+        vercel_auth.reset_login_rate_limit_state()
         self.env = {
             "CLIPFLOW_USERNAME": "mamma_admin",
             "CLIPFLOW_PASSWORD": "S3cret-Password!2026",

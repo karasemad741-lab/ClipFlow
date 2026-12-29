@@ -13,7 +13,13 @@ from typing import Any
 from urllib.parse import urlparse
 
 COOKIE_NAME = "clipflow_session"
+LOGIN_RL_COOKIE_NAME = "clipflow_login_rl"
 SESSION_TTL_SECONDS = 30 * 24 * 60 * 60  # 30 days
+MAX_LOGIN_ATTEMPTS = 20
+LOGIN_LOCKOUT_SECONDS = 20 * 60  # 20 minutes cooldown after 20 failed attempts
+LOGIN_WINDOW_SECONDS = 30 * 60  # 30 minutes rolling failure window
+_MAX_IP_RL_ENTRIES = 2048
+_LOGIN_RL_BY_IP: dict[str, dict[str, int]] = {}
 DEFAULT_COHERE_ASR_MODEL = "cohere-transcribe-2.0"
 DEFAULT_WHISPER_MODEL = "whisper-large-v3"
 DEFAULT_LLM_CHAIN = (
@@ -206,23 +212,284 @@ def get_header(headers: Any, name: str, default: str = "") -> str:
     return default
 
 
-def extract_cookie_token(headers: Any) -> str | None:
+def extract_cookie_value(headers: Any, cookie_name: str) -> str | None:
     raw_cookie = get_header(headers, "Cookie", "").strip()
     if not raw_cookie:
         return None
     cookie = SimpleCookie()
     try:
         cookie.load(raw_cookie)
-        morsel = cookie.get(COOKIE_NAME)
+        morsel = cookie.get(cookie_name)
         if morsel is not None and morsel.value:
             return morsel.value.strip()
     except Exception:
         pass
     for chunk in raw_cookie.split(";"):
         k, sep, v = chunk.strip().partition("=")
-        if sep and k.strip() == COOKIE_NAME:
+        if sep and k.strip() == cookie_name:
             return v.strip().strip('"')
     return None
+
+
+def extract_cookie_token(headers: Any) -> str | None:
+    return extract_cookie_value(headers, COOKIE_NAME)
+
+
+def extract_client_ip(headers: Any) -> str:
+    """Extracts the originating client IP from Vercel/proxy headers (empty string if unavailable)."""
+    for header_name in ("X-Vercel-Forwarded-For", "X-Forwarded-For", "X-Real-IP"):
+        raw = get_header(headers, header_name, "").strip()
+        if raw:
+            first = raw.split(",", 1)[0].strip()
+            if first:
+                return first[:64]
+    return ""
+
+
+def _build_login_rl_sig(secret: str, payload: str) -> str:
+    return hmac.new(
+        secret.encode("utf-8"),
+        f"login_rl:{payload}".encode("ascii"),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def create_login_rl_token(
+    secret: str,
+    *,
+    count: int,
+    lock_until: int,
+    window_exp: int,
+) -> str:
+    if not secret:
+        raise ValueError("SESSION_SECRET mancante.")
+    safe_count = max(0, min(999, int(count)))
+    safe_lock = max(0, int(lock_until))
+    safe_exp = max(safe_lock, int(window_exp))
+    payload = f"v1.{safe_count}.{safe_lock}.{safe_exp}"
+    sig = _build_login_rl_sig(secret, payload)
+    return f"{payload}.{sig}"
+
+
+def verify_login_rl_token(
+    token: str | None,
+    secret: str,
+    *,
+    now: int | None = None,
+) -> tuple[int, int, int] | None:
+    if not token or not secret or not isinstance(token, str):
+        return None
+    parts = token.strip().split(".")
+    if len(parts) != 5:
+        return None
+    version, count_s, lock_s, exp_s, provided_sig = parts
+    if (
+        version != "v1"
+        or not count_s.isdigit()
+        or not lock_s.isdigit()
+        or not exp_s.isdigit()
+        or len(provided_sig) != 64
+    ):
+        return None
+    payload = f"{version}.{count_s}.{lock_s}.{exp_s}"
+    expected_sig = _build_login_rl_sig(secret, payload)
+    if not hmac.compare_digest(provided_sig, expected_sig):
+        return None
+    current_ts = int(time.time()) if now is None else int(now)
+    count = int(count_s)
+    lock_until = int(lock_s)
+    window_exp = int(exp_s)
+    if lock_until > current_ts:
+        return (max(count, MAX_LOGIN_ATTEMPTS), lock_until, max(window_exp, lock_until))
+    if window_exp <= current_ts:
+        return None
+    return (count, 0, window_exp)
+
+
+def build_login_rl_cookie(token: str, *, max_age: int = LOGIN_WINDOW_SECONDS) -> str:
+    parts = [
+        f"{LOGIN_RL_COOKIE_NAME}={token}",
+        f"Max-Age={max(0, int(max_age))}",
+        "Path=/",
+        "HttpOnly",
+        "SameSite=Lax",
+    ]
+    if not allow_insecure_cookie():
+        parts.append("Secure")
+    return "; ".join(parts)
+
+
+def build_login_rl_clear_cookie() -> str:
+    parts = [
+        f"{LOGIN_RL_COOKIE_NAME}=",
+        "Max-Age=0",
+        "Path=/",
+        "HttpOnly",
+        "SameSite=Lax",
+    ]
+    if not allow_insecure_cookie():
+        parts.append("Secure")
+    return "; ".join(parts)
+
+
+def _prune_ip_rate_limit_map(current_ts: int) -> None:
+    expired = [
+        ip
+        for ip, rec in _LOGIN_RL_BY_IP.items()
+        if rec.get("lock_until", 0) <= current_ts and rec.get("window_exp", 0) <= current_ts
+    ]
+    for ip in expired:
+        _LOGIN_RL_BY_IP.pop(ip, None)
+    if len(_LOGIN_RL_BY_IP) > _MAX_IP_RL_ENTRIES:
+        oldest = sorted(
+            _LOGIN_RL_BY_IP.items(),
+            key=lambda kv: kv[1].get("window_exp", 0),
+        )
+        for ip, _ in oldest[: len(_LOGIN_RL_BY_IP) - _MAX_IP_RL_ENTRIES]:
+            _LOGIN_RL_BY_IP.pop(ip, None)
+
+
+def _read_effective_login_rl(headers: Any, current_ts: int) -> tuple[int, int, int]:
+    """Combines HMAC-signed HttpOnly cookie state + per-IP in-memory state (takes strictest)."""
+    count = 0
+    lock_until = 0
+    window_exp = current_ts + LOGIN_WINDOW_SECONDS
+
+    secret = get_session_secret()
+    if secret:
+        raw_rl = extract_cookie_value(headers, LOGIN_RL_COOKIE_NAME)
+        verified = verify_login_rl_token(raw_rl, secret, now=current_ts)
+        if verified is not None:
+            c_cnt, c_lock, c_exp = verified
+            count = max(count, c_cnt)
+            lock_until = max(lock_until, c_lock)
+            window_exp = max(window_exp, c_exp)
+
+    client_ip = extract_client_ip(headers)
+    if client_ip:
+        rec = _LOGIN_RL_BY_IP.get(client_ip)
+        if rec is not None:
+            if rec.get("lock_until", 0) > current_ts:
+                count = max(count, rec.get("count", MAX_LOGIN_ATTEMPTS), MAX_LOGIN_ATTEMPTS)
+                lock_until = max(lock_until, rec["lock_until"])
+                window_exp = max(window_exp, rec.get("window_exp", rec["lock_until"]))
+            elif rec.get("window_exp", 0) > current_ts:
+                count = max(count, rec.get("count", 0))
+                window_exp = max(window_exp, rec["window_exp"])
+            else:
+                _LOGIN_RL_BY_IP.pop(client_ip, None)
+
+    return (count, lock_until, window_exp)
+
+
+def get_login_rate_limit_status(
+    headers: Any,
+    *,
+    now: int | None = None,
+) -> dict[str, Any]:
+    current_ts = int(time.time()) if now is None else int(now)
+    count, lock_until, _window_exp = _read_effective_login_rl(headers, current_ts)
+    locked = lock_until > current_ts
+    retry_after = max(0, lock_until - current_ts) if locked else 0
+    remaining = 0 if locked else max(0, MAX_LOGIN_ATTEMPTS - count)
+    return {
+        "locked": locked,
+        "failed_attempts": min(MAX_LOGIN_ATTEMPTS, count) if locked else count,
+        "remaining_attempts": remaining,
+        "max_attempts": MAX_LOGIN_ATTEMPTS,
+        "retry_after_seconds": retry_after,
+    }
+
+
+def record_login_failure(
+    headers: Any,
+    *,
+    now: int | None = None,
+) -> tuple[dict[str, Any], str | None]:
+    current_ts = int(time.time()) if now is None else int(now)
+    _prune_ip_rate_limit_map(current_ts)
+    prev_count, prev_lock, _prev_exp = _read_effective_login_rl(headers, current_ts)
+
+    if prev_lock > current_ts:
+        new_count = MAX_LOGIN_ATTEMPTS
+        new_lock = prev_lock
+        new_exp = max(prev_lock, current_ts + LOGIN_LOCKOUT_SECONDS)
+    else:
+        new_count = prev_count + 1
+        if new_count >= MAX_LOGIN_ATTEMPTS:
+            new_count = MAX_LOGIN_ATTEMPTS
+            new_lock = current_ts + LOGIN_LOCKOUT_SECONDS
+            new_exp = new_lock
+        else:
+            new_lock = 0
+            new_exp = current_ts + LOGIN_WINDOW_SECONDS
+
+    client_ip = extract_client_ip(headers)
+    if client_ip:
+        _LOGIN_RL_BY_IP[client_ip] = {
+            "count": new_count,
+            "lock_until": new_lock,
+            "window_exp": new_exp,
+        }
+
+    cookie_hdr: str | None = None
+    secret = get_session_secret()
+    if secret:
+        rl_token = create_login_rl_token(
+            secret,
+            count=new_count,
+            lock_until=new_lock,
+            window_exp=new_exp,
+        )
+        max_age = max(60, new_exp - current_ts)
+        cookie_hdr = build_login_rl_cookie(rl_token, max_age=max_age)
+
+    locked = new_lock > current_ts
+    retry_after = max(0, new_lock - current_ts) if locked else 0
+    remaining = 0 if locked else max(0, MAX_LOGIN_ATTEMPTS - new_count)
+    return (
+        {
+            "locked": locked,
+            "failed_attempts": new_count,
+            "remaining_attempts": remaining,
+            "max_attempts": MAX_LOGIN_ATTEMPTS,
+            "retry_after_seconds": retry_after,
+        },
+        cookie_hdr,
+    )
+
+
+def clear_login_failures(headers: Any) -> str:
+    client_ip = extract_client_ip(headers)
+    if client_ip:
+        _LOGIN_RL_BY_IP.pop(client_ip, None)
+    return build_login_rl_clear_cookie()
+
+
+def reset_login_rate_limit_state() -> None:
+    """Test helper: clears in-memory per-IP login failure tracking."""
+    _LOGIN_RL_BY_IP.clear()
+
+
+_SECRET_TOKEN_RE = re.compile(
+    r"(?:Bearer\s+[A-Za-z0-9._~+/=-]{8,}|gsk_[A-Za-z0-9_-]{8,}|sk-or-[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9_-]{16,})",
+    re.IGNORECASE,
+)
+
+
+def redact_secrets(text: str) -> str:
+    """Scrubs configured API keys and bearer/provider key prefixes from error messages."""
+    cleaned = str(text or "")
+    for secret_val in (
+        get_cohere_api_key(),
+        get_groq_api_key(),
+        get_openrouter_api_key(),
+        get_session_secret(),
+        get_password(),
+    ):
+        if secret_val and len(secret_val) >= 6 and secret_val in cleaned:
+            cleaned = cleaned.replace(secret_val, "[REDACTED]")
+    return _SECRET_TOKEN_RE.sub("[REDACTED]", cleaned)
 
 
 def _normalize_host(raw: str) -> str:

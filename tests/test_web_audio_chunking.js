@@ -1290,7 +1290,7 @@ async function testCohereUncompressedWav16kSelection() {
   assert.equal(stats().encoderClosedCount, 0, "AudioEncoder must be bypassed completely in uncompressed WAV mode.");
 }
 
-/* ---------- 16. Cohere Monthly Quota Tracker (1,000 req/month) & 20 req/min Sliding-Window Pacer ---------- */
+/* ---------- 16. Faithful Non-Resettable Cohere Monthly Quota Tracker (UTC, Deduplicated) & 20 req/min Pacer ---------- */
 function testCohereQuotaTrackerAnd20RpmPacing() {
   const { ext } = buildSandbox();
   const backing = new Map();
@@ -1298,31 +1298,50 @@ function testCohereQuotaTrackerAnd20RpmPacing() {
     getItem(k) { return backing.has(k) ? backing.get(k) : null; },
     setItem(k, v) { backing.set(k, String(v)); },
   };
-  let now = Date.UTC(2026, 4, 15, 10, 0, 0); // May 2026
+  let now = Date.UTC(2026, 4, 15, 10, 0, 0); // May 2026 UTC
+  let persistedExternal = null;
   const tracker = ext.createCohereQuotaTracker({
     storage: fakeStorage,
     nowFn: () => now,
+    useIndexedDb: false,
+    onPersistExternal: (rec) => { persistedExternal = rec; },
   });
 
+  // FAITHFUL & NON-RESETTABLE: manual reset/edit helpers MUST NOT exist on the tracker!
+  assert.equal(tracker.resetCounter, undefined, "resetCounter must NOT be exposed on faithful Cohere tracker.");
+  assert.equal(tracker.setUsed, undefined, "setUsed must NOT be exposed on faithful Cohere tracker.");
+  assert.equal(tracker.setRemaining, undefined, "setRemaining must NOT be exposed on faithful Cohere tracker.");
+
   const s0 = tracker.getSnapshot();
+  assert.equal(s0.month, "2026-05");
   assert.equal(s0.monthKey, "clipflow_cohere_quota_2026-05");
   assert.equal(s0.limit, 1000);
   assert.equal(s0.remaining, 1000);
   assert.equal(s0.estRemainingMinutes, 1800); // 1000 * 1.80 min
   assert.equal(tracker.getPacingWaitMs(), 0);
 
-  // Send 18 requests within 18 seconds -> still under safe cap 19
+  // Send 18 confirmed requests within 18 seconds -> still under safe cap 19
   for (let i = 0; i < 18; i += 1) {
     now += 1000;
-    tracker.recordRequest();
+    tracker.recordConfirmedCall({ cohereCallsUsed: 1, cohereMonth: "2026-05", callId: `chunk-${i}` });
   }
   assert.equal(tracker.getPacingWaitMs(), 0, "18 requests in 60s must not trigger pacing wait.");
   assert.equal(tracker.getSnapshot().remaining, 982);
   assert.equal(tracker.getSnapshot().rpmUsed, 18);
+  assert.ok(persistedExternal && persistedExternal.used === 18, "External workspace sync callback must receive updated count.");
 
-  // 19th request hits safe cap -> automatic pacing wait kicks in before hitting 20/min!
+  // Deduplication: re-submitting an already recorded callId MUST NOT double-count!
+  const dupSnap = tracker.recordConfirmedCall({ cohereCallsUsed: 1, cohereMonth: "2026-05", callId: "chunk-0" });
+  assert.equal(dupSnap.used, 18, "Duplicate callId must not increment Cohere counter twice.");
+  assert.equal(dupSnap.remaining, 982);
+
+  // Zero-call response (cohereCallsUsed=0) must NOT increment!
+  const zeroSnap = tracker.recordConfirmedCall({ cohereCallsUsed: 0, cohereMonth: "2026-05", callId: "not-sent" });
+  assert.equal(zeroSnap.used, 18, "cohereCallsUsed=0 must never increment counter.");
+
+  // 19th unique request hits safe cap -> automatic pacing wait kicks in before hitting 20/min!
   now += 1000;
-  tracker.recordRequest();
+  tracker.recordConfirmedCall({ cohereCallsUsed: 1, cohereMonth: "2026-05", callId: "chunk-18" });
   const waitMs = tracker.getPacingWaitMs();
   assert.ok(waitMs >= 40_000 && waitMs <= 45_000, `Expected ~42s pacing wait on 19th req, got ${waitMs}ms.`);
 
@@ -1330,22 +1349,33 @@ function testCohereQuotaTrackerAnd20RpmPacing() {
   now += 45_000;
   assert.equal(tracker.getPacingWaitMs(), 0, "Pacing wait must clear once sliding 60s window opens.");
 
-  // Manual sync adjustment (e.g. used on another PC)
-  const adjusted = tracker.setUsed(120);
-  assert.equal(adjusted.used, 120);
-  assert.equal(adjusted.remaining, 880);
-  assert.equal(adjusted.estRemainingMinutes, Math.round(880 * 1.80));
+  // External hydration merges persisted callIds from ClipFlow folder / IndexedDB for active month
+  const hydrated = tracker.hydrateFromExternal({
+    month: "2026-05",
+    used: 21,
+    callIds: ["chunk-0", "chunk-ext-a", "chunk-ext-b"],
+  });
+  assert.equal(hydrated.used, 21);
+  assert.equal(hydrated.remaining, 979);
 
-  // Calendar month rollover resets counter automatically to 1,000 remaining
-  now = Date.UTC(2026, 5, 1, 8, 0, 0); // June 2026
+  // Calendar UTC month rollover resets counter automatically to 1,000 remaining
+  now = Date.UTC(2026, 5, 1, 8, 0, 0); // June 2026 UTC
   const june = tracker.getSnapshot();
+  assert.equal(june.month, "2026-06");
   assert.equal(june.monthKey, "clipflow_cohere_quota_2026-06");
   assert.equal(june.used, 0);
   assert.equal(june.remaining, 1000);
 
+  // Stale May record passed to hydrateFromExternal in June MUST be ignored!
+  const afterStale = tracker.hydrateFromExternal({ month: "2026-05", used: 500, callIds: ["old-1"] });
+  assert.equal(afterStale.used, 0, "Previous month external record must not overwrite new UTC month.");
+
   // REGRESSION FIX: Burst / short-window rate_limit headers (remaining=99 or 19, trial remaining=99)
-  // MUST NEVER overwrite monthly counter (must decrement strictly by -1 per HTTP 200: 1000 -> 999 -> 998 -> 997)!
-  const r1 = tracker.recordRequest({
+  // MUST NEVER overwrite monthly counter (must decrement strictly by -1 per confirmed call: 1000 -> 999 -> 998 -> 997)!
+  const r1 = tracker.recordConfirmedCall({
+    cohereCallsUsed: 1,
+    cohereMonth: "2026-06",
+    callId: "june-1",
     rateLimit: {
       remaining: 99,
       "x-ratelimit-remaining": 19,
@@ -1357,7 +1387,10 @@ function testCohereQuotaTrackerAnd20RpmPacing() {
   assert.equal(r1.used, 1, "Call 1 with rateLimit.remaining=99 must increment monthly used strictly to 1.");
   assert.equal(r1.remaining, 999, "Monthly remaining after 1st chunk must be 999 (NOT 99!).");
 
-  const r2 = tracker.recordRequest({
+  const r2 = tracker.recordConfirmedCall({
+    cohereCallsUsed: 1,
+    cohereMonth: "2026-06",
+    callId: "june-2",
     rateLimit: {
       remaining: 19,
       "x-ratelimit-remaining": 18,
@@ -1368,16 +1401,9 @@ function testCohereQuotaTrackerAnd20RpmPacing() {
   assert.equal(r2.used, 2);
   assert.equal(r2.remaining, 998, "Monthly remaining after 2nd chunk must be 998 (strict -1/call).");
 
-  const r3 = tracker.recordRequest({ rateLimit: { "x-ratelimit-remaining": 17 } });
+  const r3 = tracker.recordRequest({ callId: "june-3", rateLimit: { "x-ratelimit-remaining": 17 } });
   assert.equal(r3.used, 3);
   assert.equal(r3.remaining, 997);
-
-  // Quick resetCounter() restores corrupted localStorage counter (e.g. stuck on 99 remaining / 901 used) cleanly to 1,000
-  tracker.setUsed(901);
-  assert.equal(tracker.getSnapshot().remaining, 99);
-  const resetSnap = tracker.resetCounter();
-  assert.equal(resetSnap.used, 0);
-  assert.equal(resetSnap.remaining, 1000);
 }
 
 /* ---------- 17. Per-Segment Words Merge + Deterministic Word Realignment After Sentence Edit ---------- */

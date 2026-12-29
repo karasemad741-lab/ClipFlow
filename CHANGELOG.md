@@ -1,5 +1,32 @@
 # Changelog
 
+## 2026-12-29 (`web-vercel` — Release Finale: Blocco Login 20 Tentativi, Contatore Cohere Non Resettabile, Logo Trascinabile su Canvas, Musica Ordine Fisso, Risorse Offline `ClipFlow` & Traduzione Parallela Zero-504)
+
+- **1. Sicurezza Finale & Limite Rigoroso 20 Tentativi Login (`api/_auth.py`, `api/auth.py`, `api/_llm.py`, `api/transcribe_chunk.py`, `studio_flow.js`):**
+  - Implementato `MAX_LOGIN_ATTEMPTS = 20` con doppio tracciamento lato server: mappa per-IP in memoria + cookie `HttpOnly` firmato HMAC-SHA256 `clipflow_login_rl` non falsificabile e resistente ai cold start Vercel.
+  - Tentativi 1–19 restituiscono HTTP `401` con `remaining_attempts` esatto; al 20° errore e durante la finestra di blocco (20 min) restituisce HTTP `429 Too Many Requests` + `Retry-After`; il login valido azzera il contatore e ripulisce `clipflow_login_rl`.
+  - Modale login aggiornata con messaggio trilingue sui tentativi rimasti (`X / 20`) e conto alla rovescia live `mm:ss` che disabilita input e pulsante durante il blocco.
+  - Aggiunta `redact_secrets()` su errori upstream LLM/ASR per azzerare il rischio di leakage di chiavi API; risolti bug minori da audit (`var(--f-primary-text)` su hover link Cohere, guard `FSStore()` in `openHub`, `esc(id)` in `jobBox`, forma coerente di `S.webAuth` su `401`).
+- **2. Contatore Cohere Fedelissimo e NON Resettabile (`api/transcribe_chunk.py`, `browser_audio_extractor.js`, `studio_flow.js`, `style.css`):**
+  - Rimossi completamente dalla UI e dal JS ogni pulsante o metodo di reset/modifica manuale (`asr-quota-reset`, `asr-quota-edit-toggle`, `asr-quota-save`, `resetCounter`, `setUsed`, `setRemaining`).
+  - `api/transcribe_chunk.py` restituisce `cohere_calls_used: 1`, `cohere_month: "YYYY-MM"` (UTC) e `cohere_call_id` (da `chunk_id`) solo su HTTP `200` reale da Cohere 2.0.
+  - `createCohereQuotaTracker` traccia in modo deduplicato i `callIds` per mese UTC con persistenza combinata `localStorage` + IndexedDB (`clipflow_cohere_quota_db_v1`) + `ClipFlow/_dati_app/cohere_quota.json`, azzerandosi automaticamente solo al cambio mese solare UTC; il popover `#flow-asr-popover` mostra statistiche in sola lettura + link rapido a `https://dashboard.cohere.com`.
+- **3. Logo Libero Trascinabile sul Canvas + Persistente + Export MP4 1:1 (`canvas_compositor.js`, `browser_renderer.js`, `studio_flow.js`, `style.css`):**
+  - Supporto Drag & Drop libero del logo direttamente sopra il `<canvas>` nello Step 6 via Pointer Events (`pointerdown`/`pointermove`/`pointerup`/`pointercancel` + `setPointerCapture` + `touch-action: none`), cornice di selezione discreta visibile solo in anteprima Step 6 (mai esportata), clamp rigoroso nei bordi e 4 pulsanti angolo mantenuti come scorciatoie rapide.
+  - Salvataggio automatico di immagine + coordinate normalizzate `xPct`/`yPct` (`0..1`) + `size_percent` + `opacity` in IndexedDB, `localStorage` e `ClipFlow/_dati_app/saved_logo.json`; `computeLogoDrawRect`/`drawLogoWatermark` applicano le stesse coordinate 1:1 sia in anteprima sia nell'export MP4 WebCodecs.
+- **4. Musica — Rimozione Completa "Più usate" (`studio_flow.js`, `style.css`):**
+  - Rimossi `clipflow.music.usage.v1`, `createMusicUsageTracker`, ordinamento dinamico e badge `★ Più usata` / `★ N`.
+  - **"Nessuna musica"** rimane sempre fissata per prima seguita dalle **22 tracce CC0** nell'ordine fisso del `manifest.json` (mantenuti musica MAI automatica, slider `8%` `0–35%`, ricerca e anteprima sincronizzata Video + Canvas + Logo + Musica).
+- **5. Setup Cartella `ClipFlow` + "Scarica Risorse Offline / Velocizza App" (`fs_workspace_store.js`, `studio_flow.js`, `browser_renderer.js`, `style.css`):**
+  - Aggiunta sottocartella `assets_cache/` e helper `saveCachedAsset`/`readCachedAsset`/`saveWorkspaceMetaJson`/`readWorkspaceMetaJson` in `fs_workspace_store.js`, con fallback trasparente su Browser Cache API (`clipflow-offline-assets-v1`) per mobile e browser non-Chromium.
+  - Aggiunto pannello **"Scarica risorse offline / Velocizza app"** con progress bar reale `X / N` che pre-scarica tutte le 22 musiche `.mp3`, i 27 font OFL, il logo salvato e i runtime locali JS/CSS; caricamento cache-first (0 ms) in `studio_flow.js` e `browser_renderer.js` con badge *"Risorse pronte offline"* e pulsante aggiornamento.
+- **6. Velocizzazione Traduzione & Zero Blocchi `504` al 92% (`api/_llm.py`, `api/translate_batch.py`, `api/find_short.py`, `studio_flow.js`):**
+  - Batch ridotti a `10` segmenti con pool parallelo controllato a concorrenza `3` (riduzione automatica a `1` su `429` con backoff breve).
+  - Sblocco immediato dello Step 4 al termine dei segmenti (eliminato il blocco sincrono al 92%); generazione metadati/tag (<= 500 char) spostata in background (`generateWebMetadataInBackground`, timeout `20s`) con pulsante manuale **"Rigenera metadati e tag"** su Step 8 e Hub.
+  - Timeout stretti lato backend (`12–13s` per tentativo, budget totale `20–24s`), `max_tokens` calibrato per modalità, prompt JSON compatto e fallback JSON deterministico su `mode="metadata"` (zero `504`).
+- **7. Test & Verifiche (`tests/test_frontend_sync.js`, `tests/test_web_audio_chunking.js`, `tests/test_vercel_api.py`):**
+  - AUTO: branch `web-vercel`, `node --check` `11/11`, DOM 1:1 (`HTML IDs: 46, Duplicates: 0, Missing: 0`), `I18N_PARITY` (`526` chiavi `ar|it|en`, `0` mancanti), `CSS_VARS` (`0` undefined), `ICONS` (`0` undefined), `test_frontend_sync.js`, `test_web_audio_chunking.js`, `compileall`, dry-run `scripts\build_vercel_public.py` (`71 static files, 27 font files, 22 audio presets`) e **162 test unittest Python** — tutti PASS.
+
 ## 2026-12-28 (`web-vercel` — Studio 8 Passi: Step 6 Logo Persistente, Fix Musica Mai Automatica, Rifacimento Revisione Testi / Riepilogo Export / Scarica Render Vecchi, Tag Manager 500 Char & 5 Upgrade Confermati)
 
 - **0. Fix sintassi `canvas_compositor.js`:** ripulito il frammento di commento scoperto alla riga 7.

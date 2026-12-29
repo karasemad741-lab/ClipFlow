@@ -1264,7 +1264,13 @@
         }
       } else if (options.musicUrl) {
         try {
-          let mb = await fetchArrayBufferWithProgress(options.musicUrl, abortSignal);
+          let mb = null;
+          if (window.ClipFlowOfflineAssets && typeof window.ClipFlowOfflineAssets.readAssetArrayBuffer === "function") {
+            mb = await window.ClipFlowOfflineAssets.readAssetArrayBuffer(options.musicUrl).catch(() => null);
+          }
+          if (!mb) {
+            mb = await fetchArrayBufferWithProgress(options.musicUrl, abortSignal);
+          }
           musicBuf = await decodeAudioSafe(probeCtx, mb);
           mb = null;
         } catch (err) {

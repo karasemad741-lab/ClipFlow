@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from collections import Counter
 from http.server import BaseHTTPRequestHandler
 from typing import Any, Callable
@@ -18,41 +19,67 @@ except ImportError:
 
 MAX_BATCH_BODY_BYTES = 200_000
 MAX_SEGMENTS_PER_BATCH = 25
+BATCH_CALL_TIMEOUT_SECONDS = 13.0
+BATCH_TOTAL_BUDGET_SECONDS = 24.0
+SINGLE_CALL_TIMEOUT_SECONDS = 12.0
+SINGLE_TOTAL_BUDGET_SECONDS = 20.0
+METADATA_CALL_TIMEOUT_SECONDS = 13.0
+METADATA_TOTAL_BUDGET_SECONDS = 22.0
 
 SYSTEM_JSON_PROMPT = (
-    "Restituisci esclusivamente un singolo oggetto JSON valido, senza markdown, commenti o testo extra."
+    "Restituisci SOLO un oggetto JSON valido, compatto, senza markdown, spiegazioni o testo extra."
 )
 
 
 def _build_batch_prompt(source_segments: list[dict[str, str]]) -> str:
-    # Exact Egyptian Arabic (العامية المصرية) prompt from backend/services/llm_translation_service.py
+    # Compact Egyptian Arabic (العامية المصرية) prompt -> faster token prefill & strict JSON contract
     return (
-        "Per ogni segmento, il campo it deve essere una traduzione naturale e fedele "
-        "in italiano del parlato. Il campo ar NON deve essere una traduzione in arabo "
-        "standard o classico (Fusha/MSA): deve essere esclusivamente la pulizia e "
-        "correzione ortografica e della punteggiatura della trascrizione originale "
-        "in arabo egiziano (العامية المصرية). Mantieni fedelmente le parole e il "
-        "dialetto egiziano del parlante; correggi solo refusi di trascrizione Whisper "
-        "e punteggiatura, senza riformulare né normalizzare in Fusha. "
-        "Restituisci solo un oggetto JSON valido (con virgolette doppie escapate correttamente) "
-        "con l'array segments; ogni elemento deve contenere esattamente id, it e ar. Usa ogni ID "
-        "ricevuto una sola volta. Non creare, rimuovere o modificare ID. Non aggiungere "
-        "timestamp o altri campi.\n"
-        f"Segmenti originali:\n{json.dumps(source_segments, ensure_ascii=False)}"
+        "Traduci ogni segmento in italiano naturale e fedele nel campo it. "
+        "Nel campo ar NON convertire in arabo standard/classico (Fusha/MSA): pulisci solo refusi ASR "
+        "e punteggiatura mantenendo il dialetto egiziano originale (العامية المصرية). "
+        "JSON richiesto: {\"segments\":[{\"id\":\"...\",\"it\":\"...\",\"ar\":\"...\"}]}. "
+        "Usa ogni ID ricevuto esattamente una volta, nessun altro campo.\n"
+        f"{json.dumps(source_segments, ensure_ascii=False, separators=(',', ':'))}"
     )
 
 
 def _build_metadata_prompt(source_text: str) -> str:
     return (
-        "Genera metadati SEO ricchi per questo video. Restituisci solo un oggetto JSON "
-        "valido con title (in italiano), description (breve in italiano) e tags "
-        "(array numeroso di 22–35 tag pertinenti bilingui bilanciati: circa metà in italiano "
-        "e metà in arabo, parole chiave specifiche dell'argomento, sinonimi e termini di ricerca "
-        "brevi, studiati per sfruttare quasi tutto il limite YouTube di 500 caratteri complessivi "
-        "includendo virgole e spazi, senza mai superare i 500 caratteri). "
-        "Non aggiungere fatti assenti dal testo.\n"
-        f"Testo originale:\n{source_text}"
+        "Genera metadati SEO video in JSON compatto: "
+        "{\"title\":\"titolo IT\",\"description\":\"breve descrizione IT\","
+        "\"tags\":[\"22-35 tag bilingui bilanciati IT + AR, max 500 caratteri totali con virgole\"]}. "
+        "Solo fatti presenti nel testo.\n"
+        f"{source_text}"
     )
+
+
+def _build_fallback_metadata(source_text: str) -> dict[str, Any]:
+    clean = " ".join(str(source_text or "").split()).strip()
+    snippet = (clean[:76].rstrip(" ,.;:") + "…") if len(clean) > 78 else (clean or "ClipFlow Video")
+    desc = clean[:320] if clean else snippet
+    words = [w.strip(".,!?;:\"'()[]{}«»؟،") for w in clean.split()]
+    extracted: list[str] = []
+    for w in words:
+        if 3 <= len(w) <= 28 and w not in extracted:
+            extracted.append(w)
+        if len(extracted) >= 12:
+            break
+    defaults = [
+        "فيديو", "تأملات", "شورتس", "مقتطفات", "ترجمة",
+        "video", "riflessioni", "shorts", "reels", "sottotitoli",
+    ]
+    return _validate_metadata(
+        {
+            "title": snippet,
+            "description": desc,
+            "tags": extracted + defaults,
+        }
+    )
+
+
+def _estimate_batch_max_tokens(source_segments: list[dict[str, str]]) -> int:
+    total_chars = sum(len(s.get("text", "")) for s in source_segments)
+    return min(2800, max(650, total_chars * 3 + len(source_segments) * 48))
 
 
 def _build_single_segment_it_prompt(
@@ -194,11 +221,19 @@ def handle_translate_batch(
             base_prompt = _build_single_segment_it_prompt(arabic_text, prev_ar=prev_ar, next_ar=next_ar)
             prompt = base_prompt
             last_val_err: str | None = None
+            single_max_tokens = min(900, max(220, len(arabic_text) * 3))
+            started = time.monotonic()
             for attempt in range(2):
+                remaining_budget = SINGLE_TOTAL_BUDGET_SECONDS - (time.monotonic() - started)
+                if attempt > 0 and remaining_budget < 6.0:
+                    break
                 result = complete_json_chain(
                     SYSTEM_JSON_PROMPT,
                     prompt,
                     preferred_model=preferred_model,
+                    timeout=SINGLE_CALL_TIMEOUT_SECONDS,
+                    max_tokens=single_max_tokens,
+                    total_budget_seconds=max(6.0, remaining_budget),
                     request_sender=request_sender,
                 )
                 try:
@@ -235,16 +270,37 @@ def handle_translate_batch(
                 ).strip()
             if not source_text:
                 return (400, {"detail": "Testo sorgente mancante per i metadati."}, [])
-            base_prompt = _build_metadata_prompt(source_text[:6000])
+            base_prompt = _build_metadata_prompt(source_text[:4500])
             prompt = base_prompt
-            last_val_err: str | None = None
+            started = time.monotonic()
             for attempt in range(2):
-                result = complete_json_chain(
-                    SYSTEM_JSON_PROMPT,
-                    prompt,
-                    preferred_model=preferred_model,
-                    request_sender=request_sender,
-                )
+                remaining_budget = METADATA_TOTAL_BUDGET_SECONDS - (time.monotonic() - started)
+                if attempt > 0 and remaining_budget < 7.0:
+                    break
+                try:
+                    result = complete_json_chain(
+                        SYSTEM_JSON_PROMPT,
+                        prompt,
+                        preferred_model=preferred_model,
+                        timeout=METADATA_CALL_TIMEOUT_SECONDS,
+                        max_tokens=950,
+                        total_budget_seconds=max(6.0, remaining_budget),
+                        request_sender=request_sender,
+                    )
+                except ServerlessLLMError as exc:
+                    if exc.status_code in (429, 503):
+                        raise
+                    # Return clean deterministic JSON fallback instead of hanging/504
+                    return (
+                        200,
+                        {
+                            "metadata": _build_fallback_metadata(source_text),
+                            "provider": "fallback",
+                            "model": "local-fallback",
+                            "fallback": True,
+                        },
+                        [],
+                    )
                 try:
                     meta = _validate_metadata(parse_json_object(result.text))
                     return (
@@ -253,17 +309,26 @@ def handle_translate_batch(
                             "metadata": meta,
                             "provider": result.provider,
                             "model": result.model,
+                            "fallback": False,
                         },
                         [],
                     )
                 except ValueError as exc:
-                    last_val_err = str(exc)
                     if attempt == 0:
                         prompt = (
-                            f"{base_prompt}\nLa risposta precedente non era valida ({exc}). "
-                            "Correggila e restituisci soltanto JSON conforme allo schema."
+                            f"{base_prompt}\nRisposta precedente non valida ({exc}). "
+                            "Restituisci solo JSON conforme allo schema."
                         )
-            return (502, {"detail": last_val_err or "Metadati LLM non validi."}, [])
+            return (
+                200,
+                {
+                    "metadata": _build_fallback_metadata(source_text),
+                    "provider": "fallback",
+                    "model": "local-fallback",
+                    "fallback": True,
+                },
+                [],
+            )
 
         if mode != "batch":
             return (400, {"detail": "Modalità non valida (usa 'batch', 'metadata' o 'single_segment')."}, [])
@@ -296,11 +361,19 @@ def handle_translate_batch(
         base_prompt = _build_batch_prompt(source_segments)
         prompt = base_prompt
         last_val_err = None
+        batch_max_tokens = _estimate_batch_max_tokens(source_segments)
+        started = time.monotonic()
         for attempt in range(2):
+            remaining_budget = BATCH_TOTAL_BUDGET_SECONDS - (time.monotonic() - started)
+            if attempt > 0 and remaining_budget < 7.0:
+                break
             result = complete_json_chain(
                 SYSTEM_JSON_PROMPT,
                 prompt,
                 preferred_model=preferred_model,
+                timeout=BATCH_CALL_TIMEOUT_SECONDS,
+                max_tokens=batch_max_tokens,
+                total_budget_seconds=max(6.0, remaining_budget),
                 request_sender=request_sender,
             )
             try:
@@ -318,9 +391,8 @@ def handle_translate_batch(
                 last_val_err = str(exc)
                 if attempt == 0:
                     prompt = (
-                        f"{base_prompt}\nCorrezione controllata: la risposta precedente non "
-                        f"rispettava il contratto ({exc}). Restituisci esattamente una voce "
-                        f"per ciascuno di questi ID, senza altri ID: {json.dumps(expected_ids)}."
+                        f"{base_prompt}\nCorrezione: risposta precedente non valida ({exc}). "
+                        f"Restituisci esattamente una voce per ciascuno di questi ID: {json.dumps(expected_ids)}."
                     )
         return (502, {"detail": last_val_err or "Risposta di traduzione non valida."}, [])
 

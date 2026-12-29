@@ -907,10 +907,47 @@
         ctx.restore();
       }
     }
-    // 3. Persistent Logo / Watermark Overlay (Layer 4)
+    // 3. Persistent Logo / Watermark Overlay (Layer 4 — selection frame ONLY in Step 6 live preview, NEVER in export)
     if (options.logoOverlay && options.logoOverlay.enabled && options.logoImage) {
-      drawLogoWatermark(ctx, options.logoImage, width, height, options.logoOverlay);
+      drawLogoWatermark(ctx, options.logoImage, width, height, options.logoOverlay, {
+        showSelectionFrame: Boolean(options.showLogoSelectionFrame),
+        isDragging: Boolean(options.isDraggingLogo),
+      });
     }
+  }
+
+  function cornerToLogoCoords(position = "top_right") {
+    switch (String(position || "top_right")) {
+      case "top_left":
+        return { xPct: 0.05, yPct: 0.04 };
+      case "bottom_left":
+        return { xPct: 0.05, yPct: 0.96 };
+      case "bottom_right":
+        return { xPct: 0.95, yPct: 0.96 };
+      case "top_right":
+      default:
+        return { xPct: 0.95, yPct: 0.04 };
+    }
+  }
+
+  function resolveLogoNormalizedPos(logoOverlay = {}) {
+    const rawX = logoOverlay.x_pct ?? logoOverlay.xPct;
+    const rawY = logoOverlay.y_pct ?? logoOverlay.yPct;
+    const hasX = rawX !== null && rawX !== undefined && rawX !== "" && Number.isFinite(Number(rawX));
+    const hasY = rawY !== null && rawY !== undefined && rawY !== "" && Number.isFinite(Number(rawY));
+    if (hasX && hasY) {
+      return {
+        hasExplicit: true,
+        xPct: Math.min(1, Math.max(0, Number(rawX))),
+        yPct: Math.min(1, Math.max(0, Number(rawY))),
+      };
+    }
+    const fallback = cornerToLogoCoords(logoOverlay.position || "top_right");
+    return {
+      hasExplicit: false,
+      xPct: fallback.xPct,
+      yPct: fallback.yPct,
+    };
   }
 
   function computeLogoDrawRect(canvasW, canvasH, imgW, imgH, logoOverlay = {}) {
@@ -931,32 +968,49 @@
       h = maxH;
       w *= k;
     }
-    const minDim = Math.min(cw, ch);
-    const margin = Math.round(minDim * (marginPct / 100));
-    let x = cw - margin - w;
-    let y = margin;
-    if (pos === "top_left") {
-      x = margin;
-      y = margin;
-    } else if (pos === "bottom_left") {
-      x = margin;
-      y = ch - margin - h;
-    } else if (pos === "bottom_right") {
+
+    const availX = Math.max(0, cw - w);
+    const availY = Math.max(0, ch - h);
+    const norm = resolveLogoNormalizedPos(logoOverlay);
+    let x;
+    let y;
+
+    if (norm.hasExplicit) {
+      x = availX * norm.xPct;
+      y = availY * norm.yPct;
+    } else {
+      const minDim = Math.min(cw, ch);
+      const margin = Math.round(minDim * (marginPct / 100));
       x = cw - margin - w;
-      y = ch - margin - h;
+      y = margin;
+      if (pos === "top_left") {
+        x = margin;
+        y = margin;
+      } else if (pos === "bottom_left") {
+        x = margin;
+        y = ch - margin - h;
+      } else if (pos === "bottom_right") {
+        x = cw - margin - w;
+        y = ch - margin - h;
+      }
     }
-    x = Math.max(0, Math.min(cw - w, x));
-    y = Math.max(0, Math.min(ch - h, y));
+
+    x = Math.max(0, Math.min(availX, x));
+    y = Math.max(0, Math.min(availY, y));
+    const xPct = availX > 0 ? Math.min(1, Math.max(0, x / availX)) : 0;
+    const yPct = availY > 0 ? Math.min(1, Math.max(0, y / availY)) : 0;
     return {
       x: Math.round(x),
       y: Math.round(y),
       w: Math.max(1, Math.round(w)),
       h: Math.max(1, Math.round(h)),
       alpha: opacityPct / 100,
+      xPct: Math.round(xPct * 10000) / 10000,
+      yPct: Math.round(yPct * 10000) / 10000,
     };
   }
 
-  function drawLogoWatermark(ctx, logoImage, width, height, logoOverlay = {}) {
+  function drawLogoWatermark(ctx, logoImage, width, height, logoOverlay = {}, previewOpts = {}) {
     if (!ctx || !logoImage || !logoOverlay || !logoOverlay.enabled) return null;
     const iw = Number(logoImage.naturalWidth || logoImage.videoWidth || logoImage.width || 0);
     const ih = Number(logoImage.naturalHeight || logoImage.videoHeight || logoImage.height || 0);
@@ -968,6 +1022,50 @@
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(logoImage, rect.x, rect.y, rect.w, rect.h);
     ctx.restore();
+
+    // Discreet interactive selection guide — ONLY drawn in Step 6 live preview, NEVER during export
+    if (previewOpts && previewOpts.showSelectionFrame) {
+      const scale = Math.max(0.5, Math.min(width, height) / 1080);
+      const pad = Math.max(4, Math.round(6 * scale));
+      const bx = Math.max(2, rect.x - pad);
+      const by = Math.max(2, rect.y - pad);
+      const bw = Math.min(width - bx - 2, rect.w + pad * 2);
+      const bh = Math.min(height - by - 2, rect.h + pad * 2);
+      const handleSize = Math.max(8, Math.round(11 * scale));
+
+      ctx.save();
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = Math.max(2, Math.round(3 * scale));
+      ctx.strokeStyle = "rgba(255,255,255,0.88)";
+      ctx.strokeRect(bx, by, bw, bh);
+
+      ctx.strokeStyle = previewOpts.isDragging ? "#60CDFF" : "#0078D4";
+      ctx.lineWidth = Math.max(2, Math.round(2.5 * scale));
+      if (typeof ctx.setLineDash === "function") {
+        ctx.setLineDash([Math.round(10 * scale), Math.round(6 * scale)]);
+      }
+      ctx.strokeRect(bx, by, bw, bh);
+      if (typeof ctx.setLineDash === "function") {
+        ctx.setLineDash([]);
+      }
+
+      // Corner handles
+      const corners = [
+        [bx, by],
+        [bx + bw, by],
+        [bx, by + bh],
+        [bx + bw, by + bh],
+      ];
+      ctx.fillStyle = "#FFFFFF";
+      ctx.strokeStyle = "#0078D4";
+      ctx.lineWidth = Math.max(1.5, Math.round(2 * scale));
+      for (const [cx, cy] of corners) {
+        const half = handleSize / 2;
+        ctx.fillRect(cx - half, cy - half, handleSize, handleSize);
+        ctx.strokeRect(cx - half, cy - half, handleSize, handleSize);
+      }
+      ctx.restore();
+    }
     return rect;
   }
 
@@ -1000,6 +1098,8 @@
     computeCoverDrawRect,
     drawVideoFrame,
     layoutWrappedCanvasLines,
+    cornerToLogoCoords,
+    resolveLogoNormalizedPos,
     computeLogoDrawRect,
     drawLogoWatermark,
     renderOverlayFrame,

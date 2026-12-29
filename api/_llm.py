@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -15,6 +16,7 @@ try:
         get_groq_api_key,
         get_llm_chain,
         get_openrouter_api_key,
+        redact_secrets,
     )
 except ImportError:
     from _auth import (
@@ -24,9 +26,10 @@ except ImportError:
         get_groq_api_key,
         get_llm_chain,
         get_openrouter_api_key,
+        redact_secrets,
     )
 
-REQUEST_TIMEOUT_SECONDS = 45.0
+REQUEST_TIMEOUT_SECONDS = 15.0
 DEFAULT_RETRY_AFTER_SECONDS = 20
 
 ENDPOINTS = {
@@ -138,6 +141,8 @@ def complete_json_chain(
     preferred_model: str | None = None,
     temperature: float = 0.1,
     timeout: float = REQUEST_TIMEOUT_SECONDS,
+    max_tokens: int | None = None,
+    total_budget_seconds: float | None = None,
     request_sender: Callable[..., Any] | None = None,
 ) -> LLMResult:
     """Call Groq -> OpenRouter OpenAI-compatible chain WITHOUT response_format."""
@@ -157,10 +162,23 @@ def complete_json_chain(
     last_error: ServerlessLLMError | None = None
     saw_rate_limit = False
     min_retry_after: int | None = None
+    deadline = (time.monotonic() + float(total_budget_seconds)) if total_budget_seconds else None
 
     for provider, model in targets:
+        call_timeout = float(timeout)
+        if deadline is not None:
+            remaining = deadline - time.monotonic()
+            if remaining < 2.0:
+                if last_error is None:
+                    last_error = ServerlessLLMError(
+                        "Tempo limite della richiesta raggiunto prima del fallback.",
+                        status_code=504,
+                    )
+                break
+            call_timeout = max(2.0, min(call_timeout, remaining))
+
         # Never send response_format (required for Groq/OpenRouter free model compatibility)
-        payload = {
+        payload: dict[str, Any] = {
             "model": model,
             "messages": [
                 {"role": "system", "content": system_prompt},
@@ -169,6 +187,8 @@ def complete_json_chain(
             "temperature": temperature,
             "stream": False,
         }
+        if max_tokens is not None and int(max_tokens) > 0:
+            payload["max_tokens"] = int(max_tokens)
         headers = {
             "Accept": "application/json",
             "Authorization": f"Bearer {api_keys[provider]}",
@@ -186,7 +206,7 @@ def complete_json_chain(
             method="POST",
         )
         try:
-            with sender(req, timeout=timeout) as resp:
+            with sender(req, timeout=call_timeout) as resp:
                 raw = resp.read()
         except urllib.error.HTTPError as exc:
             status = int(getattr(exc, "code", 502) or 502)
@@ -213,7 +233,7 @@ def complete_json_chain(
                     exc.close()
                 except Exception:
                     pass
-            detail = " ".join(detail.split())[:200]
+            detail = redact_secrets(" ".join(detail.split()))[:200]
             if status in (401, 403):
                 last_error = ServerlessLLMError(
                     f"{provider} ha rifiutato la chiave API (HTTP {status}).",
@@ -236,8 +256,9 @@ def complete_json_chain(
             )
             continue
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            safe_reason = redact_secrets(str(exc))[:140]
             last_error = ServerlessLLMError(
-                f"{provider} modello {model}: errore rete/timeout ({exc}).",
+                f"{provider} modello {model}: errore rete/timeout ({safe_reason}).",
                 status_code=504 if isinstance(exc, TimeoutError) else 502,
             )
             continue

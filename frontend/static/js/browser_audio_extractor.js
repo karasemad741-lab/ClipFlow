@@ -1804,17 +1804,76 @@
     return result;
   }
 
-  /* ---------- 9. Cohere Monthly Quota Tracker (1,000 req/month) & 20 req/min Pacer ---------- */
+  /* ---------- 9. Cohere Monthly Quota Tracker (1,000 req/month, Faithful & Non-Resettable) & 20 req/min Pacer ---------- */
   const COHERE_MONTHLY_LIMIT = 1000;
   const COHERE_RPM_LIMIT = 20;
   const COHERE_RPM_SAFE_CAP = 19;
   const COHERE_MINUTES_PER_WAV_REQ = 1.80;
+  const COHERE_QUOTA_IDB_NAME = "clipflow_cohere_quota_db_v1";
+  const COHERE_QUOTA_IDB_STORE = "months";
+  const COHERE_MONTH_RE = /^\d{4}-\d{2}$/;
 
-  function getCohereQuotaMonthKey(nowMs = Date.now()) {
+  function getCohereUtcMonth(nowMs = Date.now()) {
     const d = new Date(Number(nowMs) || Date.now());
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, "0");
-    return `clipflow_cohere_quota_${yyyy}-${mm}`;
+    const yyyy = d.getUTCFullYear();
+    const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+    return `${yyyy}-${mm}`;
+  }
+
+  function getCohereQuotaMonthKey(nowMs = Date.now(), explicitMonth = null) {
+    const month = (typeof explicitMonth === "string" && COHERE_MONTH_RE.test(explicitMonth.trim()))
+      ? explicitMonth.trim()
+      : getCohereUtcMonth(nowMs);
+    return `clipflow_cohere_quota_${month}`;
+  }
+
+  function openCohereQuotaIdb() {
+    if (typeof window === "undefined" || !window.indexedDB) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      try {
+        const req = window.indexedDB.open(COHERE_QUOTA_IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(COHERE_QUOTA_IDB_STORE)) {
+            db.createObjectStore(COHERE_QUOTA_IDB_STORE);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+
+  async function idbReadCohereMonth(monthKey) {
+    try {
+      const db = await openCohereQuotaIdb();
+      if (!db) return null;
+      return await new Promise((resolve) => {
+        const tx = db.transaction(COHERE_QUOTA_IDB_STORE, "readonly");
+        const req = tx.objectStore(COHERE_QUOTA_IDB_STORE).get(monthKey);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      });
+    } catch {
+      return null;
+    }
+  }
+
+  async function idbWriteCohereMonth(monthKey, record) {
+    try {
+      const db = await openCohereQuotaIdb();
+      if (!db) return false;
+      return await new Promise((resolve) => {
+        const tx = db.transaction(COHERE_QUOTA_IDB_STORE, "readwrite");
+        tx.objectStore(COHERE_QUOTA_IDB_STORE).put(record, monthKey);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      });
+    } catch {
+      return false;
+    }
   }
 
   function createCohereQuotaTracker({
@@ -1824,6 +1883,8 @@
     rpmSafeCap = COHERE_RPM_SAFE_CAP,
     minutesPerRequest = COHERE_MINUTES_PER_WAV_REQ,
     nowFn = () => Date.now(),
+    onPersistExternal = null,
+    useIndexedDb = true,
   } = {}) {
     const limit = Math.max(1, Math.round(Number(monthlyLimit) || COHERE_MONTHLY_LIMIT));
     const rpmMax = Math.max(1, Math.round(Number(rpmLimit) || COHERE_RPM_LIMIT));
@@ -1843,50 +1904,80 @@
       return recentTimestamps;
     }
 
-    function readMonthRecord(monthKey) {
+    function normalizeRecord(rawRec, month) {
+      const idsSet = new Set();
+      if (rawRec && Array.isArray(rawRec.callIds)) {
+        for (const id of rawRec.callIds) {
+          const clean = String(id || "").trim();
+          if (clean && idsSet.size < limit) idsSet.add(clean);
+        }
+      }
+      const callIds = Array.from(idsSet);
+      const rawUsed = Math.max(0, Math.min(limit, Math.round(Number(rawRec?.used) || 0)));
+      return {
+        month,
+        used: Math.min(limit, Math.max(rawUsed, callIds.length)),
+        callIds,
+        updatedAt: rawRec?.updatedAt || null,
+      };
+    }
+
+    function readMonthRecord(monthKey, month) {
+      let parsed = null;
       try {
         const raw = store && typeof store.getItem === "function"
           ? store.getItem(monthKey)
           : memoryMap[monthKey];
         if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed && typeof parsed === "object") {
-            const used = Math.max(0, Math.min(limit, Math.round(Number(parsed.used) || 0)));
-            return {
-              used,
-              updatedAt: parsed.updatedAt || null,
-            };
-          }
+          parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
         }
-      } catch { /* fallback to fresh month */ }
-      return { used: 0, updatedAt: null };
+      } catch { /* fallback */ }
+      if (!parsed && memoryMap[monthKey]) {
+        try {
+          parsed = typeof memoryMap[monthKey] === "string" ? JSON.parse(memoryMap[monthKey]) : memoryMap[monthKey];
+        } catch { parsed = null; }
+      }
+      return normalizeRecord(parsed, month);
     }
 
-    function writeMonthRecord(monthKey, rec) {
-      const payload = JSON.stringify({
-        used: Math.max(0, Math.min(limit, Math.round(Number(rec.used) || 0))),
-        updatedAt: new Date(nowFn()).toISOString(),
-      });
-      memoryMap[monthKey] = payload;
+    function writeMonthRecord(monthKey, rec, { persistExternal = true } = {}) {
+      const normalized = normalizeRecord(rec, rec.month || monthKey.replace(/^clipflow_cohere_quota_/, ""));
+      normalized.updatedAt = new Date(nowFn()).toISOString();
+      const serialized = JSON.stringify(normalized);
+      memoryMap[monthKey] = serialized;
       try {
         if (store && typeof store.setItem === "function") {
-          store.setItem(monthKey, payload);
+          store.setItem(monthKey, serialized);
         }
       } catch { /* ignore storage quota errors */ }
+      if (useIndexedDb) {
+        idbWriteCohereMonth(monthKey, normalized).catch(() => { });
+      }
+      if (persistExternal && typeof onPersistExternal === "function") {
+        try {
+          Promise.resolve(onPersistExternal(normalized)).catch(() => { });
+        } catch { /* ignore external sync errors */ }
+      }
+      return normalized;
     }
 
-    function getSnapshot() {
+    function getSnapshot(explicitMonth = null) {
       const now = nowFn();
-      const monthKey = getCohereQuotaMonthKey(now);
-      const rec = readMonthRecord(monthKey);
+      const month = (typeof explicitMonth === "string" && COHERE_MONTH_RE.test(explicitMonth.trim()))
+        ? explicitMonth.trim()
+        : getCohereUtcMonth(now);
+      const monthKey = getCohereQuotaMonthKey(now, month);
+      const rec = readMonthRecord(monthKey, month);
       const remaining = Math.max(0, limit - rec.used);
       const estRemainingMinutes = Math.round(remaining * minPerReq);
       const rpmUsed = pruneRpmWindow(now).length;
       return {
+        month,
         monthKey,
         limit,
         used: rec.used,
         remaining,
+        callCount: rec.callIds.length,
         pctUsed: Math.min(100, Math.round((rec.used / limit) * 100)),
         pctRemaining: Math.max(0, Math.round((remaining / limit) * 100)),
         estRemainingMinutes,
@@ -1907,16 +1998,19 @@
       return Math.max(1000, (oldest + 60_500) - now);
     }
 
-    function recordRequest({ rateLimit = null } = {}) {
+    function recordConfirmedCall({
+      cohereCallsUsed = 1,
+      cohereMonth = null,
+      callId = null,
+      rateLimit = null,
+    } = {}) {
       const now = nowFn();
-      const monthKey = getCohereQuotaMonthKey(now);
-      const rec = readMonthRecord(monthKey);
-      pruneRpmWindow(now);
-      recentTimestamps.push(now);
+      const month = (typeof cohereMonth === "string" && COHERE_MONTH_RE.test(cohereMonth.trim()))
+        ? cohereMonth.trim()
+        : getCohereUtcMonth(now);
+      const monthKey = getCohereQuotaMonthKey(now, month);
+      const rec = readMonthRecord(monthKey, month);
 
-      // STRICT RULE: Monthly quota (1,000 req/month) ONLY increments by +1 per successful HTTP 200 chunk.
-      // NEVER overwrite monthly used/remaining from generic or burst rate_limit headers (e.g. remaining=19 or 99).
-      const nextUsed = Math.min(limit, rec.used + 1);
       if (rateLimit && typeof rateLimit === "object") {
         lastRpmTelemetry = {
           limit: Number.isFinite(Number(rateLimit["x-ratelimit-limit"] ?? rateLimit.limit))
@@ -1929,30 +2023,74 @@
           observedAt: now,
         };
       }
-      writeMonthRecord(monthKey, { used: nextUsed });
-      return getSnapshot();
+
+      const calls = Math.max(0, Math.round(Number(cohereCallsUsed) || 0));
+      if (calls <= 0) {
+        return getSnapshot(month);
+      }
+
+      pruneRpmWindow(now);
+      recentTimestamps.push(now);
+
+      const cleanId = callId ? String(callId).trim().slice(0, 96) : "";
+      if (cleanId && rec.callIds.includes(cleanId)) {
+        // Deduplicated: chunk/call already counted in this month!
+        return getSnapshot(month);
+      }
+
+      const nextIds = cleanId ? [...rec.callIds, cleanId].slice(0, limit) : rec.callIds;
+      // STRICT RULE: Monthly quota ONLY increments on confirmed Cohere 2.0 calls (NEVER overwritten by RPM burst headers)
+      const nextUsed = Math.min(limit, Math.max(rec.used + calls, nextIds.length));
+      writeMonthRecord(monthKey, { month, used: nextUsed, callIds: nextIds });
+      return getSnapshot(month);
     }
 
-    function setUsed(newUsed) {
+    function recordRequest(opts = {}) {
+      return recordConfirmedCall({
+        cohereCallsUsed: opts?.cohereCallsUsed ?? 1,
+        cohereMonth: opts?.cohereMonth ?? null,
+        callId: opts?.callId ?? null,
+        rateLimit: opts?.rateLimit ?? null,
+      });
+    }
+
+    function hydrateFromExternal(externalRec) {
+      if (!externalRec || typeof externalRec !== "object") return getSnapshot();
       const now = nowFn();
-      const monthKey = getCohereQuotaMonthKey(now);
-      const clamped = Math.max(0, Math.min(limit, Math.round(Number(newUsed) || 0)));
-      writeMonthRecord(monthKey, { used: clamped });
+      const currentMonth = getCohereUtcMonth(now);
+      const extMonth = (typeof externalRec.month === "string" && COHERE_MONTH_RE.test(externalRec.month.trim()))
+        ? externalRec.month.trim()
+        : currentMonth;
+      // Only merge records belonging to the active UTC calendar month (auto-resets on month rollover!)
+      if (extMonth !== currentMonth) return getSnapshot();
+      const monthKey = getCohereQuotaMonthKey(now, currentMonth);
+      const local = readMonthRecord(monthKey, currentMonth);
+      const ext = normalizeRecord(externalRec, currentMonth);
+      const mergedIds = Array.from(new Set([...local.callIds, ...ext.callIds])).slice(0, limit);
+      const mergedUsed = Math.min(limit, Math.max(local.used, ext.used, mergedIds.length));
+      if (mergedUsed !== local.used || mergedIds.length !== local.callIds.length) {
+        writeMonthRecord(monthKey, { month: currentMonth, used: mergedUsed, callIds: mergedIds }, { persistExternal: false });
+      }
       return getSnapshot();
     }
 
-    function setRemaining(newRemaining) {
-      const rem = Math.max(0, Math.min(limit, Math.round(Number(newRemaining) || 0)));
-      return setUsed(limit - rem);
-    }
-
-    function resetCounter() {
-      lastRpmTelemetry = null;
-      return setUsed(0);
+    async function hydrateFromIndexedDb() {
+      if (!useIndexedDb) return getSnapshot();
+      const now = nowFn();
+      const month = getCohereUtcMonth(now);
+      const monthKey = getCohereQuotaMonthKey(now, month);
+      const saved = await idbReadCohereMonth(monthKey);
+      if (saved) hydrateFromExternal(saved);
+      return getSnapshot();
     }
 
     function markExhausted() {
-      return setUsed(limit);
+      const now = nowFn();
+      const month = getCohereUtcMonth(now);
+      const monthKey = getCohereQuotaMonthKey(now, month);
+      const rec = readMonthRecord(monthKey, month);
+      writeMonthRecord(monthKey, { month, used: limit, callIds: rec.callIds });
+      return getSnapshot();
     }
 
     function resetRpmWindow() {
@@ -1960,13 +2098,14 @@
       lastRpmTelemetry = null;
     }
 
+    // FAITHFUL & NON-RESETTABLE: no resetCounter / setUsed / setRemaining exposed!
     return {
       getSnapshot,
       getPacingWaitMs,
+      recordConfirmedCall,
       recordRequest,
-      setUsed,
-      setRemaining,
-      resetCounter,
+      hydrateFromExternal,
+      hydrateFromIndexedDb,
       markExhausted,
       resetRpmWindow,
     };
@@ -1989,6 +2128,7 @@
     demuxAudioTrackInChunks,
     pickMonoAacEncoderConfig,
     realignSegmentWords,
+    getCohereUtcMonth,
     getCohereQuotaMonthKey,
     createCohereQuotaTracker,
     createMonoResampler,

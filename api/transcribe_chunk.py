@@ -5,6 +5,7 @@ import math
 import re
 import urllib.error
 import urllib.request
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler
 from typing import Any, Callable
 from uuid import uuid4
@@ -22,6 +23,7 @@ try:
         parse_content_length,
         parse_multipart_form_data,
         read_request_body,
+        redact_secrets,
         require_auth,
         send_json,
     )
@@ -39,6 +41,7 @@ except ImportError:
         parse_content_length,
         parse_multipart_form_data,
         read_request_body,
+        redact_secrets,
         require_auth,
         send_json,
     )
@@ -56,6 +59,7 @@ SEGMENT_MAX_DURATION_SECONDS = 5.5
 _SENTENCE_END_RE = re.compile(r"[.؟!،?؛…]+$")
 _LANG_RE = re.compile(r"^[a-zA-Z]{2,5}$")
 _SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
+_SAFE_CHUNK_ID_RE = re.compile(r"[^A-Za-z0-9._:-]+")
 _SAFE_MIME_RE = re.compile(r"^[A-Za-z0-9.+_-]+/[A-Za-z0-9.+_-]+$")
 _ALLOWED_AUDIO_MIME_PREFIXES = ("audio/", "video/mp4", "video/webm", "application/ogg", "application/octet-stream")
 
@@ -573,7 +577,12 @@ def _extract_http_error_detail(exc: urllib.error.HTTPError) -> str:
             exc.close()
         except Exception:
             pass
-    return " ".join(detail.split())[:260]
+    return redact_secrets(" ".join(detail.split()))[:260]
+
+
+def _utc_month_key(now: int | None = None) -> str:
+    dt = datetime.fromtimestamp(int(now), tz=timezone.utc) if now is not None else datetime.now(timezone.utc)
+    return dt.strftime("%Y-%m")
 
 
 def _transcribe_with_cohere(
@@ -581,6 +590,8 @@ def _transcribe_with_cohere(
     audio_file: dict[str, Any],
     language: str,
     sender: Callable[..., Any],
+    chunk_id: str = "",
+    now: int | None = None,
 ) -> tuple[int, dict[str, Any], list[tuple[str, str]]]:
     """
     Calls ONLY Cohere Transcribe 2.0 v2 (`POST https://api.cohere.com/v2/audio/transcriptions`).
@@ -690,6 +701,10 @@ def _transcribe_with_cohere(
             [],
         )
 
+    safe_call_id = _SAFE_CHUNK_ID_RE.sub("", (chunk_id or "").strip())[:96] or f"cohere-{uuid4().hex}"
+    normalized["cohere_calls_used"] = 1
+    normalized["cohere_month"] = _utc_month_key(now)
+    normalized["cohere_call_id"] = safe_call_id
     return (200, normalized, [])
 
 
@@ -853,6 +868,7 @@ def handle_transcribe_chunk(
         groq_lang = "ar"
 
     sender = request_sender or urllib.request.urlopen
+    chunk_id = fields.get("chunk_id", "").strip()[:96]
 
     # Strict explicit provider dispatch — ZERO silent fallback between Cohere and Groq!
     if provider == "cohere":
@@ -860,6 +876,8 @@ def handle_transcribe_chunk(
             audio_file=audio_file,
             language=cohere_lang,
             sender=sender,
+            chunk_id=chunk_id,
+            now=now,
         )
     return _transcribe_with_groq(
         audio_file=audio_file,

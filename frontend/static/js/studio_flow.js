@@ -76,8 +76,9 @@
   const ASR_PROVIDER_KEY = "clipflow.web.asr.provider";
   const NAV_SESSION_KEY = "clipflow.nav.v1";
   const NAV_STORAGE_KEY = "clipflow.nav.persisted.v2";
-  const MUSIC_USAGE_KEY = "clipflow.music.usage.v1";
   const LOGO_STORAGE_KEY = "clipflow.logo.v1";
+  const OFFLINE_ASSETS_CACHE = "clipflow-offline-assets-v1";
+  const OFFLINE_ASSETS_META_KEY = "clipflow.offline.assets.v1";
   const DEFAULT_CHANNEL_NAME = "Chiesa di San Atanasio BO";
 
   const TOTAL_STEPS = 8;
@@ -484,15 +485,12 @@
       asr_badge_cohere: "Cohere 2.0 • WAV HQ",
       asr_badge_groq: "Groq Backup",
       asr_quota_label: "المتبقي هذا الشهر (Cohere)",
+      asr_quota_used_of: (used, lim) => `المستخدم: ${used} / ${lim}`,
       asr_quota_of: (rem, lim) => `${rem} / ${lim} طلب`,
       asr_quota_est: (dur) => `≈ ${dur} فيديو (WAV 16kHz)`,
       asr_quota_rpm: (used, lim) => `السرعة الحالية: ${used}/${lim} طلب/دقيقة`,
-      asr_quota_edit_btn: "تعديل الرصيد",
-      asr_quota_reset_btn: "إعادة ضبط العداد",
-      asr_quota_reset_done: "تمت إعادة ضبط عداد الحصة الشهرية إلى 1000.",
-      asr_quota_edit_lbl: "الطلبات المستخدمة هذا الشهر:",
-      asr_quota_save_btn: "حفظ",
-      asr_quota_saved: "تم تحديث عداد الحصة الشهرية.",
+      asr_quota_auto_note: "عداد حقيقي غير قابل لإعادة الضبط — يتجدد تلقائياً بداية كل شهر ميلادي (UTC).",
+      asr_quota_dash_link: "فتح لوحة Cohere",
       seg_retranslate_it_title: "إعادة ترجمة هذه الجملة إلى الإيطالية (عربي → إيطالي)",
       seg_retranslating_it: "جاري تحديث الإيطالية…",
       seg_retranslate_err: "فشل التحديث — اضغط ↻ للمحاولة",
@@ -518,11 +516,8 @@
       s6_mood_sacred: "روحي",
       s6_mood_acoustic: "أوتار هادئة",
       s6_mood_cello: "تشيللو",
-      s6_most_used: "الأكثر استخداماً",
-      s6_used_count: (n) => `استُخدمت ${n}×`,
       s6_search_ph: "ابحث باسم المقطوعة أو النمط…",
       s6_no_match: "لا توجد مقطوعة مطابقة للبحث.",
-      s6_sorted_hint: "مرتّبة تلقائياً حسب الأكثر استخداماً",
       font_group_ar: "الخطوط العربية (8 خطوط مختلفة)",
       font_group_it: "الخطوط الإيطالية واللاتينية (8 خطوط مختلفة)",
       font_group_custom: "خطوطك المضافة",
@@ -619,6 +614,24 @@
       old_renders_close_prev: "إغلاق",
       old_renders_count: (n) => `${n} فيديو`,
       old_renders_unnamed: "مشروع ClipFlow",
+      login_wrong_remaining: (rem, max) => `كلمة المرور غير صحيحة — متبقي ${rem} محاولة من ${max}.`,
+      login_locked_msg: (mmss) => `تم حظر تسجيل الدخول مؤقتاً بعد 20 محاولة خاطئة. أعد المحاولة بعد ${mmss}.`,
+      login_locked_btn: (mmss) => `مغلق (${mmss})`,
+      s6_logo_pos_custom: "موضع حر",
+      s6_logo_drag_hint: "اسحب الشعار مباشرة فوق معاينة الفيديو وضعه في أي مكان — يُحفظ موقعه وحجمه تلقائياً للمرات القادمة.",
+      offline_assets_title: "تسريع التطبيق والعمل بدون إنترنت",
+      offline_assets_sub: "احفظ الـ 22 مقطوعة موسيقية والـ 27 خطاً والملفات الأساسية محلياً لفتح فوري.",
+      offline_assets_btn: "تحميل الموارد محلياً / تسريع التطبيق",
+      offline_assets_refresh: "تحديث الموارد",
+      offline_assets_ready: (n) => `الموارد جاهزة محلياً (${n} ملف)`,
+      offline_assets_progress: (done, tot) => `جاري التحميل (${done} / ${tot})…`,
+      offline_assets_done: (n) => `تم حفظ ${n} ملف محلياً بنجاح!`,
+      offline_assets_err: "تعذر حفظ بعض الموارد محلياً.",
+      meta_bg_generating: "جاري توليد العنوان والوسوم بالذكاء الاصطناعي في الخلفية…",
+      meta_regen_btn: "توليد العنوان والوسوم بالذكاء الاصطناعي",
+      meta_regen_busy: "جاري التوليد…",
+      meta_regen_done: "تم تحديث العنوان والوصف والوسوم بنجاح!",
+      meta_regen_err: "تعذر توليد الوسوم الآن — يمكنك المحاولة مجدداً.",
     },
     it: {
       dir: "ltr",
@@ -1018,15 +1031,12 @@
       asr_badge_cohere: "Cohere 2.0 • WAV HQ",
       asr_badge_groq: "Groq Backup",
       asr_quota_label: "Richieste rimanenti (mese)",
+      asr_quota_used_of: (used, lim) => `Usate: ${used} / ${lim}`,
       asr_quota_of: (rem, lim) => `${rem} / ${lim} req`,
       asr_quota_est: (dur) => `≈ ${dur} di video (WAV 16kHz)`,
       asr_quota_rpm: (used, lim) => `Finestra live: ${used}/${lim} req/min`,
-      asr_quota_edit_btn: "Sincronizza",
-      asr_quota_reset_btn: "Ripristina contatore",
-      asr_quota_reset_done: "Contatore mensile Cohere ripristinato a 1.000.",
-      asr_quota_edit_lbl: "Richieste già usate questo mese:",
-      asr_quota_save_btn: "Salva",
-      asr_quota_saved: "Contatore mensile Cohere aggiornato.",
+      asr_quota_auto_note: "Contatore fedele non resettabile — si azzera automaticamente al cambio mese (UTC).",
+      asr_quota_dash_link: "Apri dashboard Cohere",
       seg_retranslate_it_title: "Ri-traduci questa frase in italiano (AR → IT)",
       seg_retranslating_it: "Aggiornamento italiano…",
       seg_retranslate_err: "Errore — premi ↻ per riprovare",
@@ -1052,11 +1062,8 @@
       s6_mood_sacred: "Spirituale",
       s6_mood_acoustic: "Acustica",
       s6_mood_cello: "Violoncello",
-      s6_most_used: "Più usata",
-      s6_used_count: (n) => `Usata ${n}×`,
       s6_search_ph: "Cerca brano o stile…",
       s6_no_match: "Nessun brano corrisponde alla ricerca.",
-      s6_sorted_hint: "Ordinate automaticamente per più usate",
       font_group_ar: "Font Arabi (8 stili distinti)",
       font_group_it: "Font Italiani / Latini (8 stili distinti)",
       font_group_custom: "I tuoi font caricati",
@@ -1153,6 +1160,24 @@
       old_renders_close_prev: "Chiudi",
       old_renders_count: (n) => `${n} render`,
       old_renders_unnamed: "Progetto ClipFlow",
+      login_wrong_remaining: (rem, max) => `Password errata — ${rem} tentativi rimasti su ${max}.`,
+      login_locked_msg: (mmss) => `Accesso bloccato dopo 20 tentativi errati. Riprova tra ${mmss}.`,
+      login_locked_btn: (mmss) => `Bloccato (${mmss})`,
+      s6_logo_pos_custom: "Posizione libera",
+      s6_logo_drag_hint: "Trascina il logo direttamente sull'anteprima video per posizionarlo dove vuoi — posizione e grandezza restano salvate per le prossime volte.",
+      offline_assets_title: "Velocizza l'app (Risorse offline)",
+      offline_assets_sub: "Scarica in locale le 22 musiche CC0, i 27 font e i moduli video per caricamenti istantanei.",
+      offline_assets_btn: "Scarica risorse offline / Velocizza app",
+      offline_assets_refresh: "Aggiorna cache",
+      offline_assets_ready: (n) => `Risorse pronte offline (${n} file)`,
+      offline_assets_progress: (done, tot) => `Download risorse (${done} / ${tot})…`,
+      offline_assets_done: (n) => `${n} risorse salvate in locale! L'app ora è più veloce.`,
+      offline_assets_err: "Impossibile scaricare alcune risorse offline.",
+      meta_bg_generating: "Generazione titolo e tag AI in corso in background…",
+      meta_regen_btn: "Rigenera metadati e tag",
+      meta_regen_busy: "Rigenerazione in corso…",
+      meta_regen_done: "Titolo, descrizione e tag aggiornati!",
+      meta_regen_err: "Generazione metadati non riuscita — riprova tra poco.",
     },
     en: {
       dir: "ltr",
@@ -1552,15 +1577,12 @@
       asr_badge_cohere: "Cohere 2.0 • WAV HQ",
       asr_badge_groq: "Groq Backup",
       asr_quota_label: "Remaining this month (Cohere)",
+      asr_quota_used_of: (used, lim) => `Used: ${used} / ${lim}`,
       asr_quota_of: (rem, lim) => `${rem} / ${lim} req`,
       asr_quota_est: (dur) => `≈ ${dur} video (WAV 16kHz)`,
       asr_quota_rpm: (used, lim) => `Live window: ${used}/${lim} req/min`,
-      asr_quota_edit_btn: "Sync count",
-      asr_quota_reset_btn: "Reset counter",
-      asr_quota_reset_done: "Monthly Cohere quota counter reset to 1,000.",
-      asr_quota_edit_lbl: "Requests already used this month:",
-      asr_quota_save_btn: "Save",
-      asr_quota_saved: "Monthly Cohere quota counter updated.",
+      asr_quota_auto_note: "Faithful non-resettable counter — resets automatically at the start of each UTC month.",
+      asr_quota_dash_link: "Open Cohere Dashboard",
       seg_retranslate_it_title: "Re-translate this line to Italian (AR → IT)",
       seg_retranslating_it: "Updating Italian…",
       seg_retranslate_err: "Failed — press ↻ to retry",
@@ -1586,11 +1608,8 @@
       s6_mood_sacred: "Sacred",
       s6_mood_acoustic: "Acoustic",
       s6_mood_cello: "Cello",
-      s6_most_used: "Most used",
-      s6_used_count: (n) => `Used ${n}×`,
       s6_search_ph: "Search track or mood…",
       s6_no_match: "No tracks match your search.",
-      s6_sorted_hint: "Automatically sorted by most used",
       font_group_ar: "Arabic Fonts (8 distinct styles)",
       font_group_it: "Italian / Latin Fonts (8 distinct styles)",
       font_group_custom: "Your uploaded fonts",
@@ -1687,6 +1706,24 @@
       old_renders_close_prev: "Close",
       old_renders_count: (n) => `${n} renders`,
       old_renders_unnamed: "ClipFlow Project",
+      login_wrong_remaining: (rem, max) => `Wrong password — ${rem} attempts left out of ${max}.`,
+      login_locked_msg: (mmss) => `Login temporarily locked after 20 failed attempts. Try again in ${mmss}.`,
+      login_locked_btn: (mmss) => `Locked (${mmss})`,
+      s6_logo_pos_custom: "Free position",
+      s6_logo_drag_hint: "Drag the logo directly on the video preview to place it anywhere — position and size are saved automatically for next time.",
+      offline_assets_title: "Speed up app (Offline resources)",
+      offline_assets_sub: "Pre-download all 22 CC0 tracks, 27 fonts, and runtime files locally for instant loading.",
+      offline_assets_btn: "Download offline resources / Speed up app",
+      offline_assets_refresh: "Refresh cache",
+      offline_assets_ready: (n) => `Offline resources ready (${n} files)`,
+      offline_assets_progress: (done, tot) => `Downloading resources (${done} / ${tot})…`,
+      offline_assets_done: (n) => `Saved ${n} resources locally! ClipFlow is now faster.`,
+      offline_assets_err: "Some offline resources could not be saved.",
+      meta_bg_generating: "Generating AI title & tags in background…",
+      meta_regen_btn: "Regenerate metadata & tags",
+      meta_regen_busy: "Regenerating…",
+      meta_regen_done: "Title, description, and tags updated!",
+      meta_regen_err: "Metadata generation failed — please try again.",
     },
   };
 
@@ -2174,117 +2211,15 @@
     };
   }
 
-  function createMusicUsageTracker({
-    storage = null,
-    storageKey = "clipflow.music.usage.v1",
-    nowFn = () => Date.now(),
-  } = {}) {
-    const sessionSelected = new Set();
-
-    function readMap() {
-      const out = {};
-      if (!storage || typeof storage.getItem !== "function") return out;
-      try {
-        const raw = storage.getItem(storageKey);
-        if (!raw) return out;
-        const parsed = JSON.parse(raw);
-        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return out;
-        for (const [k, v] of Object.entries(parsed)) {
-          if (!k || !v || typeof v !== "object") continue;
-          const count = Math.floor(Number(v.count) || 0);
-          const lastUsedAt = Number(v.lastUsedAt) || 0;
-          if (count > 0 && Number.isFinite(count) && Number.isFinite(lastUsedAt) && lastUsedAt >= 0) {
-            out[String(k)] = { count, lastUsedAt };
-          }
-        }
-      } catch { /* ignore corrupted storage */ }
-      return out;
-    }
-
-    let cache = readMap();
-
-    function persist() {
-      if (!storage || typeof storage.setItem !== "function") return;
-      try {
-        storage.setItem(storageKey, JSON.stringify(cache));
-      } catch { /* ignore storage quota errors */ }
-    }
-
-    function bump(trackId) {
-      const id = String(trackId || "").trim();
-      if (!id) return null;
-      const prev = cache[id];
-      const next = {
-        count: (prev ? prev.count : 0) + 1,
-        lastUsedAt: Number(nowFn()) || Date.now(),
-      };
-      cache[id] = next;
-      persist();
-      return { ...next };
-    }
-
-    function recordSelection(trackId, sessionKey = "default") {
-      const id = String(trackId || "").trim();
-      if (!id) return null;
-      const key = `${String(sessionKey || "default")}::${id}`;
-      if (sessionSelected.has(key)) {
-        return cache[id] ? { ...cache[id] } : { count: 0, lastUsedAt: 0 };
-      }
-      sessionSelected.add(key);
-      return bump(id);
-    }
-
-    function recordExport(trackId) {
-      return bump(trackId);
-    }
-
-    function getUsage(trackId) {
-      const id = String(trackId || "").trim();
-      const entry = id ? cache[id] : null;
-      return entry ? { count: entry.count, lastUsedAt: entry.lastUsedAt } : { count: 0, lastUsedAt: 0 };
-    }
-
-    function getAll() {
-      const copy = {};
-      for (const [k, v] of Object.entries(cache)) copy[k] = { ...v };
-      return copy;
-    }
-
-    function sortPresetTracks(tracks) {
-      if (!Array.isArray(tracks) || tracks.length <= 1) return Array.isArray(tracks) ? [...tracks] : [];
-      return tracks
-        .map((tr, index) => ({ tr, index, u: getUsage(tr && tr.id) }))
-        .sort((a, b) => {
-          if (b.u.count !== a.u.count) return b.u.count - a.u.count;
-          if (b.u.lastUsedAt !== a.u.lastUsedAt) return b.u.lastUsedAt - a.u.lastUsedAt;
-          return a.index - b.index;
-        })
-        .map((entry) => entry.tr);
-    }
-
-    function getTopTrackId(tracks) {
-      const sorted = sortPresetTracks(tracks);
-      if (!sorted.length) return null;
-      const top = sorted[0];
-      return getUsage(top && top.id).count > 0 ? String(top.id) : null;
-    }
-
-    return {
-      recordSelection,
-      recordExport,
-      getUsage,
-      getAll,
-      sortPresetTracks,
-      getTopTrackId,
-    };
-  }
-
-  /* ---------- Persistent Logo Store (IndexedDB + localStorage fallback) ---------- */
+  /* ---------- Persistent Logo Store (IndexedDB + localStorage + ClipFlow Folder Sync) ---------- */
   function createPersistentLogoStore({
     indexedDBRef = typeof window !== "undefined" ? window.indexedDB : null,
     storage = (() => { try { return typeof window !== "undefined" ? window.localStorage : null; } catch { return null; } })(),
     storageKey = "clipflow.logo.v1",
     dbName = "clipflow_logo_store_v1",
+    onPersistWorkspace = null,
+    onLoadWorkspace = null,
+    onRemoveWorkspace = null,
   } = {}) {
     const STORE = "logo";
     const RECORD_KEY = "active_logo";
@@ -2310,16 +2245,43 @@
       return dbPromise;
     }
 
+    function normalizeOptPct(v) {
+      if (v === null || v === undefined || v === "") return null;
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.round(Math.min(1, Math.max(0, n)) * 10000) / 10000 : null;
+    }
+
     function normalizeRecord(rec) {
       if (!rec || typeof rec !== "object") return null;
       const dataUrl = String(rec.dataUrl || "");
       if (!dataUrl.startsWith("data:image/")) return null;
+      const rawPos = String(rec.position || "top_right");
+      const position = ["top_left", "top_right", "bottom_left", "bottom_right", "custom"].includes(rawPos)
+        ? rawPos
+        : "top_right";
+      const xPct = normalizeOptPct(rec.xPct ?? rec.x_pct);
+      const yPct = normalizeOptPct(rec.yPct ?? rec.y_pct);
+      const sizePercent = Number.isFinite(Number(rec.sizePercent ?? rec.size_percent))
+        ? Math.min(32, Math.max(6, Math.round(Number(rec.sizePercent ?? rec.size_percent))))
+        : 14;
+      const opacity = Number.isFinite(Number(rec.opacity))
+        ? Math.min(100, Math.max(20, Math.round(Number(rec.opacity))))
+        : 90;
+      const marginPercent = Number.isFinite(Number(rec.marginPercent ?? rec.margin_percent))
+        ? Math.min(10, Math.max(2, Math.round(Number(rec.marginPercent ?? rec.margin_percent))))
+        : 4;
       return {
         dataUrl,
         name: String(rec.name || "logo.png").slice(0, 120),
         mimeType: String(rec.mimeType || "image/png").slice(0, 60),
         width: Math.max(0, Number(rec.width) || 0),
         height: Math.max(0, Number(rec.height) || 0),
+        position,
+        xPct,
+        yPct,
+        sizePercent,
+        opacity,
+        marginPercent,
         updatedAt: String(rec.updatedAt || new Date().toISOString()),
       };
     }
@@ -2340,7 +2302,16 @@
       if (storage && typeof storage.getItem === "function") {
         try {
           const raw = storage.getItem(storageKey);
-          if (raw) return normalizeRecord(JSON.parse(raw));
+          if (raw) {
+            const norm = normalizeRecord(JSON.parse(raw));
+            if (norm) return norm;
+          }
+        } catch { /* ignore */ }
+      }
+      if (typeof onLoadWorkspace === "function") {
+        try {
+          const wsRec = normalizeRecord(await onLoadWorkspace());
+          if (wsRec) return wsRec;
         } catch { /* ignore */ }
       }
       return null;
@@ -2349,10 +2320,9 @@
     async function save(record) {
       const clean = normalizeRecord(record);
       if (!clean) throw new Error("Logo non valido.");
-      let savedAny = false;
       const db = await openDb();
       if (db) {
-        const ok = await new Promise((resolve) => {
+        await new Promise((resolve) => {
           try {
             const tx = db.transaction(STORE, "readwrite");
             tx.objectStore(STORE).put(clean, RECORD_KEY);
@@ -2361,20 +2331,35 @@
             tx.onabort = () => resolve(false);
           } catch { resolve(false); }
         });
-        if (ok) savedAny = true;
       }
       if (storage && typeof storage.setItem === "function") {
         try {
-          // Keep localStorage mirror compact (<= 350 KB) so small PNG/SVG/WebP always survive fallback
           if (clean.dataUrl.length <= 360_000) {
             storage.setItem(storageKey, JSON.stringify(clean));
-            savedAny = true;
           } else {
             storage.removeItem(storageKey);
           }
         } catch { /* ignore quota */ }
       }
-      return savedAny ? clean : clean;
+      if (typeof onPersistWorkspace === "function") {
+        try { await onPersistWorkspace(clean); } catch { /* ignore */ }
+      }
+      return clean;
+    }
+
+    async function updatePlacement(patch = {}) {
+      const existing = await load();
+      if (!existing) return null;
+      return save({
+        ...existing,
+        position: patch.position ?? existing.position,
+        xPct: patch.xPct !== undefined ? patch.xPct : (patch.x_pct !== undefined ? patch.x_pct : existing.xPct),
+        yPct: patch.yPct !== undefined ? patch.yPct : (patch.y_pct !== undefined ? patch.y_pct : existing.yPct),
+        sizePercent: patch.sizePercent ?? patch.size_percent ?? existing.sizePercent,
+        opacity: patch.opacity ?? existing.opacity,
+        marginPercent: patch.marginPercent ?? patch.margin_percent ?? existing.marginPercent,
+        updatedAt: new Date().toISOString(),
+      });
     }
 
     async function remove() {
@@ -2392,10 +2377,255 @@
       if (storage && typeof storage.removeItem === "function") {
         try { storage.removeItem(storageKey); } catch { /* ignore */ }
       }
+      if (typeof onRemoveWorkspace === "function") {
+        try { await onRemoveWorkspace(); } catch { /* ignore */ }
+      }
       return true;
     }
 
-    return { load, save, remove };
+    return { load, save, updatePlacement, remove };
+  }
+
+  /* ---------- Offline Assets Pre-Downloader & Cache-First Loader (Cache API + ClipFlow Folder) ---------- */
+  function createOfflineAssetsManager({
+    cacheName = OFFLINE_ASSETS_CACHE,
+    metaKey = OFFLINE_ASSETS_META_KEY,
+    cachesRef = typeof window !== "undefined" ? window.caches : null,
+    fetchRef = typeof window !== "undefined" && typeof window.fetch === "function" ? window.fetch.bind(window) : null,
+    storage = (() => { try { return typeof window !== "undefined" ? window.localStorage : null; } catch { return null; } })(),
+    fsStoreGetter = () => FSStore(),
+  } = {}) {
+    const RUNTIME_ASSET_URLS = [
+      "/static/css/style.css",
+      "/static/js/vendor/mp4box.all.min.js",
+      "/static/js/vendor/mp4-muxer.js",
+      "/static/js/canvas_compositor.js",
+      "/static/js/browser_renderer.js",
+      "/static/js/browser_audio_extractor.js",
+      "/static/js/wasm_media_fallback.js",
+    ];
+
+    function urlToCacheRelPath(url) {
+      const clean = String(url || "").split("?")[0].replace(/^https?:\/\/[^/]+/i, "").replace(/^\/+/, "");
+      if (!clean || clean.includes("..")) return null;
+      return clean;
+    }
+
+    function readMeta() {
+      try {
+        const raw = storage && typeof storage.getItem === "function" ? storage.getItem(metaKey) : null;
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object" && Number(parsed.savedCount) > 0) return parsed;
+      } catch { /* ignore */ }
+      return null;
+    }
+
+    function writeMeta(meta) {
+      try {
+        if (storage && typeof storage.setItem === "function") {
+          storage.setItem(metaKey, JSON.stringify(meta));
+        }
+      } catch { /* ignore */ }
+      const fs = typeof fsStoreGetter === "function" ? fsStoreGetter() : null;
+      if (fs && typeof fs.saveWorkspaceMetaJson === "function") {
+        fs.saveWorkspaceMetaJson("offline_assets.json", meta).catch(() => {});
+      }
+    }
+
+    async function hydrateMetaFromWorkspace() {
+      const local = readMeta();
+      if (local) return local;
+      const fs = typeof fsStoreGetter === "function" ? fsStoreGetter() : null;
+      if (fs && typeof fs.readWorkspaceMetaJson === "function") {
+        try {
+          const ext = await fs.readWorkspaceMetaJson("offline_assets.json");
+          if (ext && Number(ext.savedCount) > 0) {
+            writeMeta(ext);
+            return ext;
+          }
+        } catch { /* ignore */ }
+      }
+      return null;
+    }
+
+    async function readAssetBlob(url) {
+      if (!url) return null;
+      const rel = urlToCacheRelPath(url);
+      const fs = typeof fsStoreGetter === "function" ? fsStoreGetter() : null;
+      if (rel && fs && typeof fs.readCachedAsset === "function") {
+        try {
+          const file = await fs.readCachedAsset(rel);
+          if (file && file.size > 0) return file;
+        } catch { /* fallback to Cache API */ }
+      }
+      if (cachesRef && typeof cachesRef.open === "function") {
+        try {
+          const cache = await cachesRef.open(cacheName);
+          const match = await cache.match(url);
+          if (match && match.ok) {
+            const blob = await match.blob();
+            if (blob && blob.size > 0) return blob;
+          }
+        } catch { /* fallback to network */ }
+      }
+      return null;
+    }
+
+    async function readAssetArrayBuffer(url) {
+      const blob = await readAssetBlob(url);
+      if (!blob || typeof blob.arrayBuffer !== "function") return null;
+      try {
+        return await blob.arrayBuffer();
+      } catch {
+        return null;
+      }
+    }
+
+    async function readAssetJson(url) {
+      const blob = await readAssetBlob(url);
+      if (!blob || typeof blob.text !== "function") return null;
+      try {
+        return JSON.parse(await blob.text());
+      } catch {
+        return null;
+      }
+    }
+
+    async function collectAllAssetUrls() {
+      const urls = new Set([
+        "/static/audio/presets/manifest.json",
+        "/static/fonts/manifest.json",
+        "/api/fonts",
+        ...RUNTIME_ASSET_URLS,
+      ]);
+      if (!fetchRef) return Array.from(urls);
+
+      // 1) Collect all 22 CC0 audio tracks
+      try {
+        const res = await fetchRef("/static/audio/presets/manifest.json", { cache: "no-cache" });
+        if (res && res.ok) {
+          const tracks = await res.json();
+          if (Array.isArray(tracks)) {
+            for (const tr of tracks) {
+              if (!tr || !tr.file) continue;
+              urls.add(tr.url || `/static/audio/presets/${encodeURIComponent(tr.file)}`);
+            }
+          }
+        }
+      } catch { /* ignore */ }
+
+      // 2) Collect all curated & API OFL fonts
+      try {
+        const res = await fetchRef("/static/fonts/manifest.json", { cache: "no-cache" });
+        if (res && res.ok) {
+          const fonts = await res.json();
+          if (Array.isArray(fonts)) {
+            for (const f of fonts) {
+              if (f && f.url) urls.add(f.url);
+              else if (f && f.filename) urls.add(`/static/fonts/${encodeURIComponent(f.filename)}`);
+            }
+          }
+        }
+      } catch { /* ignore */ }
+      try {
+        const res = await fetchRef("/api/fonts", { cache: "no-cache" });
+        if (res && res.ok) {
+          const apiFonts = await res.json();
+          if (Array.isArray(apiFonts)) {
+            for (const f of apiFonts) {
+              if (f && f.url) urls.add(f.url);
+              else if (f && f.filename) urls.add(`/api/fonts/files/${encodeURIComponent(f.filename)}`);
+            }
+          }
+        }
+      } catch { /* ignore */ }
+
+      return Array.from(urls);
+    }
+
+    async function downloadAll({ onProgress = null, concurrency = 4 } = {}) {
+      if (!fetchRef) throw new Error("Fetch API non disponibile.");
+      const urls = await collectAllAssetUrls();
+      const total = urls.length;
+      const cache = cachesRef && typeof cachesRef.open === "function"
+        ? await cachesRef.open(cacheName).catch(() => null)
+        : null;
+      const fs = typeof fsStoreGetter === "function" ? fsStoreGetter() : null;
+      const canSaveFs = Boolean(fs && typeof fs.saveCachedAsset === "function" && fs.getWorkspaceState?.().status === "ready");
+
+      let done = 0;
+      let savedCount = 0;
+      let nextIdx = 0;
+      const emit = (currentUrl = "") => {
+        if (typeof onProgress === "function") {
+          onProgress({
+            done,
+            total,
+            savedCount,
+            pct: total ? Math.round((done / total) * 100) : 100,
+            currentUrl,
+          });
+        }
+      };
+      emit("");
+
+      const worker = async () => {
+        while (nextIdx < urls.length) {
+          const url = urls[nextIdx];
+          nextIdx += 1;
+          try {
+            const res = await fetchRef(url, { cache: "reload" });
+            if (res && res.ok) {
+              const cloneForBlob = canSaveFs ? res.clone() : null;
+              if (cache) {
+                await cache.put(url, res.clone()).catch(() => {});
+              }
+              if (canSaveFs && cloneForBlob) {
+                const rel = urlToCacheRelPath(url);
+                if (rel) {
+                  const blob = await cloneForBlob.blob().catch(() => null);
+                  if (blob && blob.size > 0) {
+                    await fs.saveCachedAsset(rel, blob).catch(() => {});
+                  }
+                }
+              }
+              savedCount += 1;
+            }
+          } catch { /* continue remaining files */ }
+          done += 1;
+          emit(url);
+        }
+      };
+
+      const workers = Math.max(1, Math.min(Number(concurrency) || 4, total || 1));
+      await Promise.all(Array.from({ length: workers }, () => worker()));
+
+      // Also mirror saved Logo into ClipFlow workspace folder if present
+      if (S.savedLogo && fs && typeof fs.saveWorkspaceMetaJson === "function") {
+        await fs.saveWorkspaceMetaJson("saved_logo.json", S.savedLogo).catch(() => {});
+      }
+
+      const meta = {
+        version: cacheName,
+        savedCount,
+        totalCount: total,
+        updatedAt: new Date().toISOString(),
+      };
+      writeMeta(meta);
+      return meta;
+    }
+
+    return {
+      cacheName,
+      readMeta,
+      hydrateMetaFromWorkspace,
+      readAssetBlob,
+      readAssetArrayBuffer,
+      readAssetJson,
+      collectAllAssetUrls,
+      downloadAll,
+    };
   }
 
   /* ---------- Strict <= 500-Char Tag Manager & Subtitle Export Helpers ---------- */
@@ -2526,7 +2756,7 @@
   }
 
   const DEFAULT_TITLE = { enabled: false, text: "", preset: "top_banner", duration_seconds: 5, top_margin_percent: 12, title_font_size: 62 };
-  const DEFAULT_LOGO = { enabled: false, position: "top_right", size_percent: 14, opacity: 90, margin_percent: 4 };
+  const DEFAULT_LOGO = { enabled: false, position: "top_right", x_pct: null, y_pct: null, size_percent: 14, opacity: 90, margin_percent: 4 };
   const DEFAULT_MUSIC = {
     enabled: false, track_id: null, user_selected: false, music_volume: 0.08, ducking_enabled: true,
     ducking_strength: "medium", fade_in_seconds: 1.2, fade_out_seconds: 1.5,
@@ -2627,8 +2857,10 @@
     ytDest: "pc_mp4",
     ytBusy: false,
     uploadUi: null,
-    webAuth: { checked: false, authenticated: false, username: "" },
+    webAuth: { checked: false, authenticated: false, username: "", locked: false, failedAttempts: 0, remainingAttempts: 20, maxAttempts: 20, lockUntilMs: 0 },
     webWorkspace: { status: "uninitialized", folderName: "", fallback: false },
+    offlineAssets: { status: "idle", done: 0, total: 0, pct: 0, savedCount: 0, updatedAt: null },
+    metaGenState: "idle", // "idle" | "running" | "ready" | "fallback" | "error"
     pendingNavRestore: null,
     diskLastNav: null,
     shortPreviewClipId: null,
@@ -2643,27 +2875,63 @@
     lastUsedAsrProvider: null,
     lastUsedAsrModel: null,
     asrPopoverOpen: false,
-    asrQuotaEditing: false,
     asrConfig: { has_cohere: true, has_groq: false, default_asr_provider: "cohere", cohere_model: "cohere-transcribe-2.0", groq_model: "whisper-large-v3", loaded: false },
   };
 
   let cohereQuotaTracker = null;
   function getCohereQuota() {
     if (!cohereQuotaTracker && AudioExtractor() && typeof AudioExtractor().createCohereQuotaTracker === "function") {
-      cohereQuotaTracker = AudioExtractor().createCohereQuotaTracker();
+      cohereQuotaTracker = AudioExtractor().createCohereQuotaTracker({
+        onPersistExternal: (rec) => {
+          if (isWebMode() && FSStore() && typeof FSStore().saveWorkspaceMetaJson === "function") {
+            FSStore().saveWorkspaceMetaJson("cohere_quota.json", rec).catch(() => {});
+          }
+        },
+      });
     }
     return cohereQuotaTracker;
   }
 
-  const musicUsageTracker = createMusicUsageTracker({
-    storage: (() => {
-      try { return window.localStorage; } catch { return null; }
-    })(),
-    storageKey: MUSIC_USAGE_KEY,
-  });
+  async function hydrateCohereQuotaFromStores() {
+    const quota = getCohereQuota();
+    if (!quota) return;
+    try {
+      if (typeof quota.hydrateFromIndexedDb === "function") {
+        await quota.hydrateFromIndexedDb();
+      }
+      if (isWebMode() && FSStore() && typeof FSStore().readWorkspaceMetaJson === "function") {
+        const ext = await FSStore().readWorkspaceMetaJson("cohere_quota.json").catch(() => null);
+        if (ext && typeof quota.hydrateFromExternal === "function") {
+          quota.hydrateFromExternal(ext);
+        }
+      }
+      renderAsrWidget();
+    } catch { /* ignore */ }
+  }
+
+  const offlineAssetsManager = createOfflineAssetsManager();
+  if (typeof window !== "undefined") {
+    window.ClipFlowOfflineAssets = offlineAssetsManager;
+  }
 
   const persistentLogoStore = createPersistentLogoStore({
     storageKey: LOGO_STORAGE_KEY,
+    onPersistWorkspace: async (rec) => {
+      if (isWebMode() && FSStore() && typeof FSStore().saveWorkspaceMetaJson === "function") {
+        await FSStore().saveWorkspaceMetaJson("saved_logo.json", rec);
+      }
+    },
+    onLoadWorkspace: async () => {
+      if (isWebMode() && FSStore() && typeof FSStore().readWorkspaceMetaJson === "function") {
+        return FSStore().readWorkspaceMetaJson("saved_logo.json");
+      }
+      return null;
+    },
+    onRemoveWorkspace: async () => {
+      if (isWebMode() && FSStore() && typeof FSStore().saveWorkspaceMetaJson === "function") {
+        await FSStore().saveWorkspaceMetaJson("saved_logo.json", { removed: true });
+      }
+    },
   });
 
   function decodeLogoDataUrlToImage(dataUrl) {
@@ -2674,6 +2942,45 @@
       img.onerror = () => resolve(null);
       img.src = dataUrl;
     });
+  }
+
+  function applySavedLogoPlacementToSettings(logoOverlay, savedRec) {
+    if (!logoOverlay || !savedRec) return;
+    if (savedRec.xPct != null && savedRec.yPct != null && Number.isFinite(Number(savedRec.xPct)) && Number.isFinite(Number(savedRec.yPct))) {
+      logoOverlay.x_pct = Number(savedRec.xPct);
+      logoOverlay.y_pct = Number(savedRec.yPct);
+    }
+    if (savedRec.position) logoOverlay.position = savedRec.position;
+    if (Number.isFinite(Number(savedRec.sizePercent))) {
+      logoOverlay.size_percent = Math.min(32, Math.max(6, Math.round(Number(savedRec.sizePercent))));
+    }
+    if (Number.isFinite(Number(savedRec.opacity))) {
+      logoOverlay.opacity = Math.min(100, Math.max(20, Math.round(Number(savedRec.opacity))));
+    }
+    if (Number.isFinite(Number(savedRec.marginPercent))) {
+      logoOverlay.margin_percent = Math.min(10, Math.max(2, Math.round(Number(savedRec.marginPercent))));
+    }
+  }
+
+  let logoPlacementSaveTimer = null;
+  function persistLogoPlacementDebounced() {
+    if (!S.savedLogo || !S.settings?.logo_overlay) return;
+    window.clearTimeout(logoPlacementSaveTimer);
+    logoPlacementSaveTimer = window.setTimeout(async () => {
+      const lg = S.settings?.logo_overlay;
+      if (!lg || !S.savedLogo) return;
+      try {
+        const updated = await persistentLogoStore.updatePlacement({
+          position: lg.position,
+          xPct: lg.x_pct,
+          yPct: lg.y_pct,
+          sizePercent: lg.size_percent,
+          opacity: lg.opacity,
+          marginPercent: lg.margin_percent,
+        });
+        if (updated) S.savedLogo = updated;
+      } catch { /* ignore */ }
+    }, 250);
   }
 
   async function hydrateSavedLogo() {
@@ -2866,12 +3173,22 @@
       s.title_overlay.title_font_size = Math.min(130, Math.max(28, Math.round(Number(s.title_overlay.title_font_size))));
     }
     const rawLogo = s.logo_overlay && typeof s.logo_overlay === "object" ? s.logo_overlay : {};
-    const validPos = ["top_left", "top_right", "bottom_left", "bottom_right"].includes(rawLogo.position)
+    const validPos = ["top_left", "top_right", "bottom_left", "bottom_right", "custom"].includes(rawLogo.position)
       ? rawLogo.position
       : DEFAULT_LOGO.position;
+    const rawLx = rawLogo.x_pct ?? rawLogo.xPct;
+    const rawLy = rawLogo.y_pct ?? rawLogo.yPct;
+    const xPct = (rawLx !== null && rawLx !== undefined && rawLx !== "" && Number.isFinite(Number(rawLx)))
+      ? Math.round(Math.min(1, Math.max(0, Number(rawLx))) * 10000) / 10000
+      : null;
+    const yPct = (rawLy !== null && rawLy !== undefined && rawLy !== "" && Number.isFinite(Number(rawLy)))
+      ? Math.round(Math.min(1, Math.max(0, Number(rawLy))) * 10000) / 10000
+      : null;
     s.logo_overlay = {
       enabled: Boolean(rawLogo.enabled),
       position: validPos,
+      x_pct: xPct,
+      y_pct: yPct,
       size_percent: Math.min(32, Math.max(6, Math.round(Number(rawLogo.size_percent) || DEFAULT_LOGO.size_percent))),
       opacity: Math.min(100, Math.max(20, Math.round(Number(rawLogo.opacity) || DEFAULT_LOGO.opacity))),
       margin_percent: Math.min(10, Math.max(2, Math.round(Number(rawLogo.margin_percent) || DEFAULT_LOGO.margin_percent))),
@@ -2928,6 +3245,9 @@
       s.title_overlay.enabled = false;
       s.title_overlay.text = "";
       s.logo_overlay.enabled = false;
+      if (S.savedLogo) {
+        applySavedLogoPlacementToSettings(s.logo_overlay, S.savedLogo);
+      }
       // NEVER inherit or auto-select background music on a fresh project!
       s.background_music = {
         ...DEFAULT_MUSIC,
@@ -3126,10 +3446,10 @@
           source = await f.arrayBuffer();
         } else if (item.localFile && typeof item.localFile.arrayBuffer === "function") {
           source = await item.localFile.arrayBuffer();
-        } else if (item.url) {
-          source = `url("${item.url}")`;
         } else {
-          source = `url("/api/fonts/files/${encodeURIComponent(item.filename)}")`;
+          const remoteUrl = item.url || `/api/fonts/files/${encodeURIComponent(item.filename)}`;
+          const cachedAb = await offlineAssetsManager.readAssetArrayBuffer(remoteUrl).catch(() => null);
+          source = cachedAb || `url("${remoteUrl}")`;
         }
         const ff = new window.FontFace(item.family, source, { weight });
         await ff.load();
@@ -3417,9 +3737,76 @@
   /* =====================================================================
      5b. Web/Vercel Mode Orchestrator (Username+Password Auth + Local Folder + Client AI)
      ===================================================================== */
+  let loginLockTimer = null;
+
+  function clearLoginLockTimer() {
+    if (loginLockTimer) {
+      window.clearInterval(loginLockTimer);
+      loginLockTimer = null;
+    }
+  }
+
+  function formatCountdownMmSs(sec) {
+    const s = Math.max(0, Math.ceil(Number(sec) || 0));
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    return `${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+  }
+
+  function applyLoginLockoutUi() {
+    const modal = document.querySelector("[data-web-login-modal]");
+    if (!modal) {
+      clearLoginLockTimer();
+      return;
+    }
+    const errEl = modal.querySelector("[data-web-login-error]");
+    const btn = modal.querySelector("[data-web-login-submit]");
+    const userEl = modal.querySelector("[data-web-login-user]");
+    const passEl = modal.querySelector("[data-web-login-pass]");
+    const remSec = Math.ceil((Number(S.webAuth.lockUntilMs) - Date.now()) / 1000);
+    if (remSec > 0) {
+      S.webAuth.locked = true;
+      const mmss = formatCountdownMmSs(remSec);
+      if (errEl) {
+        errEl.textContent = T("login_locked_msg", mmss);
+        errEl.hidden = false;
+      }
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = `${ICONS.lock}<span>${esc(T("login_locked_btn", mmss))}</span>`;
+      }
+      if (userEl) userEl.disabled = true;
+      if (passEl) passEl.disabled = true;
+    } else {
+      clearLoginLockTimer();
+      S.webAuth.locked = false;
+      S.webAuth.lockUntilMs = 0;
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = `${ICONS.lock}<span>${esc(T("login_submit"))}</span>`;
+      }
+      if (userEl) userEl.disabled = false;
+      if (passEl) passEl.disabled = false;
+      if (errEl && errEl.textContent) {
+        errEl.hidden = true;
+        errEl.textContent = "";
+      }
+    }
+  }
+
+  function startLoginLockoutCountdown(retryAfterSeconds) {
+    const sec = Math.max(1, Math.ceil(Number(retryAfterSeconds) || 1200));
+    S.webAuth.locked = true;
+    S.webAuth.remainingAttempts = 0;
+    S.webAuth.lockUntilMs = Date.now() + sec * 1000;
+    clearLoginLockTimer();
+    applyLoginLockoutUi();
+    loginLockTimer = window.setInterval(applyLoginLockoutUi, 1000);
+  }
+
   async function checkWebAuthStatus() {
     if (!isWebMode() || !runtimeFeatures().login_auth) {
-      S.webAuth = { checked: true, authenticated: true, username: "" };
+      S.webAuth = { checked: true, authenticated: true, username: "", locked: false, failedAttempts: 0, remainingAttempts: 20, maxAttempts: 20, lockUntilMs: 0 };
       renderWebTopbarControls();
       return S.webAuth;
     }
@@ -3431,16 +3818,22 @@
       });
       if (res.ok) {
         const data = await res.json();
+        const locked = Boolean(data && data.locked && Number(data.retry_after_seconds) > 0);
         S.webAuth = {
           checked: true,
           authenticated: Boolean(data && data.authenticated),
           username: String(data?.username || ""),
+          locked,
+          failedAttempts: Number(data?.failed_attempts) || 0,
+          remainingAttempts: data?.remaining_attempts != null ? Number(data.remaining_attempts) : 20,
+          maxAttempts: Number(data?.max_attempts) || 20,
+          lockUntilMs: locked ? (Date.now() + Number(data.retry_after_seconds) * 1000) : 0,
         };
       } else {
-        S.webAuth = { checked: true, authenticated: false, username: "" };
+        S.webAuth = { checked: true, authenticated: false, username: "", locked: false, failedAttempts: 0, remainingAttempts: 20, maxAttempts: 20, lockUntilMs: 0 };
       }
     } catch {
-      S.webAuth = { checked: true, authenticated: false, username: "" };
+      S.webAuth = { checked: true, authenticated: false, username: "", locked: false, failedAttempts: 0, remainingAttempts: 20, maxAttempts: 20, lockUntilMs: 0 };
     }
     renderWebTopbarControls();
     return S.webAuth;
@@ -3510,15 +3903,9 @@
     const cfg = S.asrConfig || {};
     const cohereConfigured = cfg.loaded ? Boolean(cfg.has_cohere) : true;
     const groqConfigured = cfg.loaded ? Boolean(cfg.has_groq) : true;
+    const monthDisplay = snap.month || (snap.monthKey || "").replace("clipflow_cohere_quota_", "");
 
-    const editRow = S.asrQuotaEditing
-      ? `<div class="flow-quota-edit-row">
-          <label class="flow-quota-sub" style="flex:1">${esc(T("asr_quota_edit_lbl"))}</label>
-          <input type="number" min="0" max="${snap.limit}" step="1" value="${snap.used}" data-asr-used-input>
-          <button type="button" class="flow-btn flow-btn-primary flow-btn-sm" data-action="asr-quota-save">${esc(T("asr_quota_save_btn"))}</button>
-        </div>`
-      : "";
-
+    // FAITHFUL & NON-RESETTABLE COHERE QUOTA POPOVER (read-only stats + Cohere Dashboard link)
     pop.innerHTML = `<div class="flow-asr-pop-head">
         <div class="flow-asr-pop-head-meta">
           <h3 class="flow-asr-pop-title">${esc(T("asr_widget_title"))}</h3>
@@ -3533,17 +3920,17 @@
         </div>
         <div class="flow-quota-track${remTone}"><i style="width:${snap.pctRemaining}%"></i></div>
         <div class="flow-quota-row">
-          <span class="flow-quota-sub">${esc(T("asr_quota_est", estShort))}</span>
+          <span class="flow-quota-sub">${esc(T("asr_quota_used_of", snap.used, snap.limit))}</span>
           <span class="flow-asr-rpm-chip">${esc(T("asr_quota_rpm", snap.rpmUsed, snap.rpmLimit))}</span>
         </div>
-        <div class="flow-quota-meta">
-          <span>${esc((snap.monthKey || "").replace("clipflow_cohere_quota_", ""))}</span>
-          <div class="flow-quota-meta-actions">
-            <button type="button" class="flow-quota-sync-btn is-reset" data-action="asr-quota-reset" title="${esc(T("asr_quota_reset_btn"))}"><span>${esc(T("asr_quota_reset_btn"))}</span></button>
-            <button type="button" class="flow-quota-sync-btn" data-action="asr-quota-edit-toggle">${ICONS.edit}<span>${esc(T("asr_quota_edit_btn"))}</span></button>
-          </div>
+        <div class="flow-quota-row">
+          <span class="flow-quota-sub">${esc(T("asr_quota_est", estShort))}</span>
+          <span class="flow-quota-month">${esc(monthDisplay)} UTC</span>
         </div>
-        ${editRow}
+        <div class="flow-quota-meta">
+          <span class="flow-quota-readonly-note">${esc(T("asr_quota_auto_note"))}</span>
+          <a class="flow-quota-dash-link" href="https://dashboard.cohere.com" target="_blank" rel="noopener noreferrer">${ICONS.globe}<span>${esc(T("asr_quota_dash_link"))}</span></a>
+        </div>
       </div>
       <div class="flow-asr-engines">
         <span class="flow-asr-engines-lbl">${esc(T("asr_engine_section"))}</span>
@@ -3589,6 +3976,7 @@
   }
 
   function closeWebLoginModal() {
+    clearLoginLockTimer();
     const modal = document.querySelector("[data-web-login-modal]");
     if (modal) modal.remove();
   }
@@ -3623,6 +4011,11 @@
       </form>
     </div>`;
     document.body.appendChild(wrap);
+    const remLockSec = Math.ceil((Number(S.webAuth.lockUntilMs) - Date.now()) / 1000);
+    if (S.webAuth.locked && remLockSec > 0) {
+      startLoginLockoutCountdown(remLockSec);
+      return;
+    }
     const focusEl = prevUser
       ? wrap.querySelector("[data-web-login-pass]")
       : wrap.querySelector("[data-web-login-user]");
@@ -3630,6 +4023,10 @@
   }
 
   async function submitWebLogin(username, password) {
+    if (S.webAuth.locked && Number(S.webAuth.lockUntilMs) > Date.now()) {
+      applyLoginLockoutUi();
+      return false;
+    }
     const errEl = document.querySelector("[data-web-login-error]");
     const btn = document.querySelector("[data-web-login-submit]");
     if (errEl) { errEl.hidden = true; errEl.textContent = ""; }
@@ -3645,9 +4042,22 @@
         body: JSON.stringify({ username: String(username || "").trim(), password: String(password || "") }),
       });
       const data = await res.json().catch(() => ({}));
+      if (res.status === 429 || data.locked) {
+        const hdrRetry = Number(res.headers.get("Retry-After"));
+        const retrySec = Number(data.retry_after_seconds) || (Number.isFinite(hdrRetry) && hdrRetry > 0 ? hdrRetry : 1200);
+        startLoginLockoutCountdown(retrySec);
+        return false;
+      }
       if (!res.ok || !data.authenticated) {
+        const maxAtt = Number(data.max_attempts) || 20;
+        const hasRem = data.remaining_attempts !== undefined && data.remaining_attempts !== null && Number.isFinite(Number(data.remaining_attempts));
+        S.webAuth.failedAttempts = Number(data.failed_attempts) || (S.webAuth.failedAttempts + 1);
+        S.webAuth.remainingAttempts = hasRem ? Math.max(0, Number(data.remaining_attempts)) : Math.max(0, maxAtt - S.webAuth.failedAttempts);
+        S.webAuth.maxAttempts = maxAtt;
         if (errEl) {
-          errEl.textContent = data.detail || (S.lang === "ar" ? "بيانات الدخول غير صحيحة." : S.lang === "en" ? "Invalid username or password." : "Username o password non corretti.");
+          errEl.textContent = hasRem
+            ? T("login_wrong_remaining", S.webAuth.remainingAttempts, maxAtt)
+            : (data.detail || (S.lang === "ar" ? "بيانات الدخول غير صحيحة." : S.lang === "en" ? "Invalid username or password." : "Username o password non corretti."));
           errEl.hidden = false;
         }
         if (btn) {
@@ -3656,7 +4066,17 @@
         }
         return false;
       }
-      S.webAuth = { checked: true, authenticated: true, username: String(data.username || username || "").trim() };
+      clearLoginLockTimer();
+      S.webAuth = {
+        checked: true,
+        authenticated: true,
+        username: String(data.username || username || "").trim(),
+        locked: false,
+        failedAttempts: 0,
+        remainingAttempts: Number(data.max_attempts) || 20,
+        maxAttempts: Number(data.max_attempts) || 20,
+        lockUntilMs: 0,
+      };
       closeWebLoginModal();
       renderWebTopbarControls();
       return true;
@@ -3811,7 +4231,7 @@
       }
       const res = await fetch(url, { ...options, headers, credentials: "same-origin" });
       if (res.status === 401) {
-        S.webAuth = { checked: true, authenticated: false, username: "" };
+        S.webAuth = { ...S.webAuth, checked: true, authenticated: false, username: "" };
         renderWebTopbarControls();
         showWebLoginModal();
         throw await errorFrom(res);
@@ -3911,7 +4331,7 @@
    * STRICT ANTI-GROQ RULE: When provider === "cohere", NEVER falls back to Groq on ANY error
    * (429 temp rate limit, 429 monthly quota_exhausted, 503, 5xx, timeout).
    */
-  async function postWebAsrChunk(chunk, { provider, language = "ar", entry = null } = {}) {
+  async function postWebAsrChunk(chunk, { provider, language = "ar", entry = null, chunkId = "" } = {}) {
     const lockedProvider = provider === "groq" ? "groq" : "cohere";
     const quota = lockedProvider === "cohere" ? getCohereQuota() : null;
     const maxAttempts = 3;
@@ -3938,6 +4358,7 @@
       fd.append("file", chunk.blob, chunk.filename || defaultName);
       fd.append("language", language || "ar");
       fd.append("provider", lockedProvider);
+      if (chunkId) fd.append("chunk_id", String(chunkId).slice(0, 96));
 
       const res = await fetch("/api/transcribe-chunk", {
         method: "POST",
@@ -3946,7 +4367,7 @@
       });
 
       if (res.status === 401) {
-        S.webAuth = { checked: true, authenticated: false, username: "" };
+        S.webAuth = { ...S.webAuth, checked: true, authenticated: false, username: "" };
         renderWebTopbarControls();
         showWebLoginModal();
         throw await errorFrom(res);
@@ -3955,8 +4376,21 @@
       const data = await res.json().catch(() => ({}));
 
       if (res.ok) {
+        // FAITHFUL COUNTER: increment ONLY when backend explicitly confirms a real Cohere 2.0 call
         if (lockedProvider === "cohere" && quota) {
-          quota.recordRequest({ rateLimit: data.rate_limit || null });
+          const callsUsed = Number(data.cohere_calls_used ?? 0);
+          if (callsUsed > 0) {
+            if (typeof quota.recordConfirmedCall === "function") {
+              quota.recordConfirmedCall({
+                cohereCallsUsed: callsUsed,
+                cohereMonth: data.cohere_month || null,
+                callId: data.cohere_call_id || chunkId || null,
+                rateLimit: data.rate_limit || null,
+              });
+            } else {
+              quota.recordRequest({ rateLimit: data.rate_limit || null });
+            }
+          }
         }
         S.lastUsedAsrProvider = data.provider || lockedProvider;
         S.lastUsedAsrModel = data.model || null;
@@ -4072,10 +4506,12 @@
         entry.trEta = T("web_tr_chunk", i + 1, chunks.length);
         updateBgUi();
 
+        const chunkId = `${projectId}:${mediaId}:c${i}:${Math.round((Number(ch.startOffset) || 0) * 10)}`;
         const resp = await postWebAsrChunk(ch, {
           provider: activeProvider,
           language: "ar",
           entry,
+          chunkId,
         });
         if (resp.provider) resolvedProvider = resp.provider;
         if (resp.model) resolvedModel = resp.model;
@@ -4220,7 +4656,8 @@
       entry.tlPct = 5;
       updateBgUi();
 
-      const BATCH_SIZE = 16;
+      // Optimized smaller batches (10 segments) + controlled concurrency of 3 (auto-throttles to 1 on 429)
+      const BATCH_SIZE = 10;
       const batches = [];
       for (let i = 0; i < pending.length; i += BATCH_SIZE) {
         batches.push(pending.slice(i, i + BATCH_SIZE));
@@ -4228,64 +4665,105 @@
 
       let doneCount = 0;
       let nextIdx = 0;
-      const workerCount = Math.min(2, batches.length);
+      let concurrencyCap = Math.min(3, batches.length);
+      let activeWorkers = 0;
+      let rateLimitUntil = 0;
+
+      const fetchBatchWithAdaptiveThrottle = async (myBatch) => {
+        for (let attempt = 0; attempt < 4; attempt += 1) {
+          const waitNow = rateLimitUntil - Date.now();
+          if (waitNow > 0) await sleep(waitNow);
+          const ctrl = typeof window.AbortController === "function" ? new window.AbortController() : null;
+          const timer = ctrl ? window.setTimeout(() => ctrl.abort(), 28000) : null;
+          try {
+            const res = await fetch("/api/translate-batch", {
+              method: "POST",
+              credentials: "same-origin",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                mode: "batch",
+                segments: myBatch,
+                preferred_model: S.webPreferredModel,
+              }),
+              signal: ctrl ? ctrl.signal : undefined,
+            });
+            if (res.status === 401) {
+              S.webAuth = { checked: true, authenticated: false, username: "" };
+              renderWebTopbarControls();
+              showWebLoginModal();
+              throw await errorFrom(res);
+            }
+            if (res.status === 429 && attempt < 3) {
+              concurrencyCap = 1;
+              const hdr = Number(res.headers.get("Retry-After"));
+              const body429 = await res.json().catch(() => ({}));
+              const retrySec = Number(body429?.retry_after_seconds) || (Number.isFinite(hdr) && hdr > 0 ? hdr : (3 + attempt * 3));
+              const waitMs = Math.max(1500, Math.min(20000, retrySec * 1000));
+              rateLimitUntil = Math.max(rateLimitUntil, Date.now() + waitMs);
+              await sleep(waitMs);
+              continue;
+            }
+            if (!res.ok) throw await errorFrom(res);
+            return await res.json();
+          } catch (err) {
+            if (err && err.name === "AbortError" && attempt < 2) {
+              concurrencyCap = 1;
+              await sleep(1200);
+              continue;
+            }
+            throw err;
+          } finally {
+            if (timer) window.clearTimeout(timer);
+          }
+        }
+        throw new Error(S.lang === "ar" ? "الخدمة مشغولة حالياً، حاول بعد لحظات." : S.lang === "en" ? "AI service temporarily busy, please try again shortly." : "Servizio AI temporaneamente occupato, riprova tra poco.");
+      };
 
       const runWorker = async () => {
-        while (nextIdx < batches.length) {
+        while (true) {
+          while (activeWorkers >= concurrencyCap && nextIdx < batches.length) {
+            await sleep(80);
+          }
+          if (nextIdx >= batches.length) break;
           const myBatch = batches[nextIdx];
           nextIdx += 1;
-          const resp = await webFetchJson("/api/translate-batch", {
-            method: "POST",
-            body: JSON.stringify({
-              mode: "batch",
-              segments: myBatch,
-              preferred_model: S.webPreferredModel,
-            }),
-          });
-          if (resp.provider && resp.model) {
-            finalProvider = resp.provider;
-            finalModel = resp.model;
-            S.webPreferredModel = `${resp.provider}:${resp.model}`;
+          activeWorkers += 1;
+          try {
+            const resp = await fetchBatchWithAdaptiveThrottle(myBatch);
+            if (resp.provider && resp.model) {
+              finalProvider = resp.provider;
+              finalModel = resp.model;
+              S.webPreferredModel = `${resp.provider}:${resp.model}`;
+            }
+            for (const item of (resp.segments || [])) {
+              prevById.set(item.id, { ...(prevById.get(item.id) || {}), id: item.id, it: item.it, ar: item.ar });
+            }
+            doneCount += myBatch.length;
+            entry.tlPct = Math.round(5 + (doneCount / pending.length) * 90);
+            entry.tlEta = T("web_tl_batch", doneCount, pending.length);
+            updateBgUi();
+          } finally {
+            activeWorkers = Math.max(0, activeWorkers - 1);
           }
-          for (const item of (resp.segments || [])) {
-            prevById.set(item.id, { ...(prevById.get(item.id) || {}), id: item.id, it: item.it, ar: item.ar });
-          }
-          doneCount += myBatch.length;
-          entry.tlPct = Math.round(5 + (doneCount / pending.length) * 84);
-          entry.tlEta = T("web_tl_batch", doneCount, pending.length);
-          updateBgUi();
         }
       };
 
-      await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+      await Promise.all(Array.from({ length: concurrencyCap }, () => runWorker()));
     }
 
-    if (!finalMeta) {
-      entry.tlStatus = "running";
-      entry.tlPct = 92;
-      updateBgUi();
-      const sampleText = (pending.length ? pending : withWords).slice(0, 60).map((s) => s.text || s.ar || "").join(" ").slice(0, 5000);
-      try {
-        const metaResp = await webFetchJson("/api/translate-batch", {
-          method: "POST",
-          body: JSON.stringify({
-            mode: "metadata",
-            source_text: sampleText,
-            preferred_model: S.webPreferredModel,
-          }),
-        });
-        if (metaResp && metaResp.metadata) finalMeta = metaResp.metadata;
-      } catch {
-        finalMeta = {
-          title: (S.project && S.project.name) || "Video",
-          description: sampleText.slice(0, 350) || "Video",
-          tags: ["video"],
-        };
-      }
-    }
+    // ZERO 92% BLOCK: Unlock Step 4 IMMEDIATELY with instant lightweight metadata;
+    // generate full AI title/description/22-35 bilingual tags asynchronously in the background!
+    const needBgMeta = !finalMeta;
+    const sampleText = (pending.length ? pending : withWords).slice(0, 60).map((s) => s.text || s.ar || "").join(" ").slice(0, 4500);
+    const instantMeta = finalMeta || {
+      title: (S.project && S.project.name) || "Video",
+      description: sampleText.slice(0, 320) || "Video",
+      tags: ["فيديو", "video", "تأملات", "riflessioni", "شورتس", "shorts"],
+      _pending_ai: true,
+    };
 
     entry.tlStatus = "approving";
-    entry.tlPct = 97;
+    entry.tlPct = 98;
     updateBgUi();
 
     const mergedSegments = withWords.map((seg) => {
@@ -4314,11 +4792,7 @@
       model: finalModel,
       provider: finalProvider,
       segments: mergedSegments,
-      metadata: finalMeta || {
-        title: (S.project && S.project.name) || "Video",
-        description: "Video",
-        tags: ["video"],
-      },
+      metadata: instantMeta,
       approvals: { transcript: "approved", translation: "approved", metadata: "approved" },
       failed_segment_ids: [],
       updated_at: new Date().toISOString(),
@@ -4326,7 +4800,82 @@
     seedOriginalSegmentSnapshots(doc.segments, { projectId, mediaId });
     await FSStore().writeJson(projectId, trRel, doc);
     await writeWebReadableTextExports(projectId, doc);
+
+    if (needBgMeta && sampleText) {
+      generateWebMetadataInBackground(projectId, mediaId, doc, { sampleText }).catch(() => {});
+    }
     return doc;
+  }
+
+  let bgMetaSeq = 0;
+  async function generateWebMetadataInBackground(projectId, mediaId, targetDoc, { sampleText = "", notify = false } = {}) {
+    if (!isWebMode() || !projectId || !mediaId) return null;
+    const seq = ++bgMetaSeq;
+    const doc = targetDoc || S.textsDoc;
+    const textForMeta = String(sampleText || "").trim()
+      || ((doc && Array.isArray(doc.segments))
+        ? doc.segments.slice(0, 60).map((s) => s.it || s.ar || s.text || "").join(" ").slice(0, 4500)
+        : "");
+    if (!textForMeta) return null;
+
+    S.metaGenState = "running";
+    refreshSocialSectionDom();
+
+    const ctrl = typeof window.AbortController === "function" ? new window.AbortController() : null;
+    const timer = ctrl ? window.setTimeout(() => ctrl.abort(), 20000) : null;
+    try {
+      const metaResp = await webFetchJson("/api/translate-batch", {
+        method: "POST",
+        body: JSON.stringify({
+          mode: "metadata",
+          source_text: textForMeta,
+          preferred_model: S.webPreferredModel,
+        }),
+        signal: ctrl ? ctrl.signal : undefined,
+      }, { max429Retries: 1 });
+
+      if (seq !== bgMetaSeq) return null;
+      if (metaResp && metaResp.metadata) {
+        const cleanMeta = { ...metaResp.metadata };
+        delete cleanMeta._pending_ai;
+        S.metaGenState = metaResp.fallback ? "fallback" : "ready";
+        if (doc) {
+          doc.metadata = cleanMeta;
+          doc.updated_at = new Date().toISOString();
+          if (FSStore()) {
+            const trRel = `_dati_app/transcripts/${mediaId}/translated.json`;
+            FSStore().writeJson(projectId, trRel, doc).catch(() => {});
+          }
+        }
+        if (S.projectId === projectId && S.mediaId === mediaId) {
+          if (S.textsDoc) S.textsDoc.metadata = cleanMeta;
+          if (!S.activeClip) S.social = socialFromDoc(S.textsDoc || doc);
+          refreshSocialSectionDom();
+        }
+        if (notify) toast(T("meta_regen_done"), true);
+        return cleanMeta;
+      }
+      S.metaGenState = "error";
+      refreshSocialSectionDom();
+      if (notify) toast(T("meta_regen_err"));
+      return null;
+    } catch {
+      if (seq === bgMetaSeq) {
+        S.metaGenState = "error";
+        refreshSocialSectionDom();
+        if (notify) toast(T("meta_regen_err"));
+      }
+      return null;
+    } finally {
+      if (timer) window.clearTimeout(timer);
+    }
+  }
+
+  function refreshSocialSectionDom() {
+    const host = document.querySelector("[data-social-panel-body]");
+    if (host && S.social) {
+      host.innerHTML = socialHtml();
+    }
   }
 
   /**
@@ -4975,7 +5524,7 @@
     applyTheme(S.theme === "dark" ? "light" : "dark", { persist: true });
   }
 
-  const jobBox = (id) => `<div class="flow-job" data-job="${id}" hidden><div class="flow-job-top"><span data-job-label></span><b data-job-pct>0%</b></div><div class="flow-progress"><i data-job-bar></i></div><small data-job-meta></small></div>`;
+  const jobBox = (id) => `<div class="flow-job" data-job="${esc(id)}" hidden><div class="flow-job-top"><span data-job-label></span><b data-job-pct>0%</b></div><div class="flow-progress"><i data-job-bar></i></div><small data-job-meta></small></div>`;
   function applyJob(id) {
     const o = S.jobUi[id];
     document.querySelectorAll(`[data-job="${id}"]`).forEach((box) => {
@@ -5100,54 +5649,131 @@
   /* =====================================================================
      8. Home View
      ===================================================================== */
+  function offlineAssetsStripHtml() {
+    if (!isWebMode()) return "";
+    const oa = S.offlineAssets || {};
+    const meta = oa.savedCount > 0 ? oa : (offlineAssetsManager.readMeta() || null);
+    if (oa.status === "downloading") {
+      return `<div class="flow-offline-strip is-busy" data-offline-strip>
+        <div class="flow-offline-top">
+          <span class="flow-lbl-with-icon">${ICONS.loader}<span>${esc(T("offline_assets_progress", oa.done || 0, oa.total || 0))}</span></span>
+          <b>${Math.max(0, Math.min(100, oa.pct || 0))}%</b>
+        </div>
+        <div class="flow-progress"><i style="width:${Math.max(3, Math.min(100, oa.pct || 0))}%"></i></div>
+      </div>`;
+    }
+    if (meta && Number(meta.savedCount) > 0) {
+      return `<div class="flow-offline-strip is-ready" data-offline-strip>
+        <span class="flow-badge-ready">${ICONS.checkCircle}<span>${esc(T("offline_assets_ready", meta.savedCount))}</span></span>
+        <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="download-offline-assets">${ICONS.refresh}<span>${esc(T("offline_assets_refresh"))}</span></button>
+      </div>`;
+    }
+    return `<div class="flow-offline-strip" data-offline-strip>
+      <div class="flow-offline-info">
+        <strong class="flow-lbl-with-icon">${ICONS.zap}<span>${esc(T("offline_assets_title"))}</span></strong>
+        <small class="flow-muted">${esc(T("offline_assets_sub"))}</small>
+      </div>
+      <button type="button" class="flow-btn flow-btn-primary flow-btn-sm" data-action="download-offline-assets">${ICONS.download}<span>${esc(T("offline_assets_btn"))}</span></button>
+    </div>`;
+  }
+
+  async function downloadOfflineAssetsNow() {
+    if (S.offlineAssets.status === "downloading") return;
+    S.offlineAssets = { status: "downloading", done: 0, total: 50, pct: 2, savedCount: 0, updatedAt: null };
+    if (S.view === "home") renderHomeCards();
+    try {
+      const meta = await offlineAssetsManager.downloadAll({
+        onProgress: (p) => {
+          S.offlineAssets = {
+            status: "downloading",
+            done: p.done,
+            total: p.total,
+            pct: p.pct,
+            savedCount: p.savedCount,
+            updatedAt: null,
+          };
+          const el = document.querySelector("[data-offline-strip]");
+          if (el) el.outerHTML = offlineAssetsStripHtml();
+        },
+      });
+      S.offlineAssets = {
+        status: "ready",
+        done: meta.totalCount,
+        total: meta.totalCount,
+        pct: 100,
+        savedCount: meta.savedCount,
+        updatedAt: meta.updatedAt,
+      };
+      if (S.view === "home") renderHomeCards();
+      toast(T("offline_assets_done", meta.savedCount), true);
+    } catch {
+      S.offlineAssets.status = "idle";
+      if (S.view === "home") renderHomeCards();
+      toast(T("offline_assets_err"));
+    }
+  }
+
   function webWorkspaceBannerHtml() {
     if (!isWebMode() || !FSStore()) return "";
     const ws = S.webWorkspace || { status: "uninitialized", folderName: "", fallback: false };
+    const offlineStrip = offlineAssetsStripHtml();
     if (ws.status === "uninitialized") {
-      return `<div class="flow-ws-banner is-cta">
-        <div class="flow-ws-banner-body">
-          ${iconBadge("folderOpen")}
-          <div>
-            <h2>${esc(T("web_ws_pick_title"))}</h2>
-            <p>${esc(T("web_ws_pick_sub"))}</p>
+      return `<div class="flow-ws-stack">
+        <div class="flow-ws-banner is-cta">
+          <div class="flow-ws-banner-body">
+            ${iconBadge("folderOpen")}
+            <div>
+              <h2>${esc(T("web_ws_pick_title"))}</h2>
+              <p>${esc(T("web_ws_pick_sub"))}</p>
+            </div>
+          </div>
+          <div class="flow-ws-banner-actions">
+            <button type="button" class="flow-btn flow-btn-primary flow-btn-lg" data-action="web-pick-workspace">${ICONS.folderOpen}<span>${esc(T("web_ws_pick_btn"))}</span></button>
           </div>
         </div>
-        <div class="flow-ws-banner-actions">
-          <button type="button" class="flow-btn flow-btn-primary flow-btn-lg" data-action="web-pick-workspace">${ICONS.folderOpen}<span>${esc(T("web_ws_pick_btn"))}</span></button>
-        </div>
+        ${offlineStrip}
       </div>`;
     }
     if (ws.status === "needs-permission") {
       const folder = ws.folderName || "ClipFlow";
-      return `<div class="flow-ws-banner is-cta">
-        <div class="flow-ws-banner-body">
-          ${iconBadge("folderOpen")}
-          <div>
-            <h2>${esc(T("web_ws_reopen_title", folder))}</h2>
-            <p>${esc(T("web_ws_reopen_sub"))}</p>
+      return `<div class="flow-ws-stack">
+        <div class="flow-ws-banner is-cta">
+          <div class="flow-ws-banner-body">
+            ${iconBadge("folderOpen")}
+            <div>
+              <h2>${esc(T("web_ws_reopen_title", folder))}</h2>
+              <p>${esc(T("web_ws_reopen_sub"))}</p>
+            </div>
+          </div>
+          <div class="flow-ws-banner-actions">
+            <button type="button" class="flow-btn flow-btn-primary flow-btn-lg" data-action="web-reopen-workspace">${ICONS.folderOpen}<span>${esc(T("web_ws_reopen_btn", folder))}</span></button>
+            <button type="button" class="flow-link" data-action="web-pick-workspace">${esc(T("web_ws_change_btn"))}</button>
           </div>
         </div>
-        <div class="flow-ws-banner-actions">
-          <button type="button" class="flow-btn flow-btn-primary flow-btn-lg" data-action="web-reopen-workspace">${ICONS.folderOpen}<span>${esc(T("web_ws_reopen_btn", folder))}</span></button>
-          <button type="button" class="flow-link" data-action="web-pick-workspace">${esc(T("web_ws_change_btn"))}</button>
-        </div>
+        ${offlineStrip}
       </div>`;
     }
     if (ws.status === "fallback") {
       const notice = FSStore().getFallbackNotice(S.lang);
       const noticeText = typeof notice === "string" ? notice : String(notice?.body || notice?.title || "");
-      return `<div class="flow-ws-banner is-warn">
-        <div class="flow-ws-banner-body">
-          ${iconBadge("alertCircle", { indigo: false, small: true })}
-          <div>
-            <p style="margin:0;color:var(--f-text);font-weight:500">${esc(noticeText)}</p>
+      return `<div class="flow-ws-stack">
+        <div class="flow-ws-banner is-warn">
+          <div class="flow-ws-banner-body">
+            ${iconBadge("alertCircle", { indigo: false, small: true })}
+            <div>
+              <p style="margin:0;color:var(--f-text);font-weight:500">${esc(noticeText)}</p>
+            </div>
           </div>
         </div>
+        ${offlineStrip}
       </div>`;
     }
-    return `<div class="flow-ws-banner is-compact">
-      <span class="flow-ws-chip">${ICONS.folderOpen}<span>${esc(T("web_ws_ready", ws.folderName || "ClipFlow"))}</span></span>
-      <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="web-pick-workspace">${esc(T("web_ws_change_btn"))}</button>
+    return `<div class="flow-ws-stack">
+      <div class="flow-ws-banner is-compact">
+        <span class="flow-ws-chip">${ICONS.folderOpen}<span>${esc(T("web_ws_ready", ws.folderName || "ClipFlow"))}</span></span>
+        <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="web-pick-workspace">${esc(T("web_ws_change_btn"))}</button>
+      </div>
+      ${offlineStrip}
     </div>`;
   }
 
@@ -5425,7 +6051,7 @@
         S.projectId = project.id; S.project = project; S.draftName = project.name;
         const media = (project.source_media || [])[project.source_media.length - 1] || null;
         S.mediaId = media ? media.id : null; S.media = media;
-        S.localFile = await FSStore().getSourceVideoFile(projectId).catch(() => null);
+        S.localFile = FSStore() ? await FSStore().getSourceVideoFile(projectId).catch(() => null) : null;
         if (media) preloadReviewAudio(project.id, media.id);
         const [rawSettings, fsRenders, localRenders, rawShorts] = await Promise.all([
           FSStore().readJson(projectId, "_dati_app/settings.json").catch(() => null),
@@ -5467,7 +6093,7 @@
         S.projectId = project.id; S.project = project; S.draftName = project.name;
         const media = (project.source_media || [])[project.source_media.length - 1] || null;
         S.mediaId = media ? media.id : null; S.media = media;
-        S.localFile = await FSStore().getSourceVideoFile(projectId).catch(() => null);
+        S.localFile = FSStore() ? await FSStore().getSourceVideoFile(projectId).catch(() => null) : null;
         if (media) preloadReviewAudio(project.id, media.id);
         const [rawSettings, serverRenders, localRenders, rawShorts] = await Promise.all([
           api(`/api/projects/${projectId}/settings`).catch(() => null),
@@ -5514,7 +6140,13 @@
       $("flow-hub-body").innerHTML = `<p class="flow-error">${esc(err.message)}</p>`;
     }
   }
-  function logoPositionLabel(pos) {
+  function logoPositionLabel(pos, lg = null) {
+    if (pos === "custom") {
+      if (lg && lg.x_pct != null && lg.y_pct != null) {
+        return `${T("s6_logo_pos_custom")} (${Math.round(lg.x_pct * 100)}%, ${Math.round(lg.y_pct * 100)}%)`;
+      }
+      return T("s6_logo_pos_custom");
+    }
     if (pos === "top_left") return T("s6_logo_pos_tl");
     if (pos === "bottom_left") return T("s6_logo_pos_bl");
     if (pos === "bottom_right") return T("s6_logo_pos_br");
@@ -5553,7 +6185,7 @@
       : `${T("fmt_vertical")} (${Math.round(cropPct)}%)`;
     const langName = st.language_mode === "ar_only" ? T("s3_ar_title") : st.language_mode === "it_only" ? T("s3_it_title") : T("s3_both_title");
     const logoSummary = lg.enabled && S.savedLogo
-      ? T("s8_logo_active", logoPositionLabel(lg.position), lg.size_percent || 14)
+      ? T("s8_logo_active", logoPositionLabel(lg.position, lg), lg.size_percent || 14)
       : T("lbl_none");
     const musicSummary = m.enabled && m.track_id && m.user_selected === true
       ? `${trackDisplayName} (${gainToMusicPercent(m.music_volume)}%)`
@@ -5611,7 +6243,7 @@
             ${rendersHtml}
           </div>
           ${subtitleQuickDownloadsHtml() ? `<div class="flow-panel">${subtitleQuickDownloadsHtml()}</div>` : ""}
-          ${S.social ? `<div class="flow-panel"><h3 class="flow-lbl-with-icon">${ICONS.tag}<span>${esc(T("hub_social_title"))}</span></h3>${socialHtml()}</div>` : ""}
+          ${S.social ? `<div class="flow-panel"><h3 class="flow-lbl-with-icon">${ICONS.tag}<span>${esc(T("hub_social_title"))}</span></h3><div data-social-panel-body>${socialHtml()}</div></div>` : ""}
         </div>
         <div class="flow-hub-col">
           <div class="flow-panel">
@@ -5717,7 +6349,15 @@
       ? `<div class="flow-tag-pills">${sc.hashtags.map((h) => `<span class="flow-tag-pill${arRe.test(h) ? " is-ar" : ""}" dir="auto">${esc(h)}</span>`).join("")}</div>`
       : "";
     const descAll = [sc.description, (sc.hashtags || []).join(" ")].filter(Boolean).join("\n\n");
+    const isRegenBusy = S.metaGenState === "running";
+    const bgBanner = isRegenBusy
+      ? `<div class="flow-meta-bg-note">${ICONS.loader}<span>${esc(T("meta_bg_generating"))}</span></div>`
+      : "";
+    const regenBtn = isWebMode() && S.textsDoc && !S.activeClip
+      ? `<button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="regenerate-metadata" ${isRegenBusy ? "disabled" : ""}>${isRegenBusy ? ICONS.loader : ICONS.sparkles}<span>${esc(isRegenBusy ? T("meta_regen_busy") : T("meta_regen_btn"))}</span></button>`
+      : "";
     return `
+      ${bgBanner}
       ${pills}
       <label class="flow-field"><span>${esc(T("soc_title"))}</span><textarea readonly rows="2" dir="auto">${esc(sc.title)}</textarea></label>
       <label class="flow-field"><span>${esc(T("soc_desc"))}</span><textarea readonly rows="4" dir="auto">${esc(descAll)}</textarea></label>
@@ -5726,6 +6366,7 @@
         <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="copy" data-kind="title">${ICONS.copy}<span>${esc(T("soc_copy_title"))}</span></button>
         <button type="button" class="flow-btn flow-btn-ghost flow-btn-sm" data-action="copy" data-kind="desc">${ICONS.copy}<span>${esc(T("soc_copy_desc"))}</span></button>
         <button type="button" class="flow-btn flow-btn-primary flow-btn-sm" data-action="copy" data-kind="all">${ICONS.copy}<span>${esc(T("soc_copy_all"))}</span></button>
+        ${regenBtn}
       </div>`;
   }
   async function copyKind(kind) {
@@ -5981,22 +6622,23 @@
   async function loadAudioPresets() {
     if (audioPresetsLoaded && S.presetTracks.length) return S.presetTracks;
     try {
-      const res = await fetch("/static/audio/presets/manifest.json", { cache: "force-cache" });
-      if (res.ok) {
-        const list = await res.json();
-        if (Array.isArray(list) && list.length) {
-          S.presetTracks = list
-            .filter((item) => item && item.id && item.file)
-            .map((item) => ({
-              ...item,
-              id: String(item.id),
-              isPreset: true,
-              url: item.url || `/static/audio/presets/${encodeURIComponent(item.file)}`,
-              duration_seconds: Number(item.durationSec) || 68,
-              previewStartSec: Math.max(0, Number(item.previewStartSec) || 0),
-            }));
-          audioPresetsLoaded = true;
-        }
+      let list = await offlineAssetsManager.readAssetJson("/static/audio/presets/manifest.json").catch(() => null);
+      if (!Array.isArray(list) || !list.length) {
+        const res = await fetch("/static/audio/presets/manifest.json", { cache: "force-cache" });
+        if (res.ok) list = await res.json();
+      }
+      if (Array.isArray(list) && list.length) {
+        S.presetTracks = list
+          .filter((item) => item && item.id && item.file)
+          .map((item) => ({
+            ...item,
+            id: String(item.id),
+            isPreset: true,
+            url: item.url || `/static/audio/presets/${encodeURIComponent(item.file)}`,
+            duration_seconds: Number(item.durationSec) || 68,
+            previewStartSec: Math.max(0, Number(item.previewStartSec) || 0),
+          }));
+        audioPresetsLoaded = true;
       }
     } catch { /* ignore */ }
     return S.presetTracks;
@@ -6020,7 +6662,15 @@
 
   async function resolveTrackPlaybackUrl(tr) {
     if (!tr) return null;
-    if (tr.isPreset && tr.url) return tr.url;
+    if (tr.isPreset && tr.url) {
+      if (tr._cachedBlobUrl) return tr._cachedBlobUrl;
+      const cachedBlob = await offlineAssetsManager.readAssetBlob(tr.url).catch(() => null);
+      if (cachedBlob && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+        tr._cachedBlobUrl = URL.createObjectURL(cachedBlob);
+        return tr._cachedBlobUrl;
+      }
+      return tr.url;
+    }
     if (isWebMode()) {
       let file = tr.file || null;
       if (!file && tr.fileHandle && typeof tr.fileHandle.getFile === "function") {
@@ -6087,11 +6737,20 @@
   });
 
   function revokeCustomTrackUrls(trackList = S.tracks) {
-    if (!Array.isArray(trackList)) return;
-    for (const tr of trackList) {
-      if (tr && tr._objectUrl) {
-        try { URL.revokeObjectURL(tr._objectUrl); } catch { /* ignore */ }
-        tr._objectUrl = null;
+    if (Array.isArray(trackList)) {
+      for (const tr of trackList) {
+        if (tr && tr._objectUrl) {
+          try { URL.revokeObjectURL(tr._objectUrl); } catch { /* ignore */ }
+          tr._objectUrl = null;
+        }
+      }
+    }
+    if (Array.isArray(S.presetTracks)) {
+      for (const tr of S.presetTracks) {
+        if (tr && tr._cachedBlobUrl) {
+          try { URL.revokeObjectURL(tr._cachedBlobUrl); } catch { /* ignore */ }
+          tr._cachedBlobUrl = null;
+        }
       }
     }
   }
@@ -6425,17 +7084,46 @@
     if (ctr) ctr.innerHTML = buildPreviewCounterHtml();
   }
 
+  const logoDragState = {
+    active: false,
+    pointerId: null,
+    offsetX: 0,
+    offsetY: 0,
+    rectW: 0,
+    rectH: 0,
+  };
+
+  function isLogoDragModeActive() {
+    return Boolean(
+      S.view === "survey"
+      && S.step === STEP_LOGO
+      && S.settings?.logo_overlay?.enabled
+      && S.logoImage,
+    );
+  }
+
+  function canvasPointFromPointer(canvas, clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / Math.max(1, rect.width);
+    const scaleY = canvas.height / Math.max(1, rect.height);
+    return {
+      cx: (clientX - rect.left) * scaleX,
+      cy: (clientY - rect.top) * scaleY,
+    };
+  }
+
   function stageHtml() {
     const st = S.settings;
     const isWide = st.aspect_ratio === "16:9";
     const cropCls = !isWide && st.crop_position === "left" ? " crop-left" : !isWide && st.crop_position === "right" ? " crop-right" : "";
+    const logoDragCls = isLogoDragModeActive() ? " is-logo-draggable" : "";
     const { lo, hi, isTrimmed } = trimWindow();
     const cur = stageVideo && Number.isFinite(stageVideo.currentTime) ? Math.min(hi, Math.max(lo, stageVideo.currentTime)) : lo;
     const pct = Math.max(0, Math.min(100, ((cur - lo) / Math.max(0.05, hi - lo)) * 100));
     const playing = Boolean(stageVideo && !stageVideo.paused);
     const ov = S.previewOverlay || "none";
     return `<div class="flow-stage-col">
-      <div class="flow-stage notranslate${isWide ? " is-wide" : ""}${cropCls}" translate="no" data-stage-box>
+      <div class="flow-stage notranslate${isWide ? " is-wide" : ""}${cropCls}${logoDragCls}" translate="no" data-stage-box>
         <div data-stage-video-slot></div>
         <canvas data-stage-canvas width="${isWide ? 1920 : 1080}" height="${isWide ? 1080 : 1920}"></canvas>
         ${S.ffmpegCheckUrl ? `<img class="flow-ffmpeg-img" src="${esc(S.ffmpegCheckUrl)}" alt="FFmpeg check">` : ""}
@@ -6712,10 +7400,13 @@
         }
         const stageBox = document.querySelector("[data-stage-box]");
         const cropPct = Compositor().resolveCropOffsetPercent(S.settings.crop_position, S.settings.crop_offset_percent);
+        const logoDragOn = isLogoDragModeActive();
         if (stageBox) {
           stageBox.classList.toggle("is-wide", isWide);
           stageBox.classList.toggle("crop-left", !isWide && cropPct <= 1);
           stageBox.classList.toggle("crop-right", !isWide && cropPct >= 99);
+          stageBox.classList.toggle("is-logo-draggable", logoDragOn);
+          stageBox.classList.toggle("is-dragging-logo", logoDragOn && logoDragState.active);
         }
         if (stageVideo) {
           stageVideo.style.objectPosition = isWide ? "50% 50%" : `${cropPct}% 50%`;
@@ -6756,6 +7447,8 @@
           titleOverlay: S.settings.title_overlay,
           logoOverlay: S.settings.logo_overlay && S.settings.logo_overlay.enabled && S.logoImage ? S.settings.logo_overlay : null,
           logoImage: S.settings.logo_overlay && S.settings.logo_overlay.enabled && S.logoImage ? S.logoImage : null,
+          showLogoSelectionFrame: logoDragOn,
+          isDraggingLogo: logoDragState.active,
           trimStart: S.settings.output_mode === "full" ? null : S.settings.trim_start_seconds,
           trimEnd: S.settings.output_mode === "full" ? null : S.settings.trim_end_seconds,
           videoDuration: dur,
@@ -8353,16 +9046,19 @@
     </div>`;
   }
 
-  /* --- Step 6: Persistent Logo / Watermark (Yes/No + Corner + Size + Opacity + Margin + Live Canvas) --- */
+  /* --- Step 6: Persistent Free-Draggable Logo / Watermark --- */
   function step6LogoLeftColumnHtml() {
     const lg = S.settings.logo_overlay || DEFAULT_LOGO;
     const hasSaved = Boolean(S.savedLogo && S.savedLogo.dataUrl);
     const isVertical = S.settings.aspect_ratio !== "16:9";
+    const resolvedPos = Compositor() && typeof Compositor().resolveLogoNormalizedPos === "function"
+      ? Compositor().resolveLogoNormalizedPos(lg)
+      : { xPct: 0.95, yPct: 0.04 };
     const bottomCornerWarn = Boolean(
       lg.enabled
       && hasSaved
       && isVertical
-      && (lg.position === "bottom_left" || lg.position === "bottom_right"),
+      && (lg.position === "bottom_left" || lg.position === "bottom_right" || (lg.y_pct != null && Number(lg.y_pct) >= 0.78)),
     );
 
     let details = "";
@@ -8393,12 +9089,18 @@
         ["bottom_left", T("s6_logo_pos_bl")],
         ["bottom_right", T("s6_logo_pos_br")],
       ];
+      const coordsBadge = `X ${Math.round(resolvedPos.xPct * 100)}% · Y ${Math.round(resolvedPos.yPct * 100)}%`;
 
       details = `<div class="flow-panel">
         ${uploadBlock}
         <input type="file" data-file-logo accept=".png,.webp,.svg,.jpg,.jpeg,image/png,image/webp,image/svg+xml,image/jpeg" hidden>
       </div>
       <div class="flow-panel">
+        ${hasSaved ? `<div class="flow-logo-drag-hint">
+          ${ICONS.moveHorizontal}
+          <span>${esc(T("s6_logo_drag_hint"))}</span>
+          <b class="flow-val-pill" data-logo-coords-pill>${esc(coordsBadge)}</b>
+        </div>` : ""}
         <div class="flow-field">
           <span class="flow-lbl-with-icon">${ICONS.image}<span>${esc(T("s6_logo_pos_label"))}</span></span>
           <div class="flow-logo-pos-grid">
@@ -8490,12 +9192,19 @@
           h = th;
         }
       }
+      const curLg = S.settings?.logo_overlay || DEFAULT_LOGO;
       const saved = await persistentLogoStore.save({
         dataUrl: finalDataUrl,
         name: file.name || "logo.png",
         mimeType: "image/png",
         width: w,
         height: h,
+        position: curLg.position || DEFAULT_LOGO.position,
+        xPct: curLg.x_pct ?? null,
+        yPct: curLg.y_pct ?? null,
+        sizePercent: curLg.size_percent || DEFAULT_LOGO.size_percent,
+        opacity: curLg.opacity || DEFAULT_LOGO.opacity,
+        marginPercent: curLg.margin_percent || DEFAULT_LOGO.margin_percent,
         updatedAt: new Date().toISOString(),
       });
       S.savedLogo = saved;
@@ -8525,7 +9234,7 @@
     toast(T("toast_logo_removed"));
   }
 
-  /* --- Step 7: Background Music (22 CC0/PD Presets + Most Used Auto-Sort + Never Automatic + Live Sync Preview) --- */
+  /* --- Step 7: Background Music (22 CC0/PD Presets in Clean Fixed Manifest Order + Never Automatic + Live Sync Preview) --- */
   function step7MusicLeftColumnHtml() {
     const m = S.settings.background_music;
     const volPct = gainToMusicPercent(m.music_volume);
@@ -8535,18 +9244,15 @@
       return I18N[S.lang]?.[k] ? T(k) : T("s6_mood_piano");
     };
 
-    const sortedPresets = musicUsageTracker.sortPresetTracks(S.presetTracks);
-    const topUsedId = musicUsageTracker.getTopTrackId(sortedPresets);
+    const presets = Array.isArray(S.presetTracks) ? S.presetTracks : [];
     const q = (S.musicSearch || "").trim().toLowerCase();
     let visiblePresets = 0;
 
-    const presetCardsHtml = sortedPresets.length
+    const presetCardsHtml = presets.length
       ? `<div class="flow-music-list-scroll" data-music-preset-list>
-          <div class="flow-music-grid">${sortedPresets.map((tr) => {
+          <div class="flow-music-grid">${presets.map((tr) => {
             const isSel = hasActiveMusic && m.track_id === tr.id;
             const isPlay = S.playingTrack === tr.id;
-            const usage = musicUsageTracker.getUsage(tr.id);
-            const isTop = Boolean(topUsedId && tr.id === topUsedId && usage.count > 0);
             const moodText = moodLabel(tr.mood);
             const titleText = getPresetTrackTitle(tr);
             const haystack = [
@@ -8561,11 +9267,6 @@
             ].join(" ").toLowerCase();
             const hiddenAttr = q && !haystack.includes(q) ? " hidden" : "";
             if (!hiddenAttr) visiblePresets += 1;
-            const usageBadge = isTop
-              ? `<span class="flow-music-tag is-top-used" title="${esc(T("s6_used_count", usage.count))}">★ ${esc(T("s6_most_used"))} · ${usage.count}</span>`
-              : (usage.count > 0
-                ? `<span class="flow-music-tag is-used" title="${esc(T("s6_used_count", usage.count))}">★ ${usage.count}</span>`
-                : "");
             return `<div class="flow-music-card${isSel ? " is-active" : ""}" data-music-preset-card data-music-haystack="${esc(haystack)}"${hiddenAttr}>
               <button type="button" class="flow-music-play${isPlay ? " is-playing" : ""}" data-action="play-track" data-id="${esc(tr.id)}" title="${esc(isPlay ? T("s6_pause_btn") : T("s6_preview_btn"))}" aria-label="${esc(isPlay ? T("s6_pause_btn") : T("s6_preview_btn"))}">${isPlay ? "⏸" : "▶"}</button>
               <button type="button" class="flow-music-select" data-action="select-music-track" data-id="${esc(tr.id)}">
@@ -8573,7 +9274,6 @@
                 <span class="flow-music-sub">
                   <span>${fmtDuration(tr.duration_seconds)}</span>
                   <span class="flow-music-tag">${esc(moodText)}</span>
-                  ${usageBadge}
                   <span class="flow-music-tag is-cc0">${esc(T("s6_badge_cc0"))}</span>
                 </span>
               </button>
@@ -8629,18 +9329,17 @@
         ${S.mixUrl ? `<audio controls class="flow-audio" src="${esc(S.mixUrl)}"></audio>` : ""}
       </div>
 
-      <!-- Built-In CC0 / Public Domain Presets (Auto-sorted by Most Used) -->
+      <!-- Built-In CC0 / Public Domain Presets (Fixed Clean Order from manifest.json) -->
       <div class="flow-panel">
         <div class="flow-section-head">
           <h3 class="flow-lbl-with-icon">${ICONS.music}<span>${esc(T("s6_presets_title"))}</span></h3>
-          ${sortedPresets.length ? `<span class="flow-val-pill">${sortedPresets.length}</span>` : ""}
+          ${presets.length ? `<span class="flow-val-pill">${presets.length}</span>` : ""}
         </div>
         <div class="flow-music-toolbar">
           <div class="flow-music-search-wrap">
             ${ICONS.search}
             <input type="search" class="flow-music-search" data-music-search value="${esc(S.musicSearch || "")}" placeholder="${esc(T("s6_search_ph"))}" aria-label="${esc(T("s6_search_ph"))}">
           </div>
-          ${topUsedId ? `<span class="flow-music-sort-hint">★ ${esc(T("s6_sorted_hint"))}</span>` : ""}
         </div>
         ${presetCardsHtml}
       </div>
@@ -8851,7 +9550,7 @@
       ? String(st.title_overlay.text).trim()
       : T("lbl_none");
     const logoSummary = lg.enabled && S.savedLogo
-      ? T("s8_logo_active", logoPositionLabel(lg.position), lg.size_percent || 14)
+      ? T("s8_logo_active", logoPositionLabel(lg.position, lg), lg.size_percent || 14)
       : T("s6_logo_no");
     const tr = m.enabled && m.track_id && m.user_selected === true ? findTrackById(m.track_id) : null;
     const musicSummary = tr
@@ -9003,7 +9702,7 @@
       </div>`;
     }
     const socialCard = S.social
-      ? `<div class="flow-panel" style="margin-top:16px"><h3 class="flow-lbl-with-icon">${ICONS.tag}<span>${esc(T("hub_social_title"))}</span></h3>${socialHtml()}</div>`
+      ? `<div class="flow-panel" style="margin-top:16px"><h3 class="flow-lbl-with-icon">${ICONS.tag}<span>${esc(T("hub_social_title"))}</span></h3><div data-social-panel-body>${socialHtml()}</div></div>`
       : "";
     return `<div class="flow-step flow-w-1120">
       ${stepHead(8, "s7_title", "s7_sub")}
@@ -9387,13 +10086,6 @@
       } else {
         await runServerFfmpegRender();
       }
-      const expMusic = S.settings && S.settings.background_music;
-      if (expMusic && expMusic.enabled && expMusic.track_id && expMusic.user_selected === true && Number(expMusic.music_volume) > 0) {
-        const expTrack = findTrackById(expMusic.track_id);
-        if (expTrack && expTrack.isPreset) {
-          musicUsageTracker.recordExport(expTrack.id);
-        }
-      }
       if (!S.social && S.textsDoc) S.social = socialFromDoc(S.textsDoc);
       if (!isWebMode()) toast(T("toast_render_done"), true);
     } catch (err) {
@@ -9552,6 +10244,20 @@
       patchControls = true;
     }
     if (path.startsWith("logo_overlay.")) {
+      if (path === "logo_overlay.enabled" && st.logo_overlay.enabled && S.savedLogo) {
+        if (st.logo_overlay.x_pct == null && S.savedLogo.xPct != null) {
+          applySavedLogoPlacementToSettings(st.logo_overlay, S.savedLogo);
+        }
+      } else if (path === "logo_overlay.position") {
+        const coords = Compositor() && typeof Compositor().cornerToLogoCoords === "function"
+          ? Compositor().cornerToLogoCoords(st.logo_overlay.position)
+          : null;
+        if (coords) {
+          st.logo_overlay.x_pct = coords.xPct;
+          st.logo_overlay.y_pct = coords.yPct;
+        }
+      }
+      persistLogoPlacementDebounced();
       CanvasLoop.markDirty();
     }
     if (path === "subtitle_style.language_mode") {
@@ -9731,6 +10437,10 @@
         await FSStore().pickWorkspaceFolder();
         await syncWebWorkspaceState();
         await loadPreferencesFromDisk();
+        await hydrateCohereQuotaFromStores();
+        await hydrateSavedLogo();
+        const oaMeta = await offlineAssetsManager.hydrateMetaFromWorkspace();
+        if (oaMeta) S.offlineAssets = { status: "ready", done: oaMeta.totalCount, total: oaMeta.totalCount, pct: 100, savedCount: oaMeta.savedCount, updatedAt: oaMeta.updatedAt };
         applyTheme(S.theme, { persist: false });
         applyStaticLabels();
         const pending = S.pendingNavRestore;
@@ -9751,6 +10461,10 @@
         await syncWebWorkspaceState();
         if (res.status === "ready") {
           await loadPreferencesFromDisk();
+          await hydrateCohereQuotaFromStores();
+          await hydrateSavedLogo();
+          const oaMeta = await offlineAssetsManager.hydrateMetaFromWorkspace();
+          if (oaMeta) S.offlineAssets = { status: "ready", done: oaMeta.totalCount, total: oaMeta.totalCount, pct: 100, savedCount: oaMeta.savedCount, updatedAt: oaMeta.updatedAt };
           applyTheme(S.theme, { persist: false });
           applyStaticLabels();
           const pending = S.pendingNavRestore;
@@ -9762,6 +10476,12 @@
           }
         }
       } catch (err) { toast(err.message); }
+    },
+    "download-offline-assets": () => downloadOfflineAssetsNow(),
+    "regenerate-metadata": () => {
+      if (S.projectId && S.mediaId && S.textsDoc) {
+        generateWebMetadataInBackground(S.projectId, S.mediaId, S.textsDoc, { notify: true }).catch(() => {});
+      }
     },
     "web-reselect-video": async () => {
       if (!isWebMode()) return;
@@ -9937,36 +10657,11 @@
     },
     "asr-pop-close": () => {
       S.asrPopoverOpen = false;
-      S.asrQuotaEditing = false;
       renderAsrWidget();
     },
     "asr-pick-provider": (el) => {
       const p = el.dataset.provider === "groq" ? "groq" : "cohere";
       setActiveAsrProvider(p, { persist: true, notify: true });
-    },
-    "asr-quota-edit-toggle": () => {
-      S.asrQuotaEditing = !S.asrQuotaEditing;
-      renderAsrWidget();
-    },
-    "asr-quota-reset": () => {
-      const quota = getCohereQuota();
-      if (quota) {
-        if (typeof quota.resetCounter === "function") quota.resetCounter();
-        else quota.setUsed(0);
-        S.asrQuotaEditing = false;
-        renderAsrWidget();
-        toast(T("asr_quota_reset_done"), true);
-      }
-    },
-    "asr-quota-save": () => {
-      const inp = document.querySelector("[data-asr-used-input]");
-      const quota = getCohereQuota();
-      if (inp && quota) {
-        quota.setUsed(Number(inp.value) || 0);
-        S.asrQuotaEditing = false;
-        renderAsrWidget();
-        toast(T("asr_quota_saved"), true);
-      }
     },
     "retranslate-seg-it": (el) => {
       triggerSingleSegmentArToIt(el.dataset.segId, { force: true });
@@ -10253,11 +10948,6 @@
     },
     "select-music-track": (el) => {
       if (!S.settings || !el.dataset.id) return;
-      const tr = findTrackById(el.dataset.id);
-      if (tr && tr.isPreset) {
-        const sessionKey = `${S.projectId || "draft"}:${S.mediaId || "none"}`;
-        musicUsageTracker.recordSelection(tr.id, sessionKey);
-      }
       Promise.resolve(stageMusicSync.selectTrackAndPlay(el.dataset.id)).catch(() => {});
       saveSettings();
       patchStepControls();
@@ -10349,8 +11039,36 @@
       if (card && card.dataset.fontFamily) loadFontFamilyLazy(card.dataset.fontFamily);
     });
 
-    // Smooth custom LTR seek bar pointer scrubbing + Short preview scrub + hover tooltip
+    // Smooth custom LTR seek bar pointer scrubbing + Short preview scrub + Step 6 Free Logo Canvas Drag & Drop
     document.addEventListener("pointerdown", (ev) => {
+      // 1) Free Logo Drag & Drop directly on Canvas (Step 6 ONLY)
+      const stageCanvas = ev.target && ev.target.closest ? ev.target.closest("[data-stage-canvas]") : null;
+      if (stageCanvas && isLogoDragModeActive() && Compositor()) {
+        const iw = Number(S.logoImage.naturalWidth || S.logoImage.width || 0);
+        const ih = Number(S.logoImage.naturalHeight || S.logoImage.height || 0);
+        if (iw > 0 && ih > 0) {
+          const { cx, cy } = canvasPointFromPointer(stageCanvas, ev.clientX, ev.clientY);
+          const rect = Compositor().computeLogoDrawRect(stageCanvas.width, stageCanvas.height, iw, ih, S.settings.logo_overlay);
+          const hitPad = Math.max(24, Math.round(Math.min(stageCanvas.width, stageCanvas.height) * 0.03));
+          const insideLogo = cx >= rect.x - hitPad && cx <= rect.x + rect.w + hitPad
+            && cy >= rect.y - hitPad && cy <= rect.y + rect.h + hitPad;
+          if (insideLogo) {
+            ev.preventDefault();
+            logoDragState.active = true;
+            logoDragState.pointerId = ev.pointerId;
+            logoDragState.offsetX = cx - rect.x;
+            logoDragState.offsetY = cy - rect.y;
+            logoDragState.rectW = rect.w;
+            logoDragState.rectH = rect.h;
+            if (typeof stageCanvas.setPointerCapture === "function") {
+              try { stageCanvas.setPointerCapture(ev.pointerId); } catch { /* ignore */ }
+            }
+            CanvasLoop.markDirty();
+            return;
+          }
+        }
+      }
+
       const spWrap = ev.target.closest("[data-sp-scrub]");
       if (spWrap) {
         ev.preventDefault();
@@ -10372,6 +11090,26 @@
       if (tip) { tip.hidden = false; tip.style.left = `${(pos.frac * 100).toFixed(2)}%`; tip.textContent = fmtClock(pos.rel); }
     });
     document.addEventListener("pointermove", (ev) => {
+      if (logoDragState.active && S.settings?.logo_overlay) {
+        const stageCanvas = document.querySelector("[data-stage-canvas]");
+        if (stageCanvas) {
+          ev.preventDefault();
+          const { cx, cy } = canvasPointFromPointer(stageCanvas, ev.clientX, ev.clientY);
+          const availX = Math.max(1, stageCanvas.width - logoDragState.rectW);
+          const availY = Math.max(1, stageCanvas.height - logoDragState.rectH);
+          const nx = Math.max(0, Math.min(availX, cx - logoDragState.offsetX));
+          const ny = Math.max(0, Math.min(availY, cy - logoDragState.offsetY));
+          const xPct = Math.round((nx / availX) * 10000) / 10000;
+          const yPct = Math.round((ny / availY) * 10000) / 10000;
+          S.settings.logo_overlay.x_pct = xPct;
+          S.settings.logo_overlay.y_pct = yPct;
+          S.settings.logo_overlay.position = "custom";
+          const pill = document.querySelector("[data-logo-coords-pill]");
+          if (pill) pill.textContent = `X ${Math.round(xPct * 100)}% · Y ${Math.round(yPct * 100)}%`;
+          CanvasLoop.markDirty();
+        }
+        return;
+      }
       if (ShortPreview.scrubbing) {
         const spWrap = document.querySelector("[data-sp-scrub]");
         if (spWrap) {
@@ -10387,7 +11125,22 @@
       if (tip) { tip.hidden = false; tip.style.left = `${(pos.frac * 100).toFixed(2)}%`; tip.textContent = fmtClock(pos.rel); }
       if (isScrubbing) seekStageTo(pos.abs, { play: false });
     });
+    const finishLogoDrag = () => {
+      if (!logoDragState.active) return;
+      const pid = logoDragState.pointerId;
+      logoDragState.active = false;
+      logoDragState.pointerId = null;
+      const stageCanvas = document.querySelector("[data-stage-canvas]");
+      if (stageCanvas && pid != null && typeof stageCanvas.releasePointerCapture === "function") {
+        try { stageCanvas.releasePointerCapture(pid); } catch { /* ignore */ }
+      }
+      persistLogoPlacementDebounced();
+      saveSettings();
+      patchStepControls();
+      CanvasLoop.markDirty();
+    };
     document.addEventListener("pointerup", () => {
+      finishLogoDrag();
       if (ShortPreview.scrubbing) {
         ShortPreview.scrubbing = false;
       }
@@ -10399,6 +11152,9 @@
         const tip = wrap.querySelector("[data-seek-tip]");
         if (tip) tip.hidden = true;
       }
+    });
+    document.addEventListener("pointercancel", () => {
+      finishLogoDrag();
     });
     document.addEventListener("pointerout", (ev) => {
       const wrap = ev.target.closest("[data-seek-wrap]");
@@ -10623,7 +11379,6 @@
     $("flow-asr-toggle").addEventListener("click", (ev) => {
       ev.stopPropagation();
       S.asrPopoverOpen = !S.asrPopoverOpen;
-      if (!S.asrPopoverOpen) S.asrQuotaEditing = false;
       renderAsrWidget();
     });
     document.addEventListener("click", (ev) => {
@@ -10631,14 +11386,12 @@
       const widget = $("flow-asr-widget");
       if (widget && !widget.contains(ev.target)) {
         S.asrPopoverOpen = false;
-        S.asrQuotaEditing = false;
         renderAsrWidget();
       }
     });
     document.addEventListener("keydown", (ev) => {
       if (ev.key === "Escape" && S.asrPopoverOpen) {
         S.asrPopoverOpen = false;
-        S.asrQuotaEditing = false;
         renderAsrWidget();
       }
     });
@@ -10702,7 +11455,19 @@
       await checkWebAuthStatus();
     }
     await loadPreferencesFromDisk();
+    await hydrateCohereQuotaFromStores();
     await hydrateSavedLogo();
+    const cachedOa = await offlineAssetsManager.hydrateMetaFromWorkspace().catch(() => null);
+    if (cachedOa) {
+      S.offlineAssets = {
+        status: "ready",
+        done: cachedOa.totalCount,
+        total: cachedOa.totalCount,
+        pct: 100,
+        savedCount: cachedOa.savedCount,
+        updatedAt: cachedOa.updatedAt,
+      };
+    }
     loadAudioPresets().catch(() => {});
     applyTheme(S.theme, { persist: false });
     applyStaticLabels();

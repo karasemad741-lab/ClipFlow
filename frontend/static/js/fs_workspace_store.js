@@ -25,6 +25,8 @@
   const DIR_PROJECTS = "I Miei Progetti";
   const DIR_MUSIC = "La Mia Musica";
   const DIR_FONTS = "I Miei Font";
+  const DIR_ASSETS_CACHE = "assets_cache";
+  const DIR_APP_DATA = "_dati_app";
   const FILE_PREFERENCES = "impostazioni_utente.json";
 
   const SUB_MEDIA = "1 - Video Originale";
@@ -925,6 +927,59 @@
     }
   }
 
+  async function saveCachedAsset(relativePath, blob) {
+    if (!blob || !supportsDirectoryPicker() || workspaceStatus !== "ready") return false;
+    try {
+      const parts = splitSafeRelativePath(relativePath);
+      const fileName = sanitizeFileName(parts.pop());
+      const root = requireReadyRoot();
+      const targetDir = await resolveDirPath(root, [DIR_ASSETS_CACHE, ...parts], { create: true });
+      const fh = await targetDir.getFileHandle(fileName, { create: true });
+      await streamBlobToFileHandle(fh, blob);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function readCachedAsset(relativePath) {
+    if (!supportsDirectoryPicker() || workspaceStatus !== "ready") return null;
+    try {
+      const parts = splitSafeRelativePath(relativePath);
+      const fileName = sanitizeFileName(parts.pop());
+      const root = requireReadyRoot();
+      const targetDir = await resolveDirPath(root, [DIR_ASSETS_CACHE, ...parts], { create: false });
+      const fh = await targetDir.getFileHandle(fileName, { create: false });
+      return await fh.getFile();
+    } catch {
+      return null;
+    }
+  }
+
+  async function hasCachedAsset(relativePath) {
+    if (!supportsDirectoryPicker() || workspaceStatus !== "ready") return false;
+    try {
+      const parts = splitSafeRelativePath(relativePath);
+      const fileName = sanitizeFileName(parts.pop());
+      const root = requireReadyRoot();
+      const targetDir = await resolveDirPath(root, [DIR_ASSETS_CACHE, ...parts], { create: false });
+      await targetDir.getFileHandle(fileName, { create: false });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function saveWorkspaceMetaJson(filename, obj) {
+    const safeName = sanitizeFileName(filename, ".json");
+    return writeJson("root", `${DIR_APP_DATA}/${safeName}`, obj);
+  }
+
+  async function readWorkspaceMetaJson(filename) {
+    const safeName = sanitizeFileName(filename, ".json");
+    return readJson("root", `${DIR_APP_DATA}/${safeName}`);
+  }
+
   async function readPreferences() {
     return (await readJson("root", FILE_PREFERENCES)) || {
       language: "ar",
@@ -979,6 +1034,8 @@
     DIR_PROJECTS,
     DIR_MUSIC,
     DIR_FONTS,
+    DIR_ASSETS_CACHE,
+    DIR_APP_DATA,
     SUB_MEDIA,
     SUB_RENDERS,
     SUB_TEXTS,
@@ -1010,6 +1067,11 @@
     listFonts,
     saveAudioBlob,
     readAudioBlob,
+    saveCachedAsset,
+    readCachedAsset,
+    hasCachedAsset,
+    saveWorkspaceMetaJson,
+    readWorkspaceMetaJson,
     readPreferences,
     writePreferences,
     triggerDirectDownload,

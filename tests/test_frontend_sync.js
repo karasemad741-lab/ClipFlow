@@ -1292,7 +1292,8 @@ function testWebVercelStudioFlowGuards() {
   assert.match(htmlSource, /id="flow-asr-popover"/u, "Topbar must contain #flow-asr-popover panel.");
   assert.match(jsSource, /preferUncompressedWav:\s*useUncompressedWav/u, "studio_flow.js must request uncompressed 16 kHz WAV when Cohere is active.");
   assert.match(jsSource, /createCohereQuotaTracker/u, "studio_flow.js must wire Cohere monthly quota tracker & 20 req/min pacer.");
-  assert.match(jsSource, /data-action="asr-quota-reset"/u, "Quota popover must expose 1-click Reset counter button.");
+  assert.doesNotMatch(jsSource, /data-action="asr-quota-reset"/u, "Quota popover must NOT expose any manual reset counter button.");
+  assert.match(jsSource, /https:\/\/dashboard\.cohere\.com/u, "Quota popover must link to Cohere Dashboard for read-only verification.");
   assert.match(jsSource, /realignSegmentWords/u, "studio_flow.js must realign per-word timestamps on sentence edit.");
   assert.match(jsSource, /switch-asr-groq-retry/u, "UI must offer explicit manual Groq backup button only when Cohere monthly quota is exhausted.");
   assert.match(jsSource, /fd\.append\("provider",\s*lockedProvider\)/u, "Web transcription must send explicit locked provider field to /api/transcribe-chunk.");
@@ -1657,69 +1658,24 @@ async function testAudioPresetsVolumeAndPcmMixer() {
     `Total audio preset catalog size must remain compact (<= 14 MB), got ${(totalPresetBytes / (1024 * 1024)).toFixed(2)} MB.`,
   );
 
-  // Extract calibrated volume, exclusive preview & Most Used tracker helpers from studio_flow.js
+  // Extract calibrated volume & exclusive preview helpers from studio_flow.js (Most Used tracker MUST be removed!)
   const mStart = jsSource.indexOf("const MUSIC_DEFAULT_VOLUME_PCT = 8;");
   const mEnd = jsSource.indexOf("const DEFAULT_TITLE =", mStart);
   assert.notEqual(mStart, -1, "MUSIC_DEFAULT_VOLUME_PCT helpers must exist in studio_flow.js.");
   assert.notEqual(mEnd, -1, "DEFAULT_TITLE boundary not found.");
-  const mSb = {};
+  const mSb = { FSStore: () => null, OFFLINE_ASSETS_CACHE: "clipflow-offline-assets-v1", OFFLINE_ASSETS_META_KEY: "clipflow.offline.assets.v1", S: {} };
   vm.runInNewContext(
-    `${jsSource.slice(mStart, mEnd)}\nthis.MUSIC_DEFAULT_VOLUME_PCT = MUSIC_DEFAULT_VOLUME_PCT;\nthis.MUSIC_MIN_VOLUME_PCT = MUSIC_MIN_VOLUME_PCT;\nthis.MUSIC_MAX_VOLUME_PCT = MUSIC_MAX_VOLUME_PCT;\nthis.clampMusicVolumePercent = clampMusicVolumePercent;\nthis.musicPercentToGain = musicPercentToGain;\nthis.gainToMusicPercent = gainToMusicPercent;\nthis.createExclusiveAudioPreviewController = createExclusiveAudioPreviewController;\nthis.createMusicUsageTracker = createMusicUsageTracker;`,
+    `${jsSource.slice(mStart, mEnd)}\nthis.MUSIC_DEFAULT_VOLUME_PCT = MUSIC_DEFAULT_VOLUME_PCT;\nthis.MUSIC_MIN_VOLUME_PCT = MUSIC_MIN_VOLUME_PCT;\nthis.MUSIC_MAX_VOLUME_PCT = MUSIC_MAX_VOLUME_PCT;\nthis.clampMusicVolumePercent = clampMusicVolumePercent;\nthis.musicPercentToGain = musicPercentToGain;\nthis.gainToMusicPercent = gainToMusicPercent;\nthis.createExclusiveAudioPreviewController = createExclusiveAudioPreviewController;`,
     mSb,
   );
 
-  // Verify Most Used preset tracker (localStorage clipflow.music.usage.v1, session dedup, export bump, deterministic sorting)
-  const memStore = new Map();
-  const fakeStorage = {
-    getItem(k) { return memStore.has(k) ? memStore.get(k) : null; },
-    setItem(k, v) { memStore.set(k, String(v)); },
-  };
-  let fakeNow = 1_700_000_000_000;
-  const tracker = mSb.createMusicUsageTracker({
-    storage: fakeStorage,
-    storageKey: "clipflow.music.usage.v1",
-    nowFn: () => { fakeNow += 1000; return fakeNow; },
-  });
-  // Before any usage, manifest order is preserved verbatim
-  assert.deepEqual(
-    tracker.sortPresetTracks(manifest).map((t) => t.id),
-    manifest.map((t) => t.id),
-    "With zero usage, preset tracks must preserve manifest.json order.",
-  );
-  assert.equal(tracker.getTopTrackId(manifest), null);
+  // Verify "Più usate" sorting, tracker & badges are COMPLETELY REMOVED (clean fixed manifest.json order)
+  for (const removed of ["clipflow.music.usage.v1", "createMusicUsageTracker", "musicUsageTracker", "is-top-used", "flow-music-sort-hint"]) {
+    assert.equal(jsSource.includes(removed), false, `Removed Most Used music artifact '${removed}' must not exist in studio_flow.js.`);
+    assert.equal(cssSource.includes(removed), false, `Removed Most Used music CSS '${removed}' must not exist in style.css.`);
+  }
 
-  // Clicking same track repeatedly in the same project session counts ONLY ONCE
-  const track15 = manifest[14];
-  const track5 = manifest[4];
-  const track19 = manifest[18];
-  tracker.recordSelection(track15.id, "proj1:media1");
-  tracker.recordSelection(track15.id, "proj1:media1");
-  tracker.recordSelection(track15.id, "proj1:media1");
-  assert.equal(tracker.getUsage(track15.id).count, 1, "Repeated clicks in same session must not double-count.");
-
-  // Selecting track5 later in same session gives count=1 with newer lastUsedAt -> sorts ahead of track15!
-  tracker.recordSelection(track5.id, "proj1:media1");
-  const sortedTie = tracker.sortPresetTracks(manifest);
-  assert.equal(sortedTie[0].id, track5.id, "Tie-break on equal count must put more recent lastUsedAt first.");
-  assert.equal(sortedTie[1].id, track15.id);
-  assert.equal(sortedTie[2].id, manifest[0].id, "Unused tracks must preserve original manifest.json order.");
-
-  // Completing an export with track19 increments its count; exporting again puts track19 firmly #1 (count=2)
-  tracker.recordSelection(track19.id, "proj2:media2");
-  tracker.recordExport(track19.id);
-  assert.equal(tracker.getUsage(track19.id).count, 2);
-  const sortedAfterExport = tracker.sortPresetTracks(manifest);
-  assert.equal(sortedAfterExport[0].id, track19.id, "Highest usage count must sort first.");
-  assert.equal(tracker.getTopTrackId(manifest), track19.id);
-
-  // Persistence round-trip via clipflow.music.usage.v1
-  const persistedRaw = memStore.get("clipflow.music.usage.v1");
-  assert.ok(persistedRaw, "Usage map must persist under clipflow.music.usage.v1.");
-  const reloadedTracker = mSb.createMusicUsageTracker({ storage: fakeStorage, storageKey: "clipflow.music.usage.v1" });
-  assert.equal(reloadedTracker.getUsage(track19.id).count, 2);
-  assert.equal(reloadedTracker.sortPresetTracks(manifest)[0].id, track19.id);
-
-  // Step 7 (Music) markup must ALWAYS keep "Nessuna musica" card pinned BEFORE the preset tracks list
+  // Step 7 (Music) markup must ALWAYS keep "Nessuna musica" card pinned BEFORE the fixed manifest.json preset list
   const s7mStart = jsSource.indexOf("function step7MusicLeftColumnHtml()");
   const s7mEnd = jsSource.indexOf("function step7Music()", s7mStart);
   assert.notEqual(s7mStart, -1);
@@ -1727,7 +1683,10 @@ async function testAudioPresetsVolumeAndPcmMixer() {
   const idxNoneCard = s7mBody.indexOf('class="flow-music-none-card');
   const idxPresetsRender = s7mBody.indexOf("${presetCardsHtml}");
   assert.ok(idxNoneCard !== -1 && idxPresetsRender !== -1 && idxNoneCard < idxPresetsRender, "Step 7 Music must keep 'Nessuna musica' pinned above preset tracks.");
-  assert.match(s7mBody, /musicUsageTracker\.sortPresetTracks\(/u, "Step 7 Music must sort presets with musicUsageTracker.sortPresetTracks.");
+  assert.match(s7mBody, /const presets = Array\.isArray\(S\.presetTracks\)/u, "Step 7 Music must render S.presetTracks in clean fixed manifest.json order.");
+
+  const trA = manifest[0];
+  const trB = manifest[1];
 
   // Verify default 8% & strict [0, 35] clamping
   assert.equal(mSb.MUSIC_DEFAULT_VOLUME_PCT, 8);
@@ -1769,8 +1728,6 @@ async function testAudioPresetsVolumeAndPcmMixer() {
     onStateChange: (id) => { stateLog.push(id); },
   });
 
-  const trA = manifest[0];
-  const trB = manifest[1];
   const rA = await previewCtrl.toggleTrack(trA, { resolveUrl: async (t) => t.url, volumePercent: 8 });
   assert.equal(rA.playing, true);
   assert.equal(rA.trackId, trA.id);
@@ -1863,7 +1820,7 @@ async function testAudioPresetsVolumeAndPcmMixer() {
   assert.match(cssSource, /\.flow-stage video\s*\{[\s\S]*?z-index:\s*1;/u, ".flow-stage video must stay strictly behind canvas (z-index: 2).");
   assert.match(jsSource, /createStageMusicSyncController/u, "studio_flow.js must define createStageMusicSyncController.");
 
-  const syncSb = {};
+  const syncSb = { FSStore: () => null, OFFLINE_ASSETS_CACHE: "clipflow-offline-assets-v1", OFFLINE_ASSETS_META_KEY: "clipflow.offline.assets.v1", S: {} };
   vm.runInNewContext(
     `${jsSource.slice(mStart, mEnd)}\nthis.createStageMusicSyncController = createStageMusicSyncController;`,
     syncSb,
@@ -2138,11 +2095,12 @@ async function testPhase2EightStepsLogoTagsMusicAndRenders() {
   const mEnd = jsSource.indexOf("const DEFAULT_TITLE =", mStart);
   assert.notEqual(mStart, -1);
   assert.notEqual(mEnd, -1);
-  const p2Sb = {};
+  const p2Sb = { FSStore: () => null, OFFLINE_ASSETS_CACHE: "clipflow-offline-assets-v1", OFFLINE_ASSETS_META_KEY: "clipflow.offline.assets.v1", S: {} };
   vm.runInNewContext(
     `${jsSource.slice(mStart, mEnd)}
     this.createStageMusicSyncController = createStageMusicSyncController;
     this.createPersistentLogoStore = createPersistentLogoStore;
+    this.createOfflineAssetsManager = createOfflineAssetsManager;
     this.parseTagTokens = parseTagTokens;
     this.packTagsWithinLimit = packTagsWithinLimit;
     this.addTagsWithinLimit = addTagsWithinLimit;
@@ -2249,6 +2207,174 @@ async function testPhase2EightStepsLogoTagsMusicAndRenders() {
   assert.match(jsSource, /class="flow-renders-empty"/u, "Past renders must render clean empty state.");
 }
 
+/* ---------- 16. Final Release Polish: 20-Attempt Login Lockout, Non-Resettable Cohere, Free Drag Logo, Offline Cache & Fast Translation ---------- */
+async function testFinalSixInterventions() {
+  // 1. Login 20-attempt lockout UI & countdown
+  assert.match(jsSource, /function startLoginLockoutCountdown\(/u, "Login modal must enforce live lockout countdown on 429.");
+  assert.match(jsSource, /login_wrong_remaining/u, "Login modal must show remaining attempts out of 20.");
+  assert.match(jsSource, /login_locked_msg/u, "Login modal must show localized lockout message.");
+
+  // 2. Non-resettable Cohere popover (zero reset/edit buttons + Cohere Dashboard link + faithful recordConfirmedCall)
+  for (const forbidden of ["asr-quota-reset", "asr-quota-edit-toggle", "asr-quota-save", "asrQuotaEditing"]) {
+    assert.equal(jsSource.includes(forbidden), false, `Cohere manual reset/edit control '${forbidden}' must be completely removed.`);
+  }
+  assert.match(jsSource, /https:\/\/dashboard\.cohere\.com/u, "Cohere popover must link directly to dashboard.cohere.com.");
+  assert.match(jsSource, /recordConfirmedCall\(/u, "studio_flow.js must record Cohere calls via recordConfirmedCall on backend confirmation.");
+
+  // 3. Free Draggable Logo (xPct / yPct in 0..1, strict clamp, preview-only selection frame, persistent placement)
+  const comp = loadCanvasCompositor();
+  assert.equal(typeof comp.cornerToLogoCoords, "function");
+  assert.equal(typeof comp.resolveLogoNormalizedPos, "function");
+
+  const rCenter = comp.computeLogoDrawRect(1080, 1920, 400, 200, { x_pct: 0.5, y_pct: 0.5, size_percent: 20, opacity: 90 });
+  assert.equal(rCenter.w, 216);
+  assert.equal(rCenter.h, 108);
+  assert.equal(rCenter.x, Math.round((1080 - 216) * 0.5), "x_pct=0.5 must center logo horizontally.");
+  assert.equal(rCenter.y, Math.round((1920 - 108) * 0.5), "y_pct=0.5 must center logo vertically.");
+  assert.equal(rCenter.xPct, 0.5);
+  assert.equal(rCenter.yPct, 0.5);
+
+  // Out-of-bounds free coords strictly clamp inside canvas edges
+  const rClampHi = comp.computeLogoDrawRect(1080, 1920, 400, 200, { x_pct: 1.9, y_pct: 2.5, size_percent: 20 });
+  assert.equal(rClampHi.x, 1080 - rClampHi.w, "x_pct > 1 must clamp flush to right canvas edge.");
+  assert.equal(rClampHi.y, 1920 - rClampHi.h, "y_pct > 1 must clamp flush to bottom canvas edge.");
+  const rClampLo = comp.computeLogoDrawRect(1080, 1920, 400, 200, { x_pct: -0.5, y_pct: -0.2, size_percent: 20 });
+  assert.equal(rClampLo.x, 0);
+  assert.equal(rClampLo.y, 0);
+
+  // Selection frame drawn ONLY when showSelectionFrame=true (Step 6 live preview), NEVER on export (default false)!
+  const exportCtx = createMockCanvasContext();
+  exportCtx.ctx.strokeRect = (...args) => exportCtx.calls.push(["strokeRect", ...args]);
+  comp.renderOverlayFrame(exportCtx.ctx, 1.0, {
+    width: 1080,
+    height: 1920,
+    cues: [],
+    style: {},
+    logoOverlay: { enabled: true, x_pct: 0.4, y_pct: 0.3, size_percent: 16, opacity: 90 },
+    logoImage: { naturalWidth: 300, naturalHeight: 150 },
+  });
+  assert.equal(exportCtx.calls.some((c) => c[0] === "strokeRect"), false, "Export renderOverlayFrame must NEVER draw logo selection frame.");
+
+  const previewCtx = createMockCanvasContext();
+  previewCtx.ctx.strokeRect = (...args) => previewCtx.calls.push(["strokeRect", ...args]);
+  comp.renderOverlayFrame(previewCtx.ctx, 1.0, {
+    width: 1080,
+    height: 1920,
+    cues: [],
+    style: {},
+    logoOverlay: { enabled: true, x_pct: 0.4, y_pct: 0.3, size_percent: 16, opacity: 90 },
+    logoImage: { naturalWidth: 300, naturalHeight: 150 },
+    showLogoSelectionFrame: true,
+  });
+  assert.equal(previewCtx.calls.some((c) => c[0] === "strokeRect"), true, "Step 6 live preview with showLogoSelectionFrame=true must draw selection guide.");
+
+  assert.match(jsSource, /setPointerCapture\(ev\.pointerId\)/u, "Logo drag must capture pointer via Pointer Events.");
+  assert.match(cssSource, /\.flow-stage\.is-logo-draggable canvas\s*\{[\s\S]*?touch-action:\s*none;/u, "Draggable logo canvas must set touch-action: none.");
+
+  // Persistent Logo Store saves & restores free coordinates (xPct, yPct, position, sizePercent, opacity)
+  const mStart = jsSource.indexOf("const MUSIC_DEFAULT_VOLUME_PCT = 8;");
+  const mEnd = jsSource.indexOf("const DEFAULT_TITLE =", mStart);
+  const sb = { FSStore: () => null, OFFLINE_ASSETS_CACHE: "clipflow-offline-assets-v1", OFFLINE_ASSETS_META_KEY: "clipflow.offline.assets.v1", S: {} };
+  vm.runInNewContext(
+    `${jsSource.slice(mStart, mEnd)}
+    this.createPersistentLogoStore = createPersistentLogoStore;
+    this.createOfflineAssetsManager = createOfflineAssetsManager;`,
+    sb,
+  );
+  const logoMem = new Map();
+  let wsLogo = null;
+  const logoStore = sb.createPersistentLogoStore({
+    indexedDBRef: null,
+    storage: {
+      getItem: (k) => (logoMem.has(k) ? logoMem.get(k) : null),
+      setItem: (k, v) => logoMem.set(k, String(v)),
+      removeItem: (k) => logoMem.delete(k),
+    },
+    onPersistWorkspace: async (r) => { wsLogo = r; },
+    onLoadWorkspace: async () => wsLogo,
+  });
+  await logoStore.save({ dataUrl: "data:image/png;base64,iVBORw0KGgo=", name: "cross.png", width: 200, height: 200, xPct: 0.72, yPct: 0.18, position: "custom", sizePercent: 18, opacity: 85 });
+  await logoStore.updatePlacement({ xPct: 0.25, yPct: 0.64, position: "custom", sizePercent: 22, opacity: 80 });
+  const restoredLogo = await logoStore.load();
+  assert.equal(restoredLogo.xPct, 0.25);
+  assert.equal(restoredLogo.yPct, 0.64);
+  assert.equal(restoredLogo.position, "custom");
+  assert.equal(restoredLogo.sizePercent, 22);
+  assert.equal(restoredLogo.opacity, 80);
+  assert.equal(wsLogo.xPct, 0.25, "Logo placement must sync to ClipFlow workspace folder.");
+
+  // 4. Offline Assets Pre-Downloader & Cache-First Loader + ClipFlow assets_cache/
+  const fsAssetMap = new Map();
+  const fakeCacheMap = new Map();
+  const fakeMetaStore = new Map();
+  const fakeFs = {
+    getWorkspaceState: () => ({ status: "ready", folderName: "ClipFlow" }),
+    saveCachedAsset: async (rel, blob) => { fsAssetMap.set(rel, blob); return true; },
+    readCachedAsset: async (rel) => fsAssetMap.get(rel) || null,
+    saveWorkspaceMetaJson: async () => true,
+    readWorkspaceMetaJson: async () => null,
+  };
+  const fakeCaches = {
+    open: async () => ({
+      put: async (url, resp) => { fakeCacheMap.set(url, resp); },
+      match: async (url) => fakeCacheMap.get(url) || null,
+    }),
+  };
+  const makeResp = (bodyStr) => ({
+    ok: true,
+    clone() { return makeResp(bodyStr); },
+    async json() { return JSON.parse(bodyStr); },
+    async blob() {
+      return {
+        size: bodyStr.length,
+        async text() { return bodyStr; },
+        async arrayBuffer() { return new TextEncoder().encode(bodyStr).buffer; },
+      };
+    },
+  });
+  let fetchCalls = 0;
+  const fakeFetch = async (url) => {
+    fetchCalls += 1;
+    if (url === "/static/audio/presets/manifest.json") {
+      return makeResp(JSON.stringify([{ id: "t1", file: "01-piano-meditation.mp3", url: "/static/audio/presets/01-piano-meditation.mp3" }]));
+    }
+    if (url === "/static/fonts/manifest.json") {
+      return makeResp(JSON.stringify([{ filename: "Cairo-Regular.ttf", url: "/static/fonts/Cairo-Regular.ttf" }]));
+    }
+    if (url === "/api/fonts") {
+      return makeResp(JSON.stringify([]));
+    }
+    return makeResp(`DATA:${url}`);
+  };
+  const oaMgr = sb.createOfflineAssetsManager({
+    cachesRef: fakeCaches,
+    fetchRef: fakeFetch,
+    storage: {
+      getItem: (k) => (fakeMetaStore.has(k) ? fakeMetaStore.get(k) : null),
+      setItem: (k, v) => fakeMetaStore.set(k, String(v)),
+    },
+    fsStoreGetter: () => fakeFs,
+  });
+  const progressEvents = [];
+  const meta = await oaMgr.downloadAll({ onProgress: (p) => progressEvents.push(p) });
+  assert.ok(meta.savedCount >= 10, `Expected >= 10 offline assets cached, got ${meta.savedCount}.`);
+  assert.ok(progressEvents.length >= 2 && progressEvents[progressEvents.length - 1].pct === 100);
+  assert.ok(fsAssetMap.has("static/audio/presets/01-piano-meditation.mp3"), "Audio preset must mirror into ClipFlow/assets_cache/.");
+  assert.ok(fsAssetMap.has("static/fonts/Cairo-Regular.ttf"), "OFL font must mirror into ClipFlow/assets_cache/.");
+  const prevFetches = fetchCalls;
+  const cachedAudioAb = await oaMgr.readAssetArrayBuffer("/static/audio/presets/01-piano-meditation.mp3");
+  assert.ok(cachedAudioAb && cachedAudioAb.byteLength > 0, "Cache-first readAssetArrayBuffer must return cached audio.");
+  assert.equal(fetchCalls, prevFetches, "Cache-first read must NOT hit network.");
+  assert.match(fsStoreSource, /DIR_ASSETS_CACHE\s*=\s*"assets_cache"/u, "fs_workspace_store.js must define DIR_ASSETS_CACHE.");
+  assert.match(rendererSource, /ClipFlowOfflineAssets\.readAssetArrayBuffer/u, "browser_renderer.js must load preset music cache-first.");
+
+  // 5. Drastic Translation Speedup: BATCH_SIZE = 10, concurrencyCap = Math.min(3, ...), non-blocking background metadata & manual regen
+  assert.match(jsSource, /const BATCH_SIZE = 10;/u, "Web translation must use smaller 10-segment batches.");
+  assert.match(jsSource, /let concurrencyCap = Math\.min\(3,\s*batches\.length\);/u, "Web translation must use controlled concurrency of 3.");
+  assert.match(jsSource, /function generateWebMetadataInBackground\(/u, "Metadata & tags must run asynchronously in background without blocking Step 4.");
+  assert.match(jsSource, /data-action="regenerate-metadata"/u, "Step 8/Hub must expose manual metadata & tags regeneration button.");
+}
+
 async function main() {
   testLegacyRemovalAndDomParity();
   testBilingualI18nParity();
@@ -2265,7 +2391,8 @@ async function main() {
   testLocalizationSyncNotranslateAndBidiFields();
   testMobileResponsiveAndSecurityAuditRegressions();
   await testPhase2EightStepsLogoTagsMusicAndRenders();
-  process.stdout.write("Unified trilingual frontend, 8-step studio (Logo burn-in, Never-Auto Music, Redesigned Text Review & Export, 500-char Tag Manager, Past Renders Store), Canvas compositor, WebCodecs streaming, 22 CC0 audio presets & Most Used sorting, smartphone responsive CSS, security/UI audit fixes, i18n/notranslate/BiDi isolation, one-way AR->IT retranslation, per-segment reset, 16-font catalog & Web/Vercel storage tests passed.\n");
+  await testFinalSixInterventions();
+  process.stdout.write("Unified trilingual frontend, 8-step studio (Free-Draggable Persistent Logo, Never-Auto Fixed-Order 22 CC0 Music, Non-Resettable Cohere Quota, 20-Attempt Login Lockout, Offline Assets Cache, Fast Parallel Translation & Non-Blocking Tags, Redesigned Text Review & Export, Past Renders Store), Canvas compositor, WebCodecs streaming, smartphone responsive CSS, security/UI audit fixes, i18n/notranslate/BiDi isolation, one-way AR->IT retranslation, per-segment reset, 16-font catalog & Web/Vercel storage tests passed.\n");
 }
 
 main().catch((error) => {
